@@ -146,85 +146,67 @@ export default function TasksPage() {
   const [viewMode, setViewMode] = useState<'board' | 'list'>('board')
 
   return (
-    <div className="flex flex-col h-full -m-8">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
       {/* Header */}
-      <header className="flex-shrink-0 flex items-center justify-between h-14 px-6 border-b border-white/[0.08] bg-[#0a0a0a]/80 backdrop-blur-sm">
-        {/* Left */}
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 text-sm">
-            <span className="text-slate-500">Home</span>
-            <span className="text-slate-600">/</span>
-            <span className="text-white font-medium">Tasks</span>
-          </div>
-          <div className="h-4 w-px bg-white/[0.08]" />
+      <header className="flex flex-wrap justify-between items-center gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold text-white">Tasks</h1>
+          <p className="text-sm text-slate-400">
+            Manage and track all tasks across projects
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {/* View Toggle */}
           <div className="flex bg-white/5 p-0.5 rounded-lg border border-white/[0.08]">
             <button
               onClick={() => setViewMode('board')}
               className={cn(
-                'h-7 px-2.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors',
+                'h-8 px-3 rounded text-xs font-medium flex items-center gap-1.5 transition-colors',
                 viewMode === 'board'
                   ? 'bg-white/10 text-white'
                   : 'text-slate-400 hover:text-white'
               )}
             >
-              <span className="material-symbols-outlined text-[14px]">view_kanban</span>
+              <span className="material-symbols-outlined text-[16px]">view_kanban</span>
               Board
             </button>
             <button
               onClick={() => setViewMode('list')}
               className={cn(
-                'h-7 px-2.5 rounded text-xs font-medium flex items-center gap-1.5 transition-colors',
+                'h-8 px-3 rounded text-xs font-medium flex items-center gap-1.5 transition-colors',
                 viewMode === 'list'
                   ? 'bg-white/10 text-white'
                   : 'text-slate-400 hover:text-white'
               )}
             >
-              <span className="material-symbols-outlined text-[14px]">format_list_bulleted</span>
+              <span className="material-symbols-outlined text-[16px]">format_list_bulleted</span>
               List
             </button>
           </div>
-        </div>
 
-        {/* Right */}
-        <div className="flex items-center gap-3">
           {/* Search */}
-          <div className="hidden lg:flex items-center relative">
-            <span className="material-symbols-outlined absolute left-2.5 text-slate-500 text-[16px]">
+          <div className="hidden md:flex items-center relative">
+            <span className="material-symbols-outlined absolute left-3 text-slate-500 text-[16px]">
               search
             </span>
             <input
               type="text"
               placeholder="Filter tasks..."
-              className="w-48 h-8 bg-white/5 border border-white/[0.08] rounded-lg pl-8 pr-3 text-xs text-white placeholder-slate-500 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all"
+              className="w-48 h-9 bg-white/5 border border-white/[0.08] rounded-lg pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all"
             />
           </div>
 
-          {/* Avatars */}
-          <div className="flex -space-x-1.5">
-            <div className="w-7 h-7 rounded-full border-2 border-[#0a0a0a] bg-purple-600 flex items-center justify-center text-[10px] font-medium text-white">
-              JD
-            </div>
-            <div className="w-7 h-7 rounded-full border-2 border-[#0a0a0a] bg-green-600 flex items-center justify-center text-[10px] font-medium text-white">
-              MK
-            </div>
-            <button className="w-7 h-7 rounded-full border-2 border-[#0a0a0a] bg-white/5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors">
-              <span className="material-symbols-outlined text-[14px]">add</span>
-            </button>
-          </div>
-
-          <div className="h-4 w-px bg-white/[0.08]" />
-
           {/* New Task Button */}
-          <button className="flex items-center gap-1.5 h-8 px-3 bg-primary hover:bg-blue-600 text-white rounded-lg text-xs font-medium shadow-[0_0_15px_-3px_rgba(60,131,246,0.5)] transition-colors">
-            <span className="material-symbols-outlined text-[16px]">add</span>
+          <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)] transition-colors">
+            <span className="material-symbols-outlined text-[18px]">add</span>
             New Task
           </button>
         </div>
       </header>
 
       {/* Kanban Board */}
-      <div className="flex-1 overflow-x-auto overflow-y-hidden p-4">
-        <div className="flex h-full gap-3 min-w-max">
+      <div className="overflow-x-auto -mx-8 px-8 pb-4">
+        <div className="flex gap-4 min-w-max">
           {columns.map((column) => {
             const columnTasks = mockTasks.filter((t) => t.status === column.id)
 
@@ -232,12 +214,12 @@ export default function TasksPage() {
               <div
                 key={column.id}
                 className={cn(
-                  'w-72 flex flex-col h-full rounded-xl bg-white/[0.02] border border-white/[0.08] border-t-2',
+                  'w-72 flex flex-col rounded-xl bg-white/[0.02] border border-white/[0.08] border-t-2',
                   column.color
                 )}
               >
                 {/* Column Header */}
-                <div className="p-3 border-b border-white/[0.08] flex items-center justify-between">
+                <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-white">{column.label}</span>
                     <span className="bg-white/5 text-slate-400 px-1.5 py-0.5 rounded text-xs border border-white/[0.08]">
@@ -250,7 +232,7 @@ export default function TasksPage() {
                 </div>
 
                 {/* Column Content */}
-                <div className="p-2 flex-1 overflow-y-auto flex flex-col gap-2">
+                <div className="p-2 flex flex-col gap-2 max-h-[600px] overflow-y-auto">
                   {columnTasks.map((task) => {
                     const priority = priorityConfig[task.priority]
                     const isHighlighted = task.status === 'in_progress' && task.dueToday
