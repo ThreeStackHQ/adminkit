@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
 import { Sidebar } from '@/components/layout/Sidebar'
+import { AmbientBackground } from '@/components/layout/AmbientBackground'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -16,14 +17,19 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <div className="flex h-screen">
-          <Sidebar />
-          <main className="flex-1 overflow-auto bg-gray-50">
-            {children}
-          </main>
-        </div>
+    <html lang="en" className="dark">
+      <head>
+        <link
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className={`${inter.className} h-screen overflow-hidden flex selection:bg-primary/30`}>
+        <AmbientBackground />
+        <Sidebar />
+        <main className="flex-1 flex flex-col h-full relative overflow-hidden z-10">
+          {children}
+        </main>
       </body>
     </html>
   )

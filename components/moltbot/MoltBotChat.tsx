@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { Send, Bot, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface Message {
@@ -9,6 +8,7 @@ interface Message {
   role: 'user' | 'assistant'
   content: string
   timestamp: Date
+  codeBlock?: string
 }
 
 export function MoltBotChat() {
@@ -16,7 +16,8 @@ export function MoltBotChat() {
     {
       id: '1',
       role: 'assistant',
-      content: 'Hey! I\'m MoltBot. I can help you manage projects, create tasks, and trigger deployments. Try asking me to "create a new project" or "list all tasks".',
+      content:
+        'System check complete. All services are operational with 99.9% uptime.',
       timestamp: new Date(),
     },
   ])
@@ -31,6 +32,14 @@ export function MoltBotChat() {
   useEffect(() => {
     scrollToBottom()
   }, [messages])
+
+  const formatTime = (date: Date) => {
+    return date.toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -48,12 +57,12 @@ export function MoltBotChat() {
     setIsLoading(true)
 
     // TODO: Connect to MoltBot Gateway
-    // For now, show a placeholder response
     setTimeout(() => {
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: 'MoltBot integration coming soon! This will connect to the MoltBot Gateway for real command processing.',
+        content:
+          'MoltBot integration coming soon! This will connect to the MoltBot Gateway for real command processing.',
         timestamp: new Date(),
       }
       setMessages((prev) => [...prev, botResponse])
@@ -62,90 +71,158 @@ export function MoltBotChat() {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <aside className="hidden xl:flex w-96 bg-[#1a1a1a]/70 backdrop-blur-2xl border-l border-primary/40 flex-col shrink-0 z-40 shadow-[0_0_30px_-5px_rgba(60,131,246,0.15)]">
       {/* Header */}
-      <div className="flex items-center gap-2 px-4 py-3 border-b">
-        <Bot className="h-5 w-5 text-blue-600" />
-        <span className="font-medium">MoltBot</span>
-        <span className="ml-auto text-xs text-green-600 flex items-center gap-1">
-          <span className="w-2 h-2 bg-green-500 rounded-full" />
-          Online
-        </span>
+      <div className="h-16 flex items-center justify-between px-6 border-b border-white/[0.08] bg-white/5">
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <div className="size-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm shadow-[0_0_15px_rgba(99,102,241,0.5)] border border-white/20">
+              MB
+            </div>
+            <div className="absolute bottom-0 right-0 size-3 rounded-full bg-emerald-500 border-2 border-[#1a1a1a] shadow-lg" />
+          </div>
+          <div>
+            <h3 className="text-white font-semibold leading-tight tracking-wide">
+              MoltBot
+            </h3>
+            <p className="text-emerald-400 text-xs font-medium drop-shadow-sm">
+              Online
+            </p>
+          </div>
+        </div>
+        <button className="text-slate-400 hover:text-white transition-colors">
+          <span className="material-symbols-outlined">more_vert</span>
+        </button>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+        {/* Today marker */}
+        <div className="flex justify-center">
+          <span className="text-[10px] font-medium text-slate-400 uppercase tracking-widest bg-white/5 border border-white/5 px-3 py-1 rounded-full backdrop-blur-sm">
+            Today
+          </span>
+        </div>
+
         {messages.map((message) => (
           <div
             key={message.id}
             className={cn(
-              'flex gap-3',
-              message.role === 'user' ? 'flex-row-reverse' : ''
+              'flex gap-3 animate-fade-in',
+              message.role === 'user' && 'flex-row-reverse'
             )}
           >
+            {/* Avatar */}
+            {message.role === 'assistant' ? (
+              <div className="shrink-0 size-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold mt-1 shadow-md border border-white/10">
+                MB
+              </div>
+            ) : (
+              <div
+                className="shrink-0 size-8 rounded-full bg-cover bg-center mt-1 ring-1 ring-white/20"
+                style={{
+                  backgroundImage: `url("https://ui-avatars.com/api/?name=Ruud&background=3c83f6&color=fff")`,
+                }}
+              />
+            )}
+
+            {/* Message */}
             <div
               className={cn(
-                'w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0',
-                message.role === 'user'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100'
+                'flex flex-col gap-1',
+                message.role === 'user' ? 'items-end max-w-[85%]' : 'max-w-[85%]'
               )}
             >
-              {message.role === 'user' ? (
-                <User className="h-4 w-4" />
-              ) : (
-                <Bot className="h-4 w-4 text-blue-600" />
-              )}
-            </div>
-            <div
-              className={cn(
-                'max-w-[80%] rounded-lg px-4 py-2',
-                message.role === 'user'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-900'
-              )}
-            >
-              <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+              <div
+                className={cn(
+                  'p-3.5 text-sm leading-relaxed shadow-sm',
+                  message.role === 'user'
+                    ? 'bg-primary/90 backdrop-blur-md rounded-2xl rounded-tr-none text-white shadow-[0_4px_15px_-3px_rgba(60,131,246,0.4)] border border-primary/50'
+                    : 'bg-white/10 backdrop-blur-md rounded-2xl rounded-tl-none border border-white/10 text-gray-200'
+                )}
+              >
+                <p>{message.content}</p>
+                {message.codeBlock && (
+                  <div className="mt-2 bg-black/60 rounded p-3 font-mono text-xs text-red-400 overflow-x-auto border border-white/10 shadow-inner">
+                    {message.codeBlock}
+                  </div>
+                )}
+              </div>
+              <span
+                className={cn(
+                  'text-[10px] text-slate-500',
+                  message.role === 'user' ? 'mr-1' : 'ml-1'
+                )}
+              >
+                {formatTime(message.timestamp)}
+              </span>
             </div>
           </div>
         ))}
+
+        {/* Typing indicator */}
         {isLoading && (
-          <div className="flex gap-3">
-            <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
-              <Bot className="h-4 w-4 text-blue-600" />
+          <div className="flex gap-3 items-end animate-fade-in">
+            <div className="shrink-0 size-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold shadow-md border border-white/10">
+              MB
             </div>
-            <div className="bg-gray-100 rounded-lg px-4 py-2">
+            <div className="bg-white/5 backdrop-blur-md px-4 py-3 rounded-2xl rounded-tl-none border border-white/10">
               <div className="flex gap-1">
-                <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                <div
+                  className="size-1.5 bg-slate-400 rounded-full animate-bounce"
+                  style={{ animationDelay: '0s' }}
+                />
+                <div
+                  className="size-1.5 bg-slate-400 rounded-full animate-bounce"
+                  style={{ animationDelay: '0.2s' }}
+                />
+                <div
+                  className="size-1.5 bg-slate-400 rounded-full animate-bounce"
+                  style={{ animationDelay: '0.4s' }}
+                />
               </div>
             </div>
           </div>
         )}
+
         <div ref={messagesEndRef} />
       </div>
 
       {/* Input */}
-      <form onSubmit={handleSubmit} className="p-4 border-t">
-        <div className="flex gap-2">
+      <div className="p-4 border-t border-white/[0.08] bg-black/20 backdrop-blur-xl">
+        <form onSubmit={handleSubmit} className="relative flex items-center">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask MoltBot anything..."
-            className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+            placeholder="Ask MoltBot..."
+            className="w-full bg-white/5 hover:bg-white/10 focus:bg-white/10 border border-white/10 rounded-xl pl-4 pr-12 py-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary/50 transition-all shadow-inner backdrop-blur-sm"
             disabled={isLoading}
           />
-          <button
-            type="submit"
-            disabled={!input.trim() || isLoading}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            <Send className="h-4 w-4" />
-          </button>
-        </div>
-      </form>
-    </div>
+          <div className="absolute right-2 flex items-center gap-1">
+            <button
+              type="button"
+              className="p-1.5 text-slate-400 hover:text-primary transition-colors rounded-lg hover:bg-white/10"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
+                attach_file
+              </span>
+            </button>
+            <button
+              type="submit"
+              disabled={!input.trim() || isLoading}
+              className="p-1.5 bg-primary hover:bg-blue-600 text-white rounded-lg transition-all shadow-[0_0_10px_rgba(60,131,246,0.4)] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
+                arrow_upward
+              </span>
+            </button>
+          </div>
+        </form>
+        <p className="text-[10px] text-center text-slate-500 mt-2">
+          MoltBot can make mistakes. Verify critical ops data.
+        </p>
+      </div>
+    </aside>
   )
 }
