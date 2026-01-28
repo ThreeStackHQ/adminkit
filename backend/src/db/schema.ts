@@ -1,0 +1,370 @@
+import {
+  pgTable,
+  uuid,
+  varchar,
+  text,
+  timestamp,
+  boolean,
+  integer,
+  jsonb,
+  pgEnum,
+} from 'drizzle-orm/pg-core'
+import { relations } from 'drizzle-orm'
+
+// Enums
+export const projectStatusEnum = pgEnum('project_status', [
+  'draft',
+  'provisioning',
+  'active',
+  'archived',
+  'failed',
+])
+
+export const epicStatusEnum = pgEnum('epic_status', [
+  'planned',
+  'in_progress',
+  'completed',
+  'cancelled',
+])
+
+export const taskStatusEnum = pgEnum('task_status', [
+  'backlog',
+  'todo',
+  'in_progress',
+  'review',
+  'done',
+  'cancelled',
+])
+
+export const taskPriorityEnum = pgEnum('task_priority', [
+  'low',
+  'medium',
+  'high',
+  'critical',
+])
+
+export const provisioningStepEnum = pgEnum('provisioning_step', [
+  'github_repo',
+  'cloudflare_dns',
+  'coolify_project',
+  'coolify_database',
+  'coolify_frontend',
+  'coolify_backend',
+  'health_check',
+])
+
+export const provisioningStatusEnum = pgEnum('provisioning_status', [
+  'pending',
+  'in_progress',
+  'completed',
+  'failed',
+])
+
+export const moltbotChannelEnum = pgEnum('moltbot_channel', [
+  'web',
+  'slack',
+  'whatsapp',
+  'discord',
+])
+
+export const commandStatusEnum = pgEnum('command_status', [
+  'pending',
+  'processing',
+  'completed',
+  'failed',
+])
+
+// ============================================
+// Table: users
+// ============================================
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  name: varchar('name', { length: 255 }),
+  githubToken: text('github_token'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: business_units
+// ============================================
+export const businessUnits = pgTable('business_units', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 255 }).notNull(),
+  slug: varchar('slug', { length: 100 }).notNull().unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: projects
+// ============================================
+export const projects = pgTable('projects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  businessUnitId: uuid('business_unit_id').references(() => businessUnits.id),
+  name: varchar('name', { length: 255 }).notNull(),
+  slug: varchar('slug', { length: 100 }).notNull(),
+  description: text('description'),
+  status: projectStatusEnum('status').default('draft').notNull(),
+
+  // GitHub
+  githubRepo: varchar('github_repo', { length: 255 }),
+  githubOwner: varchar('github_owner', { length: 100 }),
+
+  // Coolify
+  coolifyProjectUuid: varchar('coolify_project_uuid', { length: 100 }),
+  coolifyFrontendUuid: varchar('coolify_frontend_uuid', { length: 100 }),
+  coolifyBackendUuid: varchar('coolify_backend_uuid', { length: 100 }),
+  coolifyDbUuid: varchar('coolify_db_uuid', { length: 100 }),
+
+  // URLs
+  frontendUrl: varchar('frontend_url', { length: 500 }),
+  backendUrl: varchar('backend_url', { length: 500 }),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: epics
+// ============================================
+export const epics = pgTable('epics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: varchar('title', { length: 500 }).notNull(),
+  description: text('description'),
+  status: epicStatusEnum('status').default('planned').notNull(),
+
+  // GitHub Milestone sync
+  githubMilestoneId: integer('github_milestone_id'),
+  githubMilestoneNumber: integer('github_milestone_number'),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: tasks
+// ============================================
+export const tasks = pgTable('tasks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  epicId: uuid('epic_id').references(() => epics.id, { onDelete: 'set null' }),
+  assigneeId: uuid('assignee_id').references(() => users.id),
+
+  title: varchar('title', { length: 500 }).notNull(),
+  description: text('description'),
+  status: taskStatusEnum('status').default('backlog').notNull(),
+  priority: taskPriorityEnum('priority').default('medium').notNull(),
+
+  // GitHub Issue sync
+  githubIssueId: integer('github_issue_id'),
+  githubIssueNumber: integer('github_issue_number'),
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: moltbot_sessions
+// ============================================
+export const moltbotSessions = pgTable('moltbot_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id),
+  channel: moltbotChannelEnum('channel').default('web').notNull(),
+  channelId: varchar('channel_id', { length: 255 }),
+  active: boolean('active').default(true).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  lastActivity: timestamp('last_activity').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: moltbot_commands
+// ============================================
+export const moltbotCommands = pgTable('moltbot_commands', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sessionId: uuid('session_id')
+    .references(() => moltbotSessions.id, { onDelete: 'cascade' })
+    .notNull(),
+  command: varchar('command', { length: 100 }).notNull(),
+  payload: jsonb('payload'),
+  status: commandStatusEnum('status').default('pending').notNull(),
+  result: jsonb('result'),
+  errorMessage: text('error_message'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  completedAt: timestamp('completed_at'),
+})
+
+// ============================================
+// Table: provisioning_jobs
+// ============================================
+export const provisioningJobs = pgTable('provisioning_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  step: provisioningStepEnum('step').notNull(),
+  status: provisioningStatusEnum('status').default('pending').notNull(),
+  errorMessage: text('error_message'),
+  retries: integer('retries').default(0).notNull(),
+  metadata: jsonb('metadata'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: webhook_events
+// ============================================
+export const webhookEvents = pgTable('webhook_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  eventType: varchar('event_type', { length: 100 }).notNull(),
+  payload: jsonb('payload').notNull(),
+  processed: boolean('processed').default(false).notNull(),
+  processedAt: timestamp('processed_at'),
+  errorMessage: text('error_message'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: project_secrets
+// ============================================
+export const projectSecrets = pgTable('project_secrets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  key: varchar('key', { length: 255 }).notNull(),
+  encryptedValue: text('encrypted_value').notNull(),
+  isBuildtime: boolean('is_buildtime').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: activity_log
+// ============================================
+export const activityLog = pgTable('activity_log', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id),
+  projectId: uuid('project_id').references(() => projects.id, {
+    onDelete: 'set null',
+  }),
+  action: varchar('action', { length: 100 }).notNull(),
+  details: jsonb('details'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Relations
+// ============================================
+
+export const usersRelations = relations(users, ({ many }) => ({
+  tasks: many(tasks),
+  sessions: many(moltbotSessions),
+  activities: many(activityLog),
+}))
+
+export const businessUnitsRelations = relations(businessUnits, ({ many }) => ({
+  projects: many(projects),
+}))
+
+export const projectsRelations = relations(projects, ({ one, many }) => ({
+  businessUnit: one(businessUnits, {
+    fields: [projects.businessUnitId],
+    references: [businessUnits.id],
+  }),
+  epics: many(epics),
+  tasks: many(tasks),
+  provisioningJobs: many(provisioningJobs),
+  secrets: many(projectSecrets),
+  activities: many(activityLog),
+}))
+
+export const epicsRelations = relations(epics, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [epics.projectId],
+    references: [projects.id],
+  }),
+  tasks: many(tasks),
+}))
+
+export const tasksRelations = relations(tasks, ({ one }) => ({
+  project: one(projects, {
+    fields: [tasks.projectId],
+    references: [projects.id],
+  }),
+  epic: one(epics, {
+    fields: [tasks.epicId],
+    references: [epics.id],
+  }),
+  assignee: one(users, {
+    fields: [tasks.assigneeId],
+    references: [users.id],
+  }),
+}))
+
+export const moltbotSessionsRelations = relations(
+  moltbotSessions,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [moltbotSessions.userId],
+      references: [users.id],
+    }),
+    commands: many(moltbotCommands),
+  })
+)
+
+export const moltbotCommandsRelations = relations(
+  moltbotCommands,
+  ({ one }) => ({
+    session: one(moltbotSessions, {
+      fields: [moltbotCommands.sessionId],
+      references: [moltbotSessions.id],
+    }),
+  })
+)
+
+export const provisioningJobsRelations = relations(
+  provisioningJobs,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [provisioningJobs.projectId],
+      references: [projects.id],
+    }),
+  })
+)
+
+export const activityLogRelations = relations(activityLog, ({ one }) => ({
+  user: one(users, {
+    fields: [activityLog.userId],
+    references: [users.id],
+  }),
+  project: one(projects, {
+    fields: [activityLog.projectId],
+    references: [projects.id],
+  }),
+}))
+
+// ============================================
+// Type exports
+// ============================================
+export type User = typeof users.$inferSelect
+export type NewUser = typeof users.$inferInsert
+export type BusinessUnit = typeof businessUnits.$inferSelect
+export type NewBusinessUnit = typeof businessUnits.$inferInsert
+export type Project = typeof projects.$inferSelect
+export type NewProject = typeof projects.$inferInsert
+export type Epic = typeof epics.$inferSelect
+export type NewEpic = typeof epics.$inferInsert
+export type Task = typeof tasks.$inferSelect
+export type NewTask = typeof tasks.$inferInsert
+export type MoltbotSession = typeof moltbotSessions.$inferSelect
+export type MoltbotCommand = typeof moltbotCommands.$inferSelect
+export type ProvisioningJob = typeof provisioningJobs.$inferSelect
+export type WebhookEvent = typeof webhookEvents.$inferSelect
+export type ProjectSecret = typeof projectSecrets.$inferSelect
+export type ActivityLogEntry = typeof activityLog.$inferSelect

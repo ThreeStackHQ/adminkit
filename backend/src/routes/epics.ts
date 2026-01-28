@@ -1,0 +1,150 @@
+import { Router } from 'express'
+import { db, epics, projects } from '../db/index.js'
+import { eq } from 'drizzle-orm'
+import { z } from 'zod'
+
+export const epicsRouter = Router()
+
+// Validation schemas
+const createEpicSchema = z.object({
+  projectId: z.string().uuid(),
+  title: z.string().min(1).max(500),
+  description: z.string().optional(),
+})
+
+const updateEpicSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().optional(),
+  status: z.enum(['planned', 'in_progress', 'completed', 'cancelled']).optional(),
+})
+
+// GET /api/epics - List all epics (optionally filtered by project)
+epicsRouter.get('/', async (req, res) => {
+  try {
+    const { projectId } = req.query
+
+    const result = await db.query.epics.findMany({
+      where: projectId ? eq(epics.projectId, projectId as string) : undefined,
+      with: {
+        project: true,
+        tasks: true,
+      },
+      orderBy: (epics, { desc }) => [desc(epics.createdAt)],
+    })
+
+    res.json(result)
+  } catch (error) {
+    console.error('Error fetching epics:', error)
+    res.status(500).json({ error: 'Failed to fetch epics' })
+  }
+})
+
+// GET /api/epics/:id - Get single epic
+epicsRouter.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const epic = await db.query.epics.findFirst({
+      where: eq(epics.id, id),
+      with: {
+        project: true,
+        tasks: true,
+      },
+    })
+
+    if (!epic) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+
+    res.json(epic)
+  } catch (error) {
+    console.error('Error fetching epic:', error)
+    res.status(500).json({ error: 'Failed to fetch epic' })
+  }
+})
+
+// POST /api/epics - Create new epic
+epicsRouter.post('/', async (req, res) => {
+  try {
+    const validation = createEpicSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { projectId, title, description } = validation.data
+
+    // Verify project exists
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    })
+
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    const [newEpic] = await db
+      .insert(epics)
+      .values({
+        projectId,
+        title,
+        description: description ?? null,
+      } as any)
+      .returning()
+
+    res.status(201).json(newEpic)
+  } catch (error) {
+    console.error('Error creating epic:', error)
+    res.status(500).json({ error: 'Failed to create epic' })
+  }
+})
+
+// PATCH /api/epics/:id - Update epic
+epicsRouter.patch('/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const validation = updateEpicSchema.safeParse(req.body)
+
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const updateData: any = { ...validation.data }
+    updateData.updatedAt = new Date()
+
+    const [updated] = await db
+      .update(epics)
+      .set(updateData)
+      .where(eq(epics.id, id))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error updating epic:', error)
+    res.status(500).json({ error: 'Failed to update epic' })
+  }
+})
+
+// DELETE /api/epics/:id - Delete epic
+epicsRouter.delete('/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const [deleted] = await db
+      .delete(epics)
+      .where(eq(epics.id, id))
+      .returning()
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+
+    res.json({ success: true, deleted })
+  } catch (error) {
+    console.error('Error deleting epic:', error)
+    res.status(500).json({ error: 'Failed to delete epic' })
+  }
+})

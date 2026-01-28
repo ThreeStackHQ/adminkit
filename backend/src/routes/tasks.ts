@@ -1,0 +1,225 @@
+import { Router } from 'express'
+import { db, tasks, projects, epics } from '../db/index.js'
+import { eq } from 'drizzle-orm'
+import { z } from 'zod'
+
+export const tasksRouter = Router()
+
+// Validation schemas
+const createTaskSchema = z.object({
+  projectId: z.string().uuid(),
+  epicId: z.string().uuid().optional(),
+  title: z.string().min(1).max(500),
+  description: z.string().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+})
+
+const updateTaskSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().optional(),
+  status: z
+    .enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled'])
+    .optional(),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  epicId: z.string().uuid().nullable().optional(),
+  assigneeId: z.string().uuid().nullable().optional(),
+})
+
+// GET /api/tasks - List all tasks (optionally filtered)
+tasksRouter.get('/', async (req, res) => {
+  try {
+    const { projectId, epicId, status } = req.query
+
+    let whereClause = undefined
+
+    if (projectId) {
+      whereClause = eq(tasks.projectId, projectId as string)
+    } else if (epicId) {
+      whereClause = eq(tasks.epicId, epicId as string)
+    }
+
+    const result = await db.query.tasks.findMany({
+      where: whereClause,
+      with: {
+        project: true,
+        epic: true,
+        assignee: true,
+      },
+      orderBy: (tasks, { desc }) => [desc(tasks.createdAt)],
+    })
+
+    // Filter by status if provided
+    const filtered = status
+      ? result.filter((t) => t.status === status)
+      : result
+
+    res.json(filtered)
+  } catch (error) {
+    console.error('Error fetching tasks:', error)
+    res.status(500).json({ error: 'Failed to fetch tasks' })
+  }
+})
+
+// GET /api/tasks/:id - Get single task
+tasksRouter.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const task = await db.query.tasks.findFirst({
+      where: eq(tasks.id, id),
+      with: {
+        project: true,
+        epic: true,
+        assignee: true,
+      },
+    })
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.json(task)
+  } catch (error) {
+    console.error('Error fetching task:', error)
+    res.status(500).json({ error: 'Failed to fetch task' })
+  }
+})
+
+// POST /api/tasks - Create new task
+tasksRouter.post('/', async (req, res) => {
+  try {
+    const validation = createTaskSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { projectId, epicId, title, description, priority } = validation.data
+
+    // Verify project exists
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    })
+
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    // Verify epic exists if provided
+    if (epicId) {
+      const epic = await db.query.epics.findFirst({
+        where: eq(epics.id, epicId),
+      })
+
+      if (!epic) {
+        return res.status(404).json({ error: 'Epic not found' })
+      }
+    }
+
+    const [newTask] = await db
+      .insert(tasks)
+      .values({
+        projectId,
+        epicId: epicId ?? null,
+        title,
+        description: description ?? null,
+        priority: priority ?? 'medium',
+      } as any)
+      .returning()
+
+    res.status(201).json(newTask)
+  } catch (error) {
+    console.error('Error creating task:', error)
+    res.status(500).json({ error: 'Failed to create task' })
+  }
+})
+
+// PATCH /api/tasks/:id - Update task
+tasksRouter.patch('/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const validation = updateTaskSchema.safeParse(req.body)
+
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const updateData: any = { ...validation.data }
+    updateData.updatedAt = new Date()
+
+    const [updated] = await db
+      .update(tasks)
+      .set(updateData)
+      .where(eq(tasks.id, id))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error updating task:', error)
+    res.status(500).json({ error: 'Failed to update task' })
+  }
+})
+
+// DELETE /api/tasks/:id - Delete task
+tasksRouter.delete('/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const [deleted] = await db
+      .delete(tasks)
+      .where(eq(tasks.id, id))
+      .returning()
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.json({ success: true, deleted })
+  } catch (error) {
+    console.error('Error deleting task:', error)
+    res.status(500).json({ error: 'Failed to delete task' })
+  }
+})
+
+// PATCH /api/tasks/:id/status - Quick status update
+tasksRouter.patch('/:id/status', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { status } = req.body
+
+    const validStatuses = [
+      'backlog',
+      'todo',
+      'in_progress',
+      'review',
+      'done',
+      'cancelled',
+    ]
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' })
+    }
+
+    const updateData: any = {
+      status,
+      updatedAt: new Date(),
+    }
+
+    const [updated] = await db
+      .update(tasks)
+      .set(updateData)
+      .where(eq(tasks.id, id))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error updating task status:', error)
+    res.status(500).json({ error: 'Failed to update task status' })
+  }
+})
