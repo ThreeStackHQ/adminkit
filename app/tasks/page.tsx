@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
 interface Task {
@@ -8,6 +9,8 @@ interface Task {
   title: string
   priority: 'low' | 'medium' | 'high' | 'critical'
   status: 'backlog' | 'todo' | 'in_progress' | 'review' | 'done'
+  project: string
+  businessUnit: string
   category: string
   categoryIcon: string
   assignees: { initials: string; color: string }[]
@@ -23,6 +26,8 @@ const mockTasks: Task[] = [
     title: 'Update documentation for CI pipeline runner configuration',
     priority: 'low',
     status: 'backlog',
+    project: 'Customer Portal',
+    businessUnit: 'SolveMatiq',
     category: 'Wiki',
     categoryIcon: 'folder',
     assignees: [{ initials: 'N', color: 'bg-slate-600' }],
@@ -33,6 +38,8 @@ const mockTasks: Task[] = [
     title: 'Audit unused S3 buckets in staging environment',
     priority: 'medium',
     status: 'backlog',
+    project: 'Customer Portal',
+    businessUnit: 'SolveMatiq',
     category: 'AWS',
     categoryIcon: 'cloud',
     assignees: [{ initials: 'MK', color: 'bg-indigo-600' }],
@@ -43,6 +50,8 @@ const mockTasks: Task[] = [
     title: 'Investigate memory leak in Auth Service v2.1',
     priority: 'high',
     status: 'todo',
+    project: 'Payment Gateway',
+    businessUnit: 'CodeVier',
     category: 'Backend',
     categoryIcon: 'bug_report',
     assignees: [
@@ -56,6 +65,8 @@ const mockTasks: Task[] = [
     title: 'Implement refresh token rotation',
     priority: 'medium',
     status: 'todo',
+    project: 'Identity Provider',
+    businessUnit: 'CodeVier',
     category: 'Auth',
     categoryIcon: 'security',
     assignees: [{ initials: 'SP', color: 'bg-orange-600' }],
@@ -66,6 +77,8 @@ const mockTasks: Task[] = [
     title: 'Fix API latency on /orders endpoint causing timeouts',
     priority: 'critical',
     status: 'in_progress',
+    project: 'Customer Portal',
+    businessUnit: 'SolveMatiq',
     category: 'Backend',
     categoryIcon: 'bug_report',
     assignees: [{ initials: 'JD', color: 'bg-blue-600' }],
@@ -78,6 +91,8 @@ const mockTasks: Task[] = [
     title: 'Update Redis cluster configuration',
     priority: 'low',
     status: 'in_progress',
+    project: 'Legacy DB Sync',
+    businessUnit: 'ServeMatiq',
     category: 'Infra',
     categoryIcon: 'database',
     assignees: [{ initials: 'RM', color: 'bg-teal-600' }],
@@ -88,6 +103,8 @@ const mockTasks: Task[] = [
     title: 'Migration script for user tables',
     priority: 'medium',
     status: 'review',
+    project: 'Legacy DB Sync',
+    businessUnit: 'ServeMatiq',
     category: 'DB',
     categoryIcon: 'terminal',
     assignees: [{ initials: 'TS', color: 'bg-purple-600' }],
@@ -98,6 +115,8 @@ const mockTasks: Task[] = [
     title: 'CSS Adjustments for dark mode toggle',
     priority: 'low',
     status: 'review',
+    project: 'Customer Portal',
+    businessUnit: 'SolveMatiq',
     category: 'Frontend',
     categoryIcon: 'palette',
     assignees: [{ initials: 'AL', color: 'bg-pink-600' }],
@@ -108,6 +127,8 @@ const mockTasks: Task[] = [
     title: 'Deploy v2.4 to Staging environment',
     priority: 'low',
     status: 'done',
+    project: 'Payment Gateway',
+    businessUnit: 'CodeVier',
     category: 'DevOps',
     categoryIcon: 'rocket_launch',
     assignees: [],
@@ -119,6 +140,8 @@ const mockTasks: Task[] = [
     title: 'Onboard new SRE team members',
     priority: 'low',
     status: 'done',
+    project: 'Notify Service',
+    businessUnit: 'ServeMatiq',
     category: 'HR',
     categoryIcon: 'group_add',
     assignees: [],
@@ -141,10 +164,19 @@ const priorityConfig = {
   critical: { label: 'Critical', bg: 'bg-red-500/10', border: 'border-red-500/20', text: 'text-red-400' },
 }
 
+const businessUnitTabs = ['All', 'CodeVier', 'SolveMatiq', 'ServeMatiq']
+
 export default function TasksPage() {
+  const [activeTab, setActiveTab] = useState('All')
+
+  const filteredTasks =
+    activeTab === 'All'
+      ? mockTasks
+      : mockTasks.filter((t) => t.businessUnit === activeTab)
+
   return (
     <div className="flex flex-col gap-6 h-full -m-8">
-      {/* Header — same pattern as all other pages */}
+      {/* Header */}
       <header className="flex flex-wrap justify-between items-center gap-4 px-8 pt-8">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold text-white">Tasks</h1>
@@ -158,11 +190,31 @@ export default function TasksPage() {
         </button>
       </header>
 
-      {/* Kanban Board — fills remaining space */}
+      {/* Tabs */}
+      <div className="border-b border-white/[0.08] px-8">
+        <div className="flex gap-6">
+          {businessUnitTabs.map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors',
+                activeTab === tab
+                  ? 'border-primary text-white'
+                  : 'border-transparent text-slate-400 hover:text-white'
+              )}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Kanban Board */}
       <div className="flex-1 overflow-x-auto overflow-y-hidden px-8 pb-8">
         <div className="flex gap-4 h-full">
           {columns.map((column) => {
-            const columnTasks = mockTasks.filter((t) => t.status === column.id)
+            const columnTasks = filteredTasks.filter((t) => t.status === column.id)
 
             return (
               <div

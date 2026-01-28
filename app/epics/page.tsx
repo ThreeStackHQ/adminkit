@@ -10,6 +10,7 @@ interface Epic {
   description: string
   status: 'planned' | 'in_progress' | 'completed'
   project: { id: string; name: string }
+  businessUnit: string
   tasksCount: number
   completedTasks: number
   githubMilestoneNumber?: number
@@ -22,6 +23,7 @@ const mockEpics: Epic[] = [
     description: 'Implement secure user authentication with OAuth and 2FA support',
     status: 'completed',
     project: { id: '1', name: 'Customer Portal' },
+    businessUnit: 'SolveMatiq',
     tasksCount: 15,
     completedTasks: 15,
     githubMilestoneNumber: 1,
@@ -32,6 +34,7 @@ const mockEpics: Epic[] = [
     description: 'Create main dashboard with widgets and real-time data',
     status: 'in_progress',
     project: { id: '1', name: 'Customer Portal' },
+    businessUnit: 'SolveMatiq',
     tasksCount: 12,
     completedTasks: 8,
     githubMilestoneNumber: 2,
@@ -42,6 +45,7 @@ const mockEpics: Epic[] = [
     description: 'PDF generation, payment tracking, and email notifications',
     status: 'planned',
     project: { id: '1', name: 'Customer Portal' },
+    businessUnit: 'SolveMatiq',
     tasksCount: 20,
     completedTasks: 0,
     githubMilestoneNumber: 3,
@@ -52,6 +56,7 @@ const mockEpics: Epic[] = [
     description: 'Design and implement RESTful API endpoints with OpenAPI specs',
     status: 'in_progress',
     project: { id: '2', name: 'Payment Gateway' },
+    businessUnit: 'CodeVier',
     tasksCount: 8,
     completedTasks: 4,
     githubMilestoneNumber: 1,
@@ -62,8 +67,20 @@ const mockEpics: Epic[] = [
     description: 'Stripe integration with webhooks and refund handling',
     status: 'planned',
     project: { id: '2', name: 'Payment Gateway' },
+    businessUnit: 'CodeVier',
     tasksCount: 15,
     completedTasks: 0,
+  },
+  {
+    id: '6',
+    title: 'Sync Engine Rebuild',
+    description: 'Rewrite legacy sync engine with event-driven architecture',
+    status: 'in_progress',
+    project: { id: '3', name: 'Legacy DB Sync' },
+    businessUnit: 'ServeMatiq',
+    tasksCount: 10,
+    completedTasks: 3,
+    githubMilestoneNumber: 1,
   },
 ]
 
@@ -91,7 +108,7 @@ const statusConfig = {
   },
 }
 
-const tabs = ['All', 'Planned', 'In Progress', 'Completed']
+const businessUnitTabs = ['All', 'CodeVier', 'SolveMatiq', 'ServeMatiq']
 
 export default function EpicsPage() {
   const [activeTab, setActiveTab] = useState('All')
@@ -99,9 +116,7 @@ export default function EpicsPage() {
   const filteredEpics =
     activeTab === 'All'
       ? mockEpics
-      : mockEpics.filter(
-          (e) => e.status === activeTab.toLowerCase().replace(' ', '_')
-        )
+      : mockEpics.filter((e) => e.businessUnit === activeTab)
 
   return (
     <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
@@ -122,7 +137,7 @@ export default function EpicsPage() {
       {/* Tabs */}
       <div className="border-b border-white/[0.08]">
         <div className="flex gap-6">
-          {tabs.map((tab) => (
+          {businessUnitTabs.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -169,6 +184,7 @@ export default function EpicsPage() {
                         </h3>
                         <p className="text-slate-500 text-xs mt-0.5">
                           {epic.project.name}
+                          <span className="text-slate-600"> • {epic.businessUnit}</span>
                           {epic.githubMilestoneNumber && (
                             <span className="text-slate-600">
                               {' '}• Milestone #{epic.githubMilestoneNumber}
