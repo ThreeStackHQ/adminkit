@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
 interface Task {
@@ -143,8 +142,6 @@ const priorityConfig = {
 }
 
 export default function TasksPage() {
-  const [viewMode, setViewMode] = useState<'board' | 'list'>('board')
-
   return (
     <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
       {/* Header */}
@@ -155,53 +152,10 @@ export default function TasksPage() {
             Manage and track all tasks across projects
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {/* View Toggle */}
-          <div className="flex bg-white/5 p-0.5 rounded-lg border border-white/[0.08]">
-            <button
-              onClick={() => setViewMode('board')}
-              className={cn(
-                'h-8 px-3 rounded text-xs font-medium flex items-center gap-1.5 transition-colors',
-                viewMode === 'board'
-                  ? 'bg-white/10 text-white'
-                  : 'text-slate-400 hover:text-white'
-              )}
-            >
-              <span className="material-symbols-outlined text-[16px]">view_kanban</span>
-              Board
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={cn(
-                'h-8 px-3 rounded text-xs font-medium flex items-center gap-1.5 transition-colors',
-                viewMode === 'list'
-                  ? 'bg-white/10 text-white'
-                  : 'text-slate-400 hover:text-white'
-              )}
-            >
-              <span className="material-symbols-outlined text-[16px]">format_list_bulleted</span>
-              List
-            </button>
-          </div>
-
-          {/* Search */}
-          <div className="hidden md:flex items-center relative">
-            <span className="material-symbols-outlined absolute left-3 text-slate-500 text-[16px]">
-              search
-            </span>
-            <input
-              type="text"
-              placeholder="Filter tasks..."
-              className="w-48 h-9 bg-white/5 border border-white/[0.08] rounded-lg pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all"
-            />
-          </div>
-
-          {/* New Task Button */}
-          <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)] transition-colors">
-            <span className="material-symbols-outlined text-[18px]">add</span>
-            New Task
-          </button>
-        </div>
+        <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          New Task
+        </button>
       </header>
 
       {/* Kanban Board */}
