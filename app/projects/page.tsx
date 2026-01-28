@@ -1,172 +1,327 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, FolderKanban, ExternalLink, MoreVertical } from 'lucide-react'
+import Link from 'next/link'
+import { cn } from '@/lib/utils'
 
-// Placeholder data until API is connected
-const mockProjects = [
+interface Project {
+  id: string
+  name: string
+  businessUnit: string
+  status: 'live' | 'building' | 'warning' | 'failed' | 'inactive'
+  icon: string
+  iconColor: string
+  tasks?: number
+  prs?: number
+  uptime?: string
+  bugs?: number
+  frontendUrl?: string
+  backendUrl?: string
+}
+
+const mockProjects: Project[] = [
   {
     id: '1',
     name: 'Customer Portal',
-    slug: 'customer-portal',
-    status: 'active',
-    businessUnit: { name: 'SolveMatiq' },
-    frontendUrl: 'https://customerportal.codevier.com',
-    backendUrl: 'https://api-customerportal.codevier.com',
-    tasksCount: 12,
-    openTasks: 5,
+    businessUnit: 'SolveMatiq',
+    status: 'live',
+    icon: 'shopping_cart',
+    iconColor: 'text-purple-400',
+    tasks: 12,
+    prs: 4,
+    uptime: '99.9%',
+    frontendUrl: 'https://portal.solvematiq.com',
+    backendUrl: 'https://api.solvematiq.com',
   },
   {
     id: '2',
-    name: 'Internal Dashboard',
-    slug: 'internal-dashboard',
-    status: 'provisioning',
-    businessUnit: { name: 'CodeVier Operations Hub' },
-    frontendUrl: null,
-    backendUrl: null,
-    tasksCount: 0,
-    openTasks: 0,
+    name: 'Payment Gateway',
+    businessUnit: 'CodeVier',
+    status: 'building',
+    icon: 'api',
+    iconColor: 'text-blue-400',
+    tasks: 8,
+    prs: 1,
+    backendUrl: 'https://api.pay.codevier.com',
+  },
+  {
+    id: '3',
+    name: 'Legacy DB Sync',
+    businessUnit: 'ServeMatiq',
+    status: 'warning',
+    icon: 'database',
+    iconColor: 'text-orange-400',
+    bugs: 3,
+    uptime: '85%',
+    frontendUrl: 'https://sync.servematiq.com',
+    backendUrl: 'https://api.sync.servematiq.com',
+  },
+  {
+    id: '4',
+    name: 'Identity Provider',
+    businessUnit: 'CodeVier',
+    status: 'live',
+    icon: 'fingerprint',
+    iconColor: 'text-teal-400',
+    tasks: 0,
+    prs: 0,
+    uptime: '100%',
+    frontendUrl: 'https://id.codevier.com',
+    backendUrl: 'https://api.id.codevier.com',
+  },
+  {
+    id: '5',
+    name: 'Analytics Engine',
+    businessUnit: 'SolveMatiq',
+    status: 'failed',
+    icon: 'insights',
+    iconColor: 'text-pink-400',
+    tasks: 0,
+    prs: 2,
+  },
+  {
+    id: '6',
+    name: 'Notify Service',
+    businessUnit: 'ServeMatiq',
+    status: 'inactive',
+    icon: 'notifications',
+    iconColor: 'text-yellow-400',
+    tasks: 0,
+    prs: 0,
+    frontendUrl: 'https://notify.servematiq.com',
+    backendUrl: 'https://api.notify.servematiq.com',
   },
 ]
 
-const statusColors = {
-  draft: 'bg-gray-100 text-gray-800',
-  provisioning: 'bg-yellow-100 text-yellow-800',
-  active: 'bg-green-100 text-green-800',
-  archived: 'bg-gray-100 text-gray-500',
-  failed: 'bg-red-100 text-red-800',
+const statusConfig: Record<
+  string,
+  {
+    label: string
+    bg: string
+    border: string
+    text: string
+    dot?: string
+    icon?: string
+    animate?: boolean
+  }
+> = {
+  live: {
+    label: 'Live',
+    bg: 'bg-green-500/10',
+    border: 'border-green-500/20',
+    text: 'text-green-400',
+    dot: 'bg-green-500',
+    animate: true,
+  },
+  building: {
+    label: 'Building',
+    bg: 'bg-blue-500/10',
+    border: 'border-blue-500/20',
+    text: 'text-blue-400',
+    icon: 'sync',
+  },
+  warning: {
+    label: 'Warning',
+    bg: 'bg-orange-500/10',
+    border: 'border-orange-500/20',
+    text: 'text-orange-400',
+    dot: 'bg-orange-500',
+  },
+  failed: {
+    label: 'Failed',
+    bg: 'bg-red-500/10',
+    border: 'border-red-500/20',
+    text: 'text-red-400',
+    icon: 'error',
+  },
+  inactive: {
+    label: 'Inactive',
+    bg: 'bg-gray-500/10',
+    border: 'border-gray-500/20',
+    text: 'text-gray-400',
+    dot: 'bg-gray-500',
+  },
 }
 
+const tabs = ['All', 'CodeVier', 'SolveMatiq', 'ServeMatiq']
+
 export default function ProjectsPage() {
-  const [filter, setFilter] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState('All')
+
+  const filteredProjects =
+    activeTab === 'All'
+      ? mockProjects
+      : mockProjects.filter((p) => p.businessUnit === activeTab)
 
   return (
-    <div className="p-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Projects</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage your development projects and deployments
-          </p>
-        </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-          <Plus className="h-4 w-4" />
+      <header className="flex flex-wrap justify-between items-center gap-4">
+        <h2 className="text-3xl font-black tracking-tight text-white drop-shadow-sm">
+          Projects Overview
+        </h2>
+        <button className="flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-bold transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
+          <span className="material-symbols-outlined text-[20px]">add</span>
           New Project
         </button>
-      </div>
+      </header>
 
-      {/* Filter Tabs */}
-      <div className="flex gap-2 mb-6">
-        {['All', 'CodeVier Operations Hub', 'SolveMatiq', 'ServeMatiq'].map((unit) => (
-          <button
-            key={unit}
-            onClick={() => setFilter(unit === 'All' ? null : unit)}
-            className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
-              (filter === null && unit === 'All') || filter === unit
-                ? 'bg-blue-100 text-blue-700'
-                : 'text-gray-600 hover:bg-gray-100'
-            }`}
-          >
-            {unit}
-          </button>
-        ))}
+      {/* Tabs */}
+      <div className="border-b border-white/[0.08]">
+        <div className="flex gap-8">
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                'flex flex-col items-center justify-center border-b-[3px] pb-3 pt-2 px-1 cursor-pointer transition-colors',
+                activeTab === tab
+                  ? 'border-primary text-white'
+                  : 'border-transparent text-slate-400 hover:text-white'
+              )}
+            >
+              <span className="text-sm font-bold tracking-wide">{tab}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Projects Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {mockProjects.map((project) => (
-          <div
-            key={project.id}
-            className="bg-white rounded-lg shadow hover:shadow-md transition-shadow"
-          >
-            <div className="p-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {filteredProjects.map((project) => {
+          const status = statusConfig[project.status]
+
+          return (
+            <div
+              key={project.id}
+              className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200 flex flex-col shadow-glass"
+            >
               {/* Header */}
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                    <FolderKanban className="h-5 w-5 text-blue-600" />
+              <div className="flex justify-between items-start mb-4">
+                <div className="flex gap-3">
+                  <div className="w-12 h-12 rounded-lg bg-white/5 flex items-center justify-center border border-white/[0.08]">
+                    <span className={cn('material-symbols-outlined', project.iconColor)}>
+                      {project.icon}
+                    </span>
                   </div>
                   <div>
-                    <h3 className="font-medium text-gray-900">{project.name}</h3>
-                    <p className="text-xs text-gray-500">
-                      {project.businessUnit.name}
+                    <h3 className="text-white text-lg font-bold leading-tight">
+                      {project.name}
+                    </h3>
+                    <p className="text-slate-400 text-xs font-medium uppercase tracking-wider mt-1">
+                      {project.businessUnit}
                     </p>
                   </div>
                 </div>
-                <button className="p-1 hover:bg-gray-100 rounded">
-                  <MoreVertical className="h-4 w-4 text-gray-400" />
-                </button>
-              </div>
-
-              {/* Status */}
-              <div className="mb-3">
                 <span
-                  className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${
-                    statusColors[project.status as keyof typeof statusColors]
-                  }`}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold',
+                    status.bg,
+                    status.border,
+                    status.text,
+                    'border'
+                  )}
                 >
-                  {project.status}
+                  {status.dot && (
+                    <span
+                      className={cn(
+                        'w-1.5 h-1.5 rounded-full',
+                        status.dot,
+                        status.animate && 'animate-pulse'
+                      )}
+                    />
+                  )}
+                  {status.icon && (
+                    <span
+                      className={cn(
+                        'material-symbols-outlined text-[14px]',
+                        status.icon === 'sync' && 'animate-spin'
+                      )}
+                    >
+                      {status.icon}
+                    </span>
+                  )}
+                  {status.label}
                 </span>
               </div>
 
               {/* Stats */}
-              <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
-                <span>{project.tasksCount} tasks</span>
-                <span>{project.openTasks} open</span>
+              <div className="flex items-center gap-4 py-4 border-t border-white/[0.08] text-slate-400">
+                {project.bugs !== undefined ? (
+                  <div className="flex items-center gap-1.5" title="Bugs">
+                    <span className="material-symbols-outlined text-[18px]">bug_report</span>
+                    <span className="text-xs font-medium text-orange-400">
+                      {project.bugs} Bugs
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5" title="Open Tasks">
+                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                    <span className="text-xs font-medium">{project.tasks} Tasks</span>
+                  </div>
+                )}
+                {project.prs !== undefined && (
+                  <div className="flex items-center gap-1.5" title="Pull Requests">
+                    <span className="material-symbols-outlined text-[18px]">commit</span>
+                    <span className="text-xs font-medium">{project.prs} PRs</span>
+                  </div>
+                )}
+                {project.uptime && (
+                  <div className="flex items-center gap-1.5" title="Uptime">
+                    <span className="material-symbols-outlined text-[18px]">monitoring</span>
+                    <span
+                      className={cn(
+                        'text-xs font-medium',
+                        parseFloat(project.uptime) >= 99
+                          ? 'text-green-400'
+                          : 'text-orange-400'
+                      )}
+                    >
+                      {project.uptime}
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {/* URLs */}
-              {project.frontendUrl && (
-                <div className="flex gap-2">
-                  <a
-                    href={project.frontendUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Frontend
-                  </a>
-                  {project.backendUrl && (
-                    <a
-                      href={project.backendUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      Backend
-                    </a>
+              {/* URL Buttons */}
+              <div className="flex gap-3 mt-auto pt-2">
+                <a
+                  href={project.frontendUrl || '#'}
+                  className={cn(
+                    'flex-1 text-center py-2 px-3 rounded bg-white/5 text-xs font-bold transition-colors',
+                    project.frontendUrl
+                      ? 'hover:bg-primary/20 text-primary'
+                      : 'opacity-50 cursor-not-allowed text-slate-500'
                   )}
-                </div>
-              )}
-            </div>
+                >
+                  Frontend URL
+                </a>
+                <a
+                  href={project.backendUrl || '#'}
+                  className={cn(
+                    'flex-1 text-center py-2 px-3 rounded bg-white/5 text-xs font-bold transition-colors',
+                    project.backendUrl
+                      ? 'hover:bg-primary/20 text-primary'
+                      : 'opacity-50 cursor-not-allowed text-slate-500'
+                  )}
+                >
+                  Backend URL
+                </a>
+              </div>
 
-            {/* Footer */}
-            <div className="px-4 py-3 bg-gray-50 rounded-b-lg border-t">
-              <a
-                href={`/projects/${project.id}`}
-                className="text-sm text-blue-600 hover:underline"
-              >
-                View Details
-              </a>
+              {/* Footer */}
+              <div className="mt-4 pt-3 border-t border-white/[0.08] flex justify-end">
+                <Link
+                  href={`/projects/${project.id}`}
+                  className="text-slate-400 hover:text-white text-xs font-bold flex items-center gap-1 transition-colors group-hover:translate-x-1 duration-200"
+                >
+                  View Details
+                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                </Link>
+              </div>
             </div>
-          </div>
-        ))}
-
-        {/* Empty state / Create new */}
-        <div className="bg-white rounded-lg border-2 border-dashed border-gray-300 hover:border-blue-400 transition-colors cursor-pointer">
-          <div className="p-8 flex flex-col items-center justify-center text-center h-full">
-            <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
-              <Plus className="h-6 w-6 text-gray-400" />
-            </div>
-            <p className="text-sm font-medium text-gray-600">Create New Project</p>
-            <p className="text-xs text-gray-400 mt-1">
-              Start with MoltBot or click here
-            </p>
-          </div>
-        </div>
+          )
+        })}
       </div>
     </div>
   )
