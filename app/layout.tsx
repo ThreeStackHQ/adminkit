@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { AmbientBackground } from '@/components/layout/AmbientBackground'
+import { MoltBotChat } from '@/components/moltbot/MoltBotChat'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -26,10 +27,19 @@ export default function RootLayout({
       </head>
       <body className={`${inter.className} h-screen overflow-hidden flex selection:bg-primary/30`}>
         <AmbientBackground />
+
+        {/* Left Sidebar - Navigation */}
         <Sidebar />
+
+        {/* Main Content */}
         <main className="flex-1 flex flex-col h-full relative overflow-hidden z-10">
-          {children}
+          <div className="flex-1 overflow-y-auto p-8 scroll-smooth">
+            {children}
+          </div>
         </main>
+
+        {/* Right Sidebar - MoltBot Chat */}
+        <MoltBotChat />
       </body>
     </html>
   )
