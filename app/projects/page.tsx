@@ -157,69 +157,71 @@ export default function ProjectsPage() {
     <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
       {/* Header */}
       <header className="flex flex-wrap justify-between items-center gap-4">
-        <h2 className="text-3xl font-black tracking-tight text-white drop-shadow-sm">
-          Projects Overview
-        </h2>
-        <button className="flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-bold transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
-          <span className="material-symbols-outlined text-[20px]">add</span>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold text-white">Projects</h1>
+          <p className="text-sm text-slate-400">
+            Manage and monitor all your projects
+          </p>
+        </div>
+        <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
+          <span className="material-symbols-outlined text-[18px]">add</span>
           New Project
         </button>
       </header>
 
       {/* Tabs */}
       <div className="border-b border-white/[0.08]">
-        <div className="flex gap-8">
+        <div className="flex gap-6">
           {tabs.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
-                'flex flex-col items-center justify-center border-b-[3px] pb-3 pt-2 px-1 cursor-pointer transition-colors',
+                'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors',
                 activeTab === tab
                   ? 'border-primary text-white'
                   : 'border-transparent text-slate-400 hover:text-white'
               )}
             >
-              <span className="text-sm font-bold tracking-wide">{tab}</span>
+              {tab}
             </button>
           ))}
         </div>
       </div>
 
       {/* Projects Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredProjects.map((project) => {
           const status = statusConfig[project.status]
 
           return (
             <div
               key={project.id}
-              className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200 flex flex-col shadow-glass"
+              className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200 flex flex-col"
             >
               {/* Header */}
               <div className="flex justify-between items-start mb-4">
                 <div className="flex gap-3">
-                  <div className="w-12 h-12 rounded-lg bg-white/5 flex items-center justify-center border border-white/[0.08]">
-                    <span className={cn('material-symbols-outlined', project.iconColor)}>
+                  <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center border border-white/[0.08]">
+                    <span className={cn('material-symbols-outlined text-[20px]', project.iconColor)}>
                       {project.icon}
                     </span>
                   </div>
                   <div>
-                    <h3 className="text-white text-lg font-bold leading-tight">
+                    <h3 className="text-white font-medium leading-tight">
                       {project.name}
                     </h3>
-                    <p className="text-slate-400 text-xs font-medium uppercase tracking-wider mt-1">
+                    <p className="text-slate-500 text-xs mt-0.5">
                       {project.businessUnit}
                     </p>
                   </div>
                 </div>
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold',
+                    'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border',
                     status.bg,
                     status.border,
-                    status.text,
-                    'border'
+                    status.text
                   )}
                 >
                   {status.dot && (
@@ -234,7 +236,7 @@ export default function ProjectsPage() {
                   {status.icon && (
                     <span
                       className={cn(
-                        'material-symbols-outlined text-[14px]',
+                        'material-symbols-outlined text-[12px]',
                         status.icon === 'sync' && 'animate-spin'
                       )}
                     >
@@ -246,32 +248,32 @@ export default function ProjectsPage() {
               </div>
 
               {/* Stats */}
-              <div className="flex items-center gap-4 py-4 border-t border-white/[0.08] text-slate-400">
+              <div className="flex items-center gap-4 py-3 border-t border-white/[0.08] text-slate-400">
                 {project.bugs !== undefined ? (
-                  <div className="flex items-center gap-1.5" title="Bugs">
-                    <span className="material-symbols-outlined text-[18px]">bug_report</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px]">bug_report</span>
                     <span className="text-xs font-medium text-orange-400">
                       {project.bugs} Bugs
                     </span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5" title="Open Tasks">
-                    <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                    <span className="text-xs font-medium">{project.tasks} Tasks</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                    <span className="text-xs">{project.tasks} Tasks</span>
                   </div>
                 )}
                 {project.prs !== undefined && (
-                  <div className="flex items-center gap-1.5" title="Pull Requests">
-                    <span className="material-symbols-outlined text-[18px]">commit</span>
-                    <span className="text-xs font-medium">{project.prs} PRs</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px]">commit</span>
+                    <span className="text-xs">{project.prs} PRs</span>
                   </div>
                 )}
                 {project.uptime && (
-                  <div className="flex items-center gap-1.5" title="Uptime">
-                    <span className="material-symbols-outlined text-[18px]">monitoring</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px]">monitoring</span>
                     <span
                       className={cn(
-                        'text-xs font-medium',
+                        'text-xs',
                         parseFloat(project.uptime) >= 99
                           ? 'text-green-400'
                           : 'text-orange-400'
@@ -284,39 +286,39 @@ export default function ProjectsPage() {
               </div>
 
               {/* URL Buttons */}
-              <div className="flex gap-3 mt-auto pt-2">
+              <div className="flex gap-2 mt-auto pt-3">
                 <a
                   href={project.frontendUrl || '#'}
                   className={cn(
-                    'flex-1 text-center py-2 px-3 rounded bg-white/5 text-xs font-bold transition-colors',
+                    'flex-1 text-center py-1.5 px-3 rounded-lg bg-white/5 text-xs font-medium transition-colors',
                     project.frontendUrl
                       ? 'hover:bg-primary/20 text-primary'
-                      : 'opacity-50 cursor-not-allowed text-slate-500'
+                      : 'opacity-40 cursor-not-allowed text-slate-500'
                   )}
                 >
-                  Frontend URL
+                  Frontend
                 </a>
                 <a
                   href={project.backendUrl || '#'}
                   className={cn(
-                    'flex-1 text-center py-2 px-3 rounded bg-white/5 text-xs font-bold transition-colors',
+                    'flex-1 text-center py-1.5 px-3 rounded-lg bg-white/5 text-xs font-medium transition-colors',
                     project.backendUrl
                       ? 'hover:bg-primary/20 text-primary'
-                      : 'opacity-50 cursor-not-allowed text-slate-500'
+                      : 'opacity-40 cursor-not-allowed text-slate-500'
                   )}
                 >
-                  Backend URL
+                  Backend
                 </a>
               </div>
 
               {/* Footer */}
-              <div className="mt-4 pt-3 border-t border-white/[0.08] flex justify-end">
+              <div className="mt-3 pt-3 border-t border-white/[0.08] flex justify-end">
                 <Link
                   href={`/projects/${project.id}`}
-                  className="text-slate-400 hover:text-white text-xs font-bold flex items-center gap-1 transition-colors group-hover:translate-x-1 duration-200"
+                  className="text-slate-400 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
                 >
                   View Details
-                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
                 </Link>
               </div>
             </div>

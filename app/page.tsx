@@ -3,26 +3,22 @@ import { ActivityList } from '@/components/dashboard/ActivityList'
 
 export default function DashboardPage() {
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-8">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-end gap-4">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-3xl font-black tracking-tight text-white drop-shadow-sm">
-            Dashboard
-          </h2>
-          <p className="text-slate-400 text-base">
+      <header className="flex flex-wrap justify-between items-center gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold text-white">Dashboard</h1>
+          <p className="text-sm text-slate-400">
             Overview of system performance and activities
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="flex items-center gap-2 px-4 py-2 bg-[#1a1a1a]/60 backdrop-blur-md border border-white/[0.08] rounded-lg text-sm font-medium text-white hover:bg-white/10 transition-colors">
-            <span className="material-symbols-outlined text-[20px]">
-              calendar_today
-            </span>
+          <button className="flex items-center gap-2 h-9 px-4 bg-white/5 border border-white/[0.08] hover:bg-white/10 text-white rounded-lg text-sm font-medium transition-colors">
+            <span className="material-symbols-outlined text-[18px]">calendar_today</span>
             Last 7 days
           </button>
-          <button className="flex items-center gap-2 px-4 py-2 bg-primary/90 hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.6)] border border-primary/50">
-            <span className="material-symbols-outlined text-[20px]">add</span>
+          <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
+            <span className="material-symbols-outlined text-[18px]">add</span>
             New Project
           </button>
         </div>
