@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { Suspense, useEffect, useState, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
@@ -46,6 +46,14 @@ const statusConfig: Record<string, { label: string; bg: string; border: string; 
 }
 
 export default function EpicsPage() {
+  return (
+    <Suspense fallback={<div className="text-center py-12 text-slate-500">Loading epics...</div>}>
+      <EpicsContent />
+    </Suspense>
+  )
+}
+
+function EpicsContent() {
   const searchParams = useSearchParams()
   const [activeTab, setActiveTab] = useState('All')
   const [epics, setEpics] = useState<Epic[]>([])

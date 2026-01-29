@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { Suspense, useEffect, useState, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
@@ -23,6 +23,7 @@ interface Task {
   title: string
   status: string
   priority: string
+  isCodeTask: boolean
   project: { id: string; name: string; businessUnitId: string } | null
   epic: { id: string; title: string } | null
   assignee: { id: string; name: string; email: string } | null
@@ -71,9 +72,14 @@ function TaskCard({ task, isDragging, onClick }: { task: Task; isDragging?: bool
       )}
     >
       <div className="flex justify-between items-start mb-1.5">
-        <span className={cn('text-[10px] font-mono text-slate-600', isDone && 'line-through')}>
-          {task.project?.name || 'No project'}
-        </span>
+        <div className="flex items-center gap-1">
+          <span className={cn('material-symbols-outlined text-[12px]', task.isCodeTask ? 'text-blue-500/60' : 'text-purple-500/60')}>
+            {task.isCodeTask ? 'code' : 'task'}
+          </span>
+          <span className={cn('text-[10px] font-mono text-slate-600', isDone && 'line-through')}>
+            {task.project?.name || 'No project'}
+          </span>
+        </div>
         <span
           className={cn(
             'text-[10px] px-1.5 py-0.5 rounded border font-medium',
@@ -152,6 +158,14 @@ function DroppableColumn({ id, children }: { id: string; children: React.ReactNo
 }
 
 export default function TasksPage() {
+  return (
+    <Suspense fallback={<div className="text-center py-12 text-slate-500">Loading tasks...</div>}>
+      <TasksContent />
+    </Suspense>
+  )
+}
+
+function TasksContent() {
   const searchParams = useSearchParams()
   const [activeTab, setActiveTab] = useState('All')
   const [selectedProject, setSelectedProject] = useState(searchParams.get('project') || '')
@@ -327,6 +341,7 @@ export default function TasksPage() {
                             assigneeId: t.assignee?.id || null,
                             priority: t.priority,
                             status: t.status,
+                            isCodeTask: t.isCodeTask,
                           })
                           setDialogOpen(true)
                         }} />

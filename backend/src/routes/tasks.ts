@@ -13,6 +13,7 @@ const createTaskSchema = z.object({
   title: z.string().min(1).max(500),
   description: z.string().optional(),
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  isCodeTask: z.boolean().optional(),
 })
 
 const updateTaskSchema = z.object({
@@ -24,6 +25,7 @@ const updateTaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   epicId: z.string().uuid().nullable().optional(),
   assigneeId: z.string().uuid().nullable().optional(),
+  isCodeTask: z.boolean().optional(),
 })
 
 // GET /api/tasks - List all tasks (optionally filtered)
@@ -94,7 +96,7 @@ tasksRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { projectId, epicId, title, description, priority } = validation.data
+    const { projectId, epicId, title, description, priority, isCodeTask } = validation.data
 
     // Verify project exists
     const project = await db.query.projects.findFirst({
@@ -124,6 +126,7 @@ tasksRouter.post('/', async (req, res) => {
         title,
         description: description ?? null,
         priority: priority ?? 'medium',
+        isCodeTask: isCodeTask ?? true,
       } as any)
       .returning()
 

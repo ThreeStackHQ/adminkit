@@ -161,6 +161,9 @@ export const tasks = pgTable('tasks', {
   status: taskStatusEnum('status').default('backlog').notNull(),
   priority: taskPriorityEnum('priority').default('medium').notNull(),
 
+  // Task classification
+  isCodeTask: boolean('is_code_task').default(true).notNull(),
+
   // GitHub Issue sync
   githubIssueId: integer('github_issue_id'),
   githubIssueNumber: integer('github_issue_number'),

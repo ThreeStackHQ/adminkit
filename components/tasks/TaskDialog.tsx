@@ -31,6 +31,7 @@ interface TaskData {
   assigneeId?: string | null
   priority: string
   status: string
+  isCodeTask?: boolean
 }
 
 interface TaskDialogProps {
@@ -64,6 +65,7 @@ export function TaskDialog({ open, onClose, onSaved, task }: TaskDialogProps) {
   const [assigneeId, setAssigneeId] = useState('')
   const [priority, setPriority] = useState('medium')
   const [status, setStatus] = useState('backlog')
+  const [isCodeTask, setIsCodeTask] = useState(true)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
@@ -96,6 +98,7 @@ export function TaskDialog({ open, onClose, onSaved, task }: TaskDialogProps) {
       setAssigneeId(task.assigneeId || '')
       setPriority(task.priority || 'medium')
       setStatus(task.status || 'backlog')
+      setIsCodeTask(task.isCodeTask ?? true)
     } else {
       setTitle('')
       setDescription('')
@@ -104,6 +107,7 @@ export function TaskDialog({ open, onClose, onSaved, task }: TaskDialogProps) {
       setAssigneeId('')
       setPriority('medium')
       setStatus('backlog')
+      setIsCodeTask(true)
     }
     setError('')
   }, [task, open])
@@ -130,6 +134,7 @@ export function TaskDialog({ open, onClose, onSaved, task }: TaskDialogProps) {
             assigneeId: assigneeId || null,
             priority,
             status,
+            isCodeTask,
           }),
         })
       } else {
@@ -141,6 +146,7 @@ export function TaskDialog({ open, onClose, onSaved, task }: TaskDialogProps) {
             title: title.trim(),
             description: description.trim() || undefined,
             priority,
+            isCodeTask,
           }),
         })
       }
@@ -275,6 +281,39 @@ export function TaskDialog({ open, onClose, onSaved, task }: TaskDialogProps) {
                 <option key={u.id} value={u.id} className="bg-[#1a1a1a] text-slate-300">{u.name}</option>
               ))}
             </select>
+          </div>
+        </div>
+
+        {/* Task Type Toggle */}
+        <div className="flex items-center gap-3">
+          <label className="block text-xs font-medium text-slate-400">Type</label>
+          <div className="flex rounded-lg border border-white/[0.08] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setIsCodeTask(true)}
+              className={cn(
+                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors',
+                isCodeTask
+                  ? 'bg-primary/20 text-primary border-r border-white/[0.08]'
+                  : 'bg-white/5 text-slate-400 hover:text-white border-r border-white/[0.08]'
+              )}
+            >
+              <span className="material-symbols-outlined text-[14px]">code</span>
+              Code
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsCodeTask(false)}
+              className={cn(
+                'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors',
+                !isCodeTask
+                  ? 'bg-purple-500/20 text-purple-400'
+                  : 'bg-white/5 text-slate-400 hover:text-white'
+              )}
+            >
+              <span className="material-symbols-outlined text-[14px]">task</span>
+              Non-Code
+            </button>
           </div>
         </div>
 

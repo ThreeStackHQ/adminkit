@@ -9,8 +9,8 @@ WORKDIR /app
 # Copy package files first for better layer caching
 COPY package*.json ./
 
-# Install all dependencies (need devDependencies for TypeScript build)
-RUN npm install
+# Force NODE_ENV=development during install so devDeps (typescript) are included
+RUN NODE_ENV=development npm install
 
 # Copy source code
 COPY . .
@@ -21,7 +21,7 @@ RUN npm run build
 # Remove devDependencies after build
 RUN npm prune --omit=dev
 
-# Set environment variables
+# Set environment variables for runtime
 ENV NODE_ENV=production
 ENV PORT=3001
 
