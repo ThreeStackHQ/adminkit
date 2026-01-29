@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db, tasks, projects, epics } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import * as githubSync from '../services/githubSync.js'
 
 export const tasksRouter = Router()
 
@@ -126,6 +127,9 @@ tasksRouter.post('/', async (req, res) => {
       } as any)
       .returning()
 
+    // Sync to GitHub (async, non-blocking)
+    githubSync.syncTaskCreated(newTask.id).catch(() => {})
+
     res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
@@ -155,6 +159,9 @@ tasksRouter.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Task not found' })
     }
+
+    // Sync to GitHub (async, non-blocking)
+    githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
 
     res.json(updated)
   } catch (error) {
@@ -216,6 +223,9 @@ tasksRouter.patch('/:id/status', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Task not found' })
     }
+
+    // Sync status change to GitHub (async, non-blocking)
+    githubSync.syncTaskUpdated(id, { status }).catch(() => {})
 
     res.json(updated)
   } catch (error) {

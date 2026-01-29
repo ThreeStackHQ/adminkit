@@ -7,6 +7,12 @@ import { tasksRouter } from './routes/tasks.js'
 import { githubRouter } from './routes/github.js'
 import { moltbotWebhooksRouter } from './routes/moltbot-webhooks.js'
 import { provisioningRouter } from './routes/provisioning.js'
+import { businessUnitsRouter } from './routes/businessUnits.js'
+import { activityRouter } from './routes/activity.js'
+import { moltbotRouter } from './routes/moltbot.js'
+import { settingsRouter } from './routes/settings.js'
+import { statsRouter } from './routes/stats.js'
+import { usersRouter } from './routes/users.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -31,6 +37,12 @@ app.use('/api/tasks', tasksRouter)
 app.use('/api/github', githubRouter)
 app.use('/api/webhooks/moltbot', moltbotWebhooksRouter)
 app.use('/api/provisioning', provisioningRouter)
+app.use('/api/business-units', businessUnitsRouter)
+app.use('/api/activity', activityRouter)
+app.use('/api/moltbot', moltbotRouter)
+app.use('/api/settings', settingsRouter)
+app.use('/api/stats', statsRouter)
+app.use('/api/users', usersRouter)
 
 // 404 handler
 app.use((req, res) => {

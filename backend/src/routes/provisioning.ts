@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db, projects, provisioningJobs, activityLog } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { provisionProject } from '../services/provisioningOrchestrator.js'
 
 export const provisioningRouter = Router()
 
@@ -81,8 +82,9 @@ provisioningRouter.post('/start', async (req, res) => {
     } as any)
 
     // Start provisioning asynchronously
-    // TODO: Import and call provisioningOrchestrator
-    // provisionProject(projectId).catch(console.error)
+    provisionProject(projectId).catch((err) => {
+      console.error(`Provisioning failed for ${projectId}:`, err)
+    })
 
     res.json({
       success: true,
@@ -188,8 +190,10 @@ provisioningRouter.post('/:projectId/retry', async (req, res) => {
       .set({ status: 'provisioning', updatedAt: new Date() } as any)
       .where(eq(projects.id, projectId))
 
-    // TODO: Restart provisioning from failed step
-    // provisionProject(projectId, failedJob.step).catch(console.error)
+    // Restart provisioning from failed step
+    provisionProject(projectId, failedJob.step as any).catch((err) => {
+      console.error(`Retry failed for ${projectId}:`, err)
+    })
 
     res.json({
       success: true,

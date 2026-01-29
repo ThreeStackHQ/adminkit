@@ -1,124 +1,113 @@
 'use client'
 
-import Link from 'next/link'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { apiFetch } from '@/lib/api'
 
-interface Activity {
+interface ActivityEntry {
   id: string
-  type: 'commit' | 'deploy_success' | 'deploy_failed' | 'service_created' | 'pr_merged'
-  title: string
-  description: string
-  time: string
-  user?: {
-    name: string
-    avatar: string
-  }
+  action: string
+  details: Record<string, any> | null
+  createdAt: string
+  user: { id: string; name: string; email: string } | null
+  project: { id: string; name: string; slug: string } | null
 }
 
-const mockActivities: Activity[] = [
-  {
-    id: '1',
-    type: 'commit',
-    title: 'Main Branch updated',
-    description: 'Merged pull request #402: Fix auth service timeout issues',
-    time: '2m ago',
-    user: {
-      name: 'Sarah J',
-      avatar: 'https://ui-avatars.com/api/?name=Sarah+J&background=6366f1&color=fff',
-    },
-  },
-  {
-    id: '2',
-    type: 'deploy_failed',
-    title: 'Production Deployment Failed',
-    description: 'Deployment #402 failed at build stage. Check logs.',
-    time: '15m ago',
-  },
-  {
-    id: '3',
-    type: 'service_created',
-    title: 'New Service Created',
-    description: "Mike R. initialized 'Auth-v2' microservice repository.",
-    time: '1h ago',
-    user: {
-      name: 'Mike R',
-      avatar: 'https://ui-avatars.com/api/?name=Mike+R&background=8b5cf6&color=fff',
-    },
-  },
-]
+const actionConfig: Record<string, { icon: string; color: string; bg: string; label: string }> = {
+  project_created: { icon: 'add_circle', color: 'text-blue-400', bg: 'bg-blue-500/10', label: 'Project Created' },
+  task_completed: { icon: 'check_circle', color: 'text-green-400', bg: 'bg-green-500/10', label: 'Task Completed' },
+  epic_created: { icon: 'rocket_launch', color: 'text-purple-400', bg: 'bg-purple-500/10', label: 'Epic Created' },
+  settings_updated: { icon: 'settings', color: 'text-orange-400', bg: 'bg-orange-500/10', label: 'Settings Updated' },
+  deploy_success: { icon: 'cloud_done', color: 'text-green-400', bg: 'bg-green-500/10', label: 'Deployed' },
+  deploy_failed: { icon: 'error', color: 'text-red-400', bg: 'bg-red-500/10', label: 'Deploy Failed' },
+}
+
+function getActionConfig(action: string) {
+  return actionConfig[action] || { icon: 'info', color: 'text-slate-400', bg: 'bg-slate-500/10', label: action }
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  return `${days}d ago`
+}
 
 export function ActivityList() {
+  const [activities, setActivities] = useState<ActivityEntry[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    apiFetch<ActivityEntry[]>('/api/activity?limit=5')
+      .then(setActivities)
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between px-1">
         <h3 className="text-lg font-bold text-white drop-shadow-md">Recent Activity</h3>
-        <Link
-          href="/activity"
-          className="text-sm text-primary hover:text-blue-400 font-medium transition-colors hover:underline"
-        >
-          View all
-        </Link>
       </div>
 
       <div className="flex flex-col rounded-xl overflow-hidden border border-white/[0.08] bg-glass-dark backdrop-blur-md shadow-glass">
-        {mockActivities.map((activity, index) => (
-          <div
-            key={activity.id}
-            className={cn(
-              'flex items-center gap-4 p-4 hover:bg-white/5 transition-colors cursor-pointer group',
-              index !== mockActivities.length - 1 && 'border-b border-white/[0.08]'
-            )}
-          >
-            {/* Avatar or Icon */}
-            {activity.user ? (
-              <div className="relative shrink-0">
+        {loading ? (
+          <div className="p-8 text-center text-slate-500 text-sm">Loading activity...</div>
+        ) : activities.length === 0 ? (
+          <div className="p-8 text-center text-slate-500 text-sm">No recent activity</div>
+        ) : (
+          activities.map((activity, index) => {
+            const config = getActionConfig(activity.action)
+            const detailText = activity.details
+              ? Object.values(activity.details).join(' - ')
+              : ''
+
+            return (
+              <div
+                key={activity.id}
+                className={cn(
+                  'flex items-center gap-4 p-4 hover:bg-white/5 transition-colors',
+                  index !== activities.length - 1 && 'border-b border-white/[0.08]'
+                )}
+              >
                 <div
-                  className="bg-center bg-no-repeat bg-cover rounded-full size-10 ring-2 ring-white/10"
-                  style={{ backgroundImage: `url("${activity.user.avatar}")` }}
-                />
-                <div className="absolute -bottom-1 -right-1 bg-[#1a1a1a] rounded-full p-0.5">
-                  <div className="bg-emerald-500 rounded-full size-2.5 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+                  className={cn(
+                    'shrink-0 flex items-center justify-center size-10 rounded-full ring-1 ring-white/10',
+                    config.bg
+                  )}
+                >
+                  <span className={cn('material-symbols-outlined text-[20px]', config.color)}>
+                    {config.icon}
+                  </span>
+                </div>
+
+                <div className="flex flex-col flex-1 min-w-0">
+                  <div className="flex justify-between items-center mb-1">
+                    <p className="text-white text-sm font-medium truncate">
+                      {config.label}
+                      {activity.project && (
+                        <span className="text-slate-500"> - {activity.project.name}</span>
+                      )}
+                    </p>
+                    <span className="text-xs text-slate-400 shrink-0 ml-2">
+                      {timeAgo(activity.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 truncate">
+                    {detailText}
+                    {activity.user && (
+                      <span className="text-slate-500"> by {activity.user.name}</span>
+                    )}
+                  </p>
                 </div>
               </div>
-            ) : (
-              <div
-                className={cn(
-                  'shrink-0 flex items-center justify-center size-10 rounded-full ring-1',
-                  activity.type === 'deploy_failed'
-                    ? 'bg-red-900/30 text-red-400 ring-red-500/20 shadow-[0_0_15px_rgba(239,68,68,0.2)]'
-                    : 'bg-emerald-900/30 text-emerald-400 ring-emerald-500/20'
-                )}
-              >
-                <span className="material-symbols-outlined text-[20px]">
-                  {activity.type === 'deploy_failed' ? 'warning' : 'check_circle'}
-                </span>
-              </div>
-            )}
-
-            {/* Content */}
-            <div className="flex flex-col flex-1 min-w-0">
-              <div className="flex justify-between items-center mb-1">
-                <p className="text-white text-sm font-medium truncate group-hover:text-primary transition-colors">
-                  {activity.title}
-                </p>
-                <span className="text-xs text-slate-400">{activity.time}</span>
-              </div>
-              <p
-                className={cn(
-                  'text-xs truncate',
-                  activity.type === 'deploy_failed' ? 'text-red-400' : 'text-slate-400'
-                )}
-              >
-                {activity.description}
-              </p>
-            </div>
-
-            {/* Arrow */}
-            <div className="shrink-0 text-slate-600 group-hover:text-primary transition-colors transform group-hover:translate-x-1">
-              <span className="material-symbols-outlined">chevron_right</span>
-            </div>
-          </div>
-        ))}
+            )
+          })
+        )}
       </div>
     </div>
   )

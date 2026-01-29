@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db, epics, projects } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import * as githubSync from '../services/githubSync.js'
 
 export const epicsRouter = Router()
 
@@ -91,6 +92,9 @@ epicsRouter.post('/', async (req, res) => {
       } as any)
       .returning()
 
+    // Sync to GitHub (async, non-blocking)
+    githubSync.syncEpicCreated(newEpic.id).catch(() => {})
+
     res.status(201).json(newEpic)
   } catch (error) {
     console.error('Error creating epic:', error)
@@ -120,6 +124,9 @@ epicsRouter.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Epic not found' })
     }
+
+    // Sync to GitHub (async, non-blocking)
+    githubSync.syncEpicUpdated(id, validation.data).catch(() => {})
 
     res.json(updated)
   } catch (error) {

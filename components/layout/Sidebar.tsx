@@ -18,7 +18,7 @@ const platformNav: NavItem[] = [
 ]
 
 const settingsNav: NavItem[] = [
-  { name: 'Team', href: '/team', icon: 'group' },
+  { name: 'MoltBot', href: '/moltbot', icon: 'smart_toy' },
   { name: 'Settings', href: '/settings', icon: 'settings' },
 ]
 

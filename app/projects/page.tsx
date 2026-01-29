@@ -1,157 +1,59 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
+import { apiFetch } from '@/lib/api'
 
 interface Project {
   id: string
   name: string
-  businessUnit: string
-  status: 'live' | 'building' | 'warning' | 'failed' | 'inactive'
-  icon: string
-  iconColor: string
-  tasks?: number
-  prs?: number
-  uptime?: string
-  bugs?: number
-  frontendUrl?: string
-  backendUrl?: string
+  slug: string
+  description: string | null
+  status: string
+  githubRepo: string | null
+  githubOwner: string | null
+  frontendUrl: string | null
+  backendUrl: string | null
+  businessUnit: { id: string; name: string; slug: string } | null
 }
 
-const mockProjects: Project[] = [
-  {
-    id: '1',
-    name: 'Customer Portal',
-    businessUnit: 'SolveMatiq',
-    status: 'live',
-    icon: 'shopping_cart',
-    iconColor: 'text-purple-400',
-    tasks: 12,
-    prs: 4,
-    uptime: '99.9%',
-    frontendUrl: 'https://portal.solvematiq.com',
-    backendUrl: 'https://api.solvematiq.com',
-  },
-  {
-    id: '2',
-    name: 'Payment Gateway',
-    businessUnit: 'CodeVier',
-    status: 'building',
-    icon: 'api',
-    iconColor: 'text-blue-400',
-    tasks: 8,
-    prs: 1,
-    backendUrl: 'https://api.pay.codevier.com',
-  },
-  {
-    id: '3',
-    name: 'Legacy DB Sync',
-    businessUnit: 'ServeMatiq',
-    status: 'warning',
-    icon: 'database',
-    iconColor: 'text-orange-400',
-    bugs: 3,
-    uptime: '85%',
-    frontendUrl: 'https://sync.servematiq.com',
-    backendUrl: 'https://api.sync.servematiq.com',
-  },
-  {
-    id: '4',
-    name: 'Identity Provider',
-    businessUnit: 'CodeVier',
-    status: 'live',
-    icon: 'fingerprint',
-    iconColor: 'text-teal-400',
-    tasks: 0,
-    prs: 0,
-    uptime: '100%',
-    frontendUrl: 'https://id.codevier.com',
-    backendUrl: 'https://api.id.codevier.com',
-  },
-  {
-    id: '5',
-    name: 'Analytics Engine',
-    businessUnit: 'SolveMatiq',
-    status: 'failed',
-    icon: 'insights',
-    iconColor: 'text-pink-400',
-    tasks: 0,
-    prs: 2,
-  },
-  {
-    id: '6',
-    name: 'Notify Service',
-    businessUnit: 'ServeMatiq',
-    status: 'inactive',
-    icon: 'notifications',
-    iconColor: 'text-yellow-400',
-    tasks: 0,
-    prs: 0,
-    frontendUrl: 'https://notify.servematiq.com',
-    backendUrl: 'https://api.notify.servematiq.com',
-  },
-]
+const statusConfig: Record<string, { label: string; bg: string; border: string; text: string; dot?: string; icon?: string; animate?: boolean }> = {
+  active: { label: 'Live', bg: 'bg-green-500/10', border: 'border-green-500/20', text: 'text-green-400', dot: 'bg-green-500', animate: true },
+  provisioning: { label: 'Building', bg: 'bg-blue-500/10', border: 'border-blue-500/20', text: 'text-blue-400', icon: 'sync' },
+  draft: { label: 'Draft', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400', dot: 'bg-slate-500' },
+  archived: { label: 'Archived', bg: 'bg-gray-500/10', border: 'border-gray-500/20', text: 'text-gray-400', dot: 'bg-gray-500' },
+}
 
-const statusConfig: Record<
-  string,
-  {
-    label: string
-    bg: string
-    border: string
-    text: string
-    dot?: string
-    icon?: string
-    animate?: boolean
-  }
-> = {
-  live: {
-    label: 'Live',
-    bg: 'bg-green-500/10',
-    border: 'border-green-500/20',
-    text: 'text-green-400',
-    dot: 'bg-green-500',
-    animate: true,
-  },
-  building: {
-    label: 'Building',
-    bg: 'bg-blue-500/10',
-    border: 'border-blue-500/20',
-    text: 'text-blue-400',
-    icon: 'sync',
-  },
-  warning: {
-    label: 'Warning',
-    bg: 'bg-orange-500/10',
-    border: 'border-orange-500/20',
-    text: 'text-orange-400',
-    dot: 'bg-orange-500',
-  },
-  failed: {
-    label: 'Failed',
-    bg: 'bg-red-500/10',
-    border: 'border-red-500/20',
-    text: 'text-red-400',
-    icon: 'error',
-  },
-  inactive: {
-    label: 'Inactive',
-    bg: 'bg-gray-500/10',
-    border: 'border-gray-500/20',
-    text: 'text-gray-400',
-    dot: 'bg-gray-500',
-  },
+const projectIcons: Record<string, { icon: string; color: string }> = {
+  'codevier-ops-hub': { icon: 'dashboard', color: 'text-blue-400' },
+  'schedular': { icon: 'calendar_month', color: 'text-green-400' },
+  'playlistvault': { icon: 'library_music', color: 'text-purple-400' },
+  'solvematiq-website': { icon: 'language', color: 'text-pink-400' },
+  'ai-hub': { icon: 'psychology', color: 'text-cyan-400' },
+  'codevier-business': { icon: 'business', color: 'text-orange-400' },
+  'trainertime': { icon: 'fitness_center', color: 'text-teal-400' },
+  'agentnexus': { icon: 'smart_toy', color: 'text-yellow-400' },
 }
 
 const tabs = ['All', 'CodeVier', 'SolveMatiq', 'ServeMatiq']
 
 export default function ProjectsPage() {
   const [activeTab, setActiveTab] = useState('All')
+  const [projects, setProjects] = useState<Project[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    apiFetch<Project[]>('/api/projects')
+      .then(setProjects)
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
 
   const filteredProjects =
     activeTab === 'All'
-      ? mockProjects
-      : mockProjects.filter((p) => p.businessUnit === activeTab)
+      ? projects
+      : projects.filter((p) => p.businessUnit?.name === activeTab)
 
   return (
     <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
@@ -189,142 +91,112 @@ export default function ProjectsPage() {
         </div>
       </div>
 
-      {/* Projects Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredProjects.map((project) => {
-          const status = statusConfig[project.status]
+      {loading ? (
+        <div className="text-center py-12 text-slate-500">Loading projects...</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredProjects.map((project) => {
+            const status = statusConfig[project.status] || statusConfig.draft
+            const iconCfg = projectIcons[project.slug] || { icon: 'folder', color: 'text-slate-400' }
 
-          return (
-            <div
-              key={project.id}
-              className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200 flex flex-col"
-            >
-              {/* Header */}
-              <div className="flex justify-between items-start mb-4">
-                <div className="flex gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center border border-white/[0.08]">
-                    <span className={cn('material-symbols-outlined text-[20px]', project.iconColor)}>
-                      {project.icon}
-                    </span>
+            return (
+              <div
+                key={project.id}
+                className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200 flex flex-col"
+              >
+                {/* Header */}
+                <div className="flex justify-between items-start mb-3">
+                  <div className="flex gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center border border-white/[0.08]">
+                      <span className={cn('material-symbols-outlined text-[20px]', iconCfg.color)}>
+                        {iconCfg.icon}
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className="text-white font-medium leading-tight">
+                        {project.name}
+                      </h3>
+                      <p className="text-slate-500 text-xs mt-0.5">
+                        {project.businessUnit?.name || 'No unit'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-white font-medium leading-tight">
-                      {project.name}
-                    </h3>
-                    <p className="text-slate-500 text-xs mt-0.5">
-                      {project.businessUnit}
-                    </p>
-                  </div>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border',
+                      status.bg, status.border, status.text
+                    )}
+                  >
+                    {status.dot && (
+                      <span className={cn('w-1.5 h-1.5 rounded-full', status.dot, status.animate && 'animate-pulse')} />
+                    )}
+                    {status.icon && (
+                      <span className={cn('material-symbols-outlined text-[12px]', status.icon === 'sync' && 'animate-spin')}>
+                        {status.icon}
+                      </span>
+                    )}
+                    {status.label}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border',
-                    status.bg,
-                    status.border,
-                    status.text
-                  )}
-                >
-                  {status.dot && (
-                    <span
-                      className={cn(
-                        'w-1.5 h-1.5 rounded-full',
-                        status.dot,
-                        status.animate && 'animate-pulse'
-                      )}
-                    />
-                  )}
-                  {status.icon && (
-                    <span
-                      className={cn(
-                        'material-symbols-outlined text-[12px]',
-                        status.icon === 'sync' && 'animate-spin'
-                      )}
-                    >
-                      {status.icon}
-                    </span>
-                  )}
-                  {status.label}
-                </span>
-              </div>
 
-              {/* Stats */}
-              <div className="flex items-center gap-4 py-3 border-t border-white/[0.08] text-slate-400">
-                {project.bugs !== undefined ? (
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px]">bug_report</span>
-                    <span className="text-xs font-medium text-orange-400">
-                      {project.bugs} Bugs
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                    <span className="text-xs">{project.tasks} Tasks</span>
+                {/* Description */}
+                {project.description && (
+                  <p className="text-slate-400 text-xs mb-3 line-clamp-2">{project.description}</p>
+                )}
+
+                {/* GitHub */}
+                {project.githubRepo && (
+                  <div className="flex items-center gap-1.5 py-2 border-t border-white/[0.08] text-slate-400">
+                    <span className="material-symbols-outlined text-[16px]">code</span>
+                    <span className="text-xs">{project.githubOwner}/{project.githubRepo}</span>
                   </div>
                 )}
-                {project.prs !== undefined && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px]">commit</span>
-                    <span className="text-xs">{project.prs} PRs</span>
-                  </div>
-                )}
-                {project.uptime && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px]">monitoring</span>
-                    <span
-                      className={cn(
-                        'text-xs',
-                        parseFloat(project.uptime) >= 99
-                          ? 'text-green-400'
-                          : 'text-orange-400'
-                      )}
-                    >
-                      {project.uptime}
-                    </span>
-                  </div>
-                )}
-              </div>
 
-              {/* URL Buttons */}
-              <div className="flex gap-2 mt-auto pt-3">
-                <a
-                  href={project.frontendUrl || '#'}
-                  className={cn(
-                    'flex-1 text-center py-1.5 px-3 rounded-lg bg-white/5 text-xs font-medium transition-colors',
-                    project.frontendUrl
-                      ? 'hover:bg-primary/20 text-primary'
-                      : 'opacity-40 cursor-not-allowed text-slate-500'
-                  )}
-                >
-                  Frontend
-                </a>
-                <a
-                  href={project.backendUrl || '#'}
-                  className={cn(
-                    'flex-1 text-center py-1.5 px-3 rounded-lg bg-white/5 text-xs font-medium transition-colors',
-                    project.backendUrl
-                      ? 'hover:bg-primary/20 text-primary'
-                      : 'opacity-40 cursor-not-allowed text-slate-500'
-                  )}
-                >
-                  Backend
-                </a>
-              </div>
+                {/* URL Buttons */}
+                <div className="flex gap-2 mt-auto pt-3">
+                  <a
+                    href={project.frontendUrl || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(
+                      'flex-1 text-center py-1.5 px-3 rounded-lg bg-white/5 text-xs font-medium transition-colors',
+                      project.frontendUrl
+                        ? 'hover:bg-primary/20 text-primary'
+                        : 'opacity-40 cursor-not-allowed text-slate-500'
+                    )}
+                  >
+                    Frontend
+                  </a>
+                  <a
+                    href={project.backendUrl || '#'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(
+                      'flex-1 text-center py-1.5 px-3 rounded-lg bg-white/5 text-xs font-medium transition-colors',
+                      project.backendUrl
+                        ? 'hover:bg-primary/20 text-primary'
+                        : 'opacity-40 cursor-not-allowed text-slate-500'
+                    )}
+                  >
+                    Backend
+                  </a>
+                </div>
 
-              {/* Footer */}
-              <div className="mt-3 pt-3 border-t border-white/[0.08] flex justify-end">
-                <Link
-                  href={`/projects/${project.id}`}
-                  className="text-slate-400 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
-                >
-                  View Details
-                  <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                </Link>
+                {/* Footer */}
+                <div className="mt-3 pt-3 border-t border-white/[0.08] flex justify-end">
+                  <Link
+                    href={`/projects/${project.id}`}
+                    className="text-slate-400 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
+                  >
+                    View Details
+                    <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                  </Link>
+                </div>
               </div>
-            </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

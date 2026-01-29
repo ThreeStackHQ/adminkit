@@ -1,6 +1,9 @@
 import { Router } from 'express'
-import { db, webhookEvents } from '../db/index.js'
+import { db, webhookEvents, tasks, epics, projects, activityLog } from '../db/index.js'
+import { eq, and } from 'drizzle-orm'
 import crypto from 'crypto'
+import * as githubService from '../services/githubService.js'
+import { setSyncingFromWebhook } from '../services/githubSync.js'
 
 export const githubRouter = Router()
 
@@ -61,6 +64,16 @@ githubRouter.post('/webhook', async (req, res) => {
 
 // Process different webhook events
 async function processGitHubWebhook(event: string, payload: any) {
+  // Prevent outbound sync from firing while processing inbound webhook
+  setSyncingFromWebhook(true)
+  try {
+    await processEvent(event, payload)
+  } finally {
+    setSyncingFromWebhook(false)
+  }
+}
+
+async function processEvent(event: string, payload: any) {
   switch (event) {
     case 'issues':
       await handleIssueEvent(payload)
@@ -83,47 +96,189 @@ async function handleIssueEvent(payload: any) {
   const { action, issue, repository } = payload
   console.log(`Issue ${action}: #${issue.number} - ${issue.title}`)
 
-  // TODO: Sync with tasks table
-  // - On 'opened': Create task if not exists
-  // - On 'edited': Update task title/description
-  // - On 'closed': Update task status to 'done'
-  // - On 'reopened': Update task status to 'todo'
+  // Find project by GitHub repo
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
+
+  if (!project) {
+    console.log(`No project found for repo ${repository.full_name}`)
+    return
+  }
+
+  // Find existing task by GitHub issue number
+  const existingTask = await db.query.tasks.findFirst({
+    where: and(
+      eq(tasks.projectId, project.id),
+      eq(tasks.githubIssueNumber, issue.number)
+    ),
+  })
+
+  if (action === 'opened' && !existingTask) {
+    await db.insert(tasks).values({
+      projectId: project.id,
+      title: issue.title,
+      description: issue.body || undefined,
+      status: 'todo',
+      priority: 'medium',
+      githubIssueId: issue.id,
+      githubIssueNumber: issue.number,
+    } as any)
+    console.log(`Created task from issue #${issue.number}`)
+  } else if (action === 'edited' && existingTask) {
+    await db
+      .update(tasks)
+      .set({
+        title: issue.title,
+        description: issue.body || undefined,
+        updatedAt: new Date(),
+      } as any)
+      .where(eq(tasks.id, existingTask.id))
+  } else if (action === 'closed' && existingTask) {
+    await db
+      .update(tasks)
+      .set({ status: 'done', updatedAt: new Date() } as any)
+      .where(eq(tasks.id, existingTask.id))
+  } else if (action === 'reopened' && existingTask) {
+    await db
+      .update(tasks)
+      .set({ status: 'todo', updatedAt: new Date() } as any)
+      .where(eq(tasks.id, existingTask.id))
+  }
 }
 
 async function handleMilestoneEvent(payload: any) {
   const { action, milestone, repository } = payload
   console.log(`Milestone ${action}: ${milestone.title}`)
 
-  // TODO: Sync with epics table
-  // - On 'created': Create epic if not exists
-  // - On 'edited': Update epic title/description
-  // - On 'closed': Update epic status to 'completed'
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
+
+  if (!project) return
+
+  const existingEpic = await db.query.epics.findFirst({
+    where: and(
+      eq(epics.projectId, project.id),
+      eq(epics.githubMilestoneNumber, milestone.number)
+    ),
+  })
+
+  if (action === 'created' && !existingEpic) {
+    await db.insert(epics).values({
+      projectId: project.id,
+      title: milestone.title,
+      description: milestone.description || undefined,
+      status: 'planned',
+      githubMilestoneId: milestone.id,
+      githubMilestoneNumber: milestone.number,
+    } as any)
+    console.log(`Created epic from milestone #${milestone.number}`)
+  } else if (action === 'edited' && existingEpic) {
+    await db
+      .update(epics)
+      .set({
+        title: milestone.title,
+        description: milestone.description || undefined,
+        updatedAt: new Date(),
+      } as any)
+      .where(eq(epics.id, existingEpic.id))
+  } else if (action === 'closed' && existingEpic) {
+    await db
+      .update(epics)
+      .set({ status: 'completed', updatedAt: new Date() } as any)
+      .where(eq(epics.id, existingEpic.id))
+  }
 }
 
 async function handlePullRequestEvent(payload: any) {
   const { action, pull_request, repository } = payload
   console.log(`PR ${action}: #${pull_request.number} - ${pull_request.title}`)
 
-  // TODO: Track PRs
-  // - On 'opened': Log PR
-  // - On 'merged': Update related tasks
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
+
+  if (!project) return
+
+  // Log PR activity
+  await db.insert(activityLog).values({
+    projectId: project.id,
+    action: `pr_${action}`,
+    details: {
+      number: pull_request.number,
+      title: pull_request.title,
+      author: pull_request.user?.login,
+      merged: pull_request.merged,
+    },
+  } as any)
 }
 
 async function handlePushEvent(payload: any) {
   const { ref, commits, repository } = payload
   console.log(`Push to ${ref}: ${commits?.length || 0} commits`)
 
-  // TODO: Track commits for activity log
-}
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
 
-// GET /api/github/repos - List repos (requires user token)
-githubRouter.get('/repos', async (req, res) => {
-  // TODO: Implement with user's GitHub token
-  res.json({ message: 'Not implemented yet' })
-})
+  if (!project) return
+
+  await db.insert(activityLog).values({
+    projectId: project.id,
+    action: 'push',
+    details: {
+      ref,
+      commitCount: commits?.length || 0,
+      commits: (commits || []).slice(0, 5).map((c: any) => ({
+        sha: c.id?.substring(0, 7),
+        message: c.message?.substring(0, 100),
+        author: c.author?.name,
+      })),
+    },
+  } as any)
+}
 
 // POST /api/github/create-repo - Create a new repo
 githubRouter.post('/create-repo', async (req, res) => {
-  // TODO: Implement repo creation via GitHub App
-  res.json({ message: 'Not implemented yet' })
+  try {
+    const { name, description, private: isPrivate, org } = req.body
+
+    if (!name) {
+      return res.status(400).json({ error: 'Repository name is required' })
+    }
+
+    const repo = await githubService.createRepository({
+      name,
+      description,
+      private: isPrivate !== false,
+      org,
+    })
+
+    res.json({
+      success: true,
+      repo: {
+        name: repo.name,
+        fullName: repo.full_name,
+        url: repo.html_url,
+        cloneUrl: repo.clone_url,
+        private: repo.private,
+      },
+    })
+  } catch (error: any) {
+    console.error('Error creating repo:', error)
+    res.status(500).json({ error: error.message || 'Failed to create repository' })
+  }
 })

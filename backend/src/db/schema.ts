@@ -245,6 +245,24 @@ export const projectSecrets = pgTable('project_secrets', {
 })
 
 // ============================================
+// Table: platform_settings
+// Platform-level secrets and config (GitHub token, Coolify token, etc.)
+// ============================================
+export const platformSettings = pgTable('platform_settings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  key: varchar('key', { length: 100 }).notNull().unique(),
+  value: text('value').notNull(), // encrypted at rest
+  sensitive: boolean('sensitive').default(true).notNull(), // mask in UI
+  category: varchar('category', { length: 50 }).notNull(), // github, coolify, cloudflare, moltbot, general
+  label: varchar('label', { length: 255 }), // human-readable label
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+export type PlatformSetting = typeof platformSettings.$inferSelect
+export type NewPlatformSetting = typeof platformSettings.$inferInsert
+
+// ============================================
 // Table: activity_log
 // ============================================
 export const activityLog = pgTable('activity_log', {

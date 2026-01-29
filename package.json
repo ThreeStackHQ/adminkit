@@ -10,10 +10,12 @@
     "build:backend": "cd backend && npm run build",
     "start": "next start -p 8080",
     "lint": "next lint",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:push": "cd backend && npm run db:push",
+    "db:seed": "cd backend && npm run db:seed",
+    "db:studio": "cd backend && npm run db:studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "setup": "docker compose up -d && timeout 3 && cd backend && npm run db:push && npm run db:seed"
   },
   "dependencies": {
     "next": "15.1.6",

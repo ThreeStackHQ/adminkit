@@ -1,48 +1,62 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
+import { apiFetch } from '@/lib/api'
 
 const tabs = ['General', 'Integrations', 'Business Units']
 
-const integrations = [
-  {
-    name: 'GitHub',
+interface SettingField {
+  key: string
+  label: string
+  category: string
+  sensitive: boolean
+  configured: boolean
+  value: string | null
+  source?: string | null
+  updatedAt: string | null
+}
+
+interface IntegrationStatus {
+  name: string
+  status: 'connected' | 'partial' | 'disconnected'
+  configured: number
+  total: number
+}
+
+const integrationMeta: Record<string, { description: string; icon: string; iconBg: string; iconColor: string }> = {
+  github: {
     description: 'Sync repositories, issues, and pull requests',
     icon: 'code',
     iconBg: 'bg-gray-500/10',
     iconColor: 'text-gray-400',
-    status: 'connected',
-    details: ['Organization: CodeVier', 'GitHub App: codevier-ops-hub'],
   },
-  {
-    name: 'Coolify',
+  coolify: {
     description: 'Deploy applications and manage infrastructure',
     icon: 'rocket_launch',
     iconBg: 'bg-purple-500/10',
     iconColor: 'text-purple-400',
-    status: 'connected',
-    details: ['Server: coolify.codevier.com', 'Server IP: 46.224.238.157'],
   },
-  {
-    name: 'Cloudflare',
+  cloudflare: {
     description: 'DNS management and domain routing',
     icon: 'public',
     iconBg: 'bg-orange-500/10',
     iconColor: 'text-orange-400',
-    status: 'connected',
-    details: ['Zone: codevier.com'],
   },
-  {
-    name: 'MoltBot',
+  moltbot: {
     description: 'AI assistant for project management via chat',
     icon: 'smart_toy',
     iconBg: 'bg-blue-500/10',
     iconColor: 'text-blue-400',
-    status: 'pending',
-    details: [],
   },
-]
+}
+
+const categoryLabels: Record<string, string> = {
+  github: 'GitHub',
+  coolify: 'Coolify',
+  cloudflare: 'Cloudflare',
+  moltbot: 'MoltBot',
+}
 
 const businessUnits = [
   { name: 'CodeVier Operations Hub', slug: 'codevier', projects: 1 },
@@ -55,6 +69,94 @@ export default function SettingsPage() {
   const [darkMode, setDarkMode] = useState(true)
   const [notifications, setNotifications] = useState(true)
 
+  // Integration state
+  const [settingsData, setSettingsData] = useState<Record<string, SettingField[]>>({})
+  const [statuses, setStatuses] = useState<IntegrationStatus[]>([])
+  const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
+  const [editValues, setEditValues] = useState<Record<string, string>>({})
+  const [saving, setSaving] = useState<string | null>(null)
+  const [testing, setTesting] = useState<string | null>(null)
+  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string } | null>>({})
+  const [loading, setLoading] = useState(false)
+
+  const loadSettings = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [grouped, statusList] = await Promise.all([
+        apiFetch<Record<string, SettingField[]>>('/api/settings'),
+        apiFetch<IntegrationStatus[]>('/api/settings/status'),
+      ])
+      setSettingsData(grouped)
+      setStatuses(statusList)
+    } catch {
+      // API not available - use empty state
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab === 'Integrations') {
+      loadSettings()
+    }
+  }, [activeTab, loadSettings])
+
+  async function saveSetting(key: string) {
+    const value = editValues[key]
+    if (!value) return
+
+    setSaving(key)
+    try {
+      await apiFetch(`/api/settings/${key}`, {
+        method: 'PUT',
+        body: JSON.stringify({ value }),
+      })
+      setEditValues((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+      await loadSettings()
+    } catch (err: any) {
+      console.error('Failed to save setting:', err)
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  async function testConnection(category: string) {
+    setTesting(category)
+    setTestResult((prev) => ({ ...prev, [category]: null }))
+    try {
+      const result = await apiFetch<{ ok: boolean; error?: string; details?: any }>(
+        `/api/settings/test/${category}`,
+        { method: 'POST' }
+      )
+      setTestResult((prev) => ({ ...prev, [category]: result }))
+    } catch {
+      setTestResult((prev) => ({ ...prev, [category]: { ok: false, error: 'Connection failed' } }))
+    } finally {
+      setTesting(null)
+    }
+  }
+
+  function getStatusForCategory(category: string): IntegrationStatus | undefined {
+    return statuses.find((s) => s.name === category)
+  }
+
+  function getStatusBadge(status?: IntegrationStatus) {
+    if (!status) return { label: 'Unknown', bgClass: 'bg-slate-500/10 border-slate-500/20 text-slate-400', dotClass: 'bg-slate-500' }
+
+    switch (status.status) {
+      case 'connected':
+        return { label: 'Connected', bgClass: 'bg-green-500/10 border-green-500/20 text-green-400', dotClass: 'bg-green-500' }
+      case 'partial':
+        return { label: 'Partial', bgClass: 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400', dotClass: 'bg-yellow-500' }
+      default:
+        return { label: 'Not Configured', bgClass: 'bg-red-500/10 border-red-500/20 text-red-400', dotClass: 'bg-red-500' }
+    }
+  }
+
   return (
     <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
       {/* Header */}
@@ -65,10 +167,6 @@ export default function SettingsPage() {
             Configure your account and integrations
           </p>
         </div>
-        <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
-          <span className="material-symbols-outlined text-[18px]">save</span>
-          Save Changes
-        </button>
       </header>
 
       {/* Tabs */}
@@ -104,9 +202,7 @@ export default function SettingsPage() {
             </div>
             <div className="p-5 flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  Name
-                </label>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">Name</label>
                 <input
                   type="text"
                   defaultValue="Ruud"
@@ -114,9 +210,7 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  Email
-                </label>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5">Email</label>
                 <input
                   type="email"
                   defaultValue="ruud@codevier.com"
@@ -135,7 +229,6 @@ export default function SettingsPage() {
               </div>
             </div>
             <div className="p-5 flex flex-col gap-2">
-              {/* Dark Mode Toggle */}
               <div className="flex items-center justify-between p-3 rounded-lg hover:bg-white/5 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-lg bg-slate-500/10 flex items-center justify-center">
@@ -148,21 +241,11 @@ export default function SettingsPage() {
                 </div>
                 <button
                   onClick={() => setDarkMode(!darkMode)}
-                  className={cn(
-                    'w-10 h-5 rounded-full relative transition-colors',
-                    darkMode ? 'bg-primary' : 'bg-white/10'
-                  )}
+                  className={cn('w-10 h-5 rounded-full relative transition-colors', darkMode ? 'bg-primary' : 'bg-white/10')}
                 >
-                  <div
-                    className={cn(
-                      'w-4 h-4 bg-white rounded-full absolute top-0.5 shadow transition-all',
-                      darkMode ? 'right-0.5' : 'left-0.5'
-                    )}
-                  />
+                  <div className={cn('w-4 h-4 bg-white rounded-full absolute top-0.5 shadow transition-all', darkMode ? 'right-0.5' : 'left-0.5')} />
                 </button>
               </div>
-
-              {/* Notifications Toggle */}
               <div className="flex items-center justify-between p-3 rounded-lg hover:bg-white/5 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center">
@@ -175,17 +258,9 @@ export default function SettingsPage() {
                 </div>
                 <button
                   onClick={() => setNotifications(!notifications)}
-                  className={cn(
-                    'w-10 h-5 rounded-full relative transition-colors',
-                    notifications ? 'bg-primary' : 'bg-white/10'
-                  )}
+                  className={cn('w-10 h-5 rounded-full relative transition-colors', notifications ? 'bg-primary' : 'bg-white/10')}
                 >
-                  <div
-                    className={cn(
-                      'w-4 h-4 bg-white rounded-full absolute top-0.5 shadow transition-all',
-                      notifications ? 'right-0.5' : 'left-0.5'
-                    )}
-                  />
+                  <div className={cn('w-4 h-4 bg-white rounded-full absolute top-0.5 shadow transition-all', notifications ? 'right-0.5' : 'left-0.5')} />
                 </button>
               </div>
             </div>
@@ -195,60 +270,142 @@ export default function SettingsPage() {
 
       {/* Integrations */}
       {activeTab === 'Integrations' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {integrations.map((integration) => (
-            <div
-              key={integration.name}
-              className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200"
-            >
-              <div className="flex items-start gap-4">
-                <div
-                  className={cn(
-                    'w-10 h-10 rounded-lg flex items-center justify-center border border-white/[0.08]',
-                    integration.iconBg
-                  )}
+        <div className="flex flex-col gap-4">
+          {loading && (
+            <div className="text-center py-8 text-slate-400 text-sm">Loading integrations...</div>
+          )}
+
+          {Object.entries(integrationMeta).map(([category, meta]) => {
+            const status = getStatusForCategory(category)
+            const badge = getStatusBadge(status)
+            const isExpanded = expandedCategory === category
+            const fields = settingsData[category] || []
+
+            return (
+              <div
+                key={category}
+                className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden transition-all duration-200"
+              >
+                {/* Integration header - clickable */}
+                <button
+                  onClick={() => setExpandedCategory(isExpanded ? null : category)}
+                  className="w-full px-5 py-4 flex items-center gap-4 hover:bg-white/[0.02] transition-colors"
                 >
-                  <span className={cn('material-symbols-outlined text-[20px]', integration.iconColor)}>
-                    {integration.icon}
-                  </span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-white font-medium">{integration.name}</h3>
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border',
-                        integration.status === 'connected'
-                          ? 'bg-green-500/10 border-green-500/20 text-green-400'
-                          : 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400'
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'w-1.5 h-1.5 rounded-full',
-                          integration.status === 'connected' ? 'bg-green-500' : 'bg-yellow-500'
-                        )}
-                      />
-                      {integration.status === 'connected' ? 'Connected' : 'Pending'}
-                    </span>
+                  <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center border border-white/[0.08] shrink-0', meta.iconBg)}>
+                    <span className={cn('material-symbols-outlined text-[20px]', meta.iconColor)}>{meta.icon}</span>
                   </div>
-                  <p className="text-slate-500 text-xs mt-1">{integration.description}</p>
-                  {integration.details.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600">
-                      {integration.details.map((detail, i) => (
-                        <span key={i}>{detail}</span>
-                      ))}
+                  <div className="flex-1 min-w-0 text-left">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-white font-medium">{categoryLabels[category]}</h3>
+                      <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border', badge.bgClass)}>
+                        <span className={cn('w-1.5 h-1.5 rounded-full', badge.dotClass)} />
+                        {badge.label}
+                      </span>
                     </div>
-                  )}
-                  {integration.status === 'pending' && (
-                    <button className="mt-3 h-8 px-3 text-xs bg-primary hover:bg-blue-600 text-white rounded-lg font-medium transition-colors">
-                      Configure
-                    </button>
-                  )}
-                </div>
+                    <p className="text-slate-500 text-xs mt-0.5">{meta.description}</p>
+                    {status && (
+                      <p className="text-slate-600 text-xs mt-0.5">
+                        {status.configured}/{status.total} settings configured
+                      </p>
+                    )}
+                  </div>
+                  <span className={cn('material-symbols-outlined text-[20px] text-slate-500 transition-transform', isExpanded && 'rotate-180')}>
+                    expand_more
+                  </span>
+                </button>
+
+                {/* Expanded settings fields */}
+                {isExpanded && (
+                  <div className="border-t border-white/[0.08]">
+                    <div className="p-5 flex flex-col gap-4">
+                      {fields.map((field) => {
+                        const isEditing = field.key in editValues
+                        const isSaving = saving === field.key
+
+                        return (
+                          <div key={field.key} className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="text-xs font-medium text-slate-400">{field.label}</label>
+                              {field.source === 'env' && (
+                                <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded">
+                                  from .env
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex gap-2">
+                              <input
+                                type={field.sensitive && !isEditing ? 'password' : 'text'}
+                                value={isEditing ? editValues[field.key] : (field.value || '')}
+                                placeholder={field.configured ? (field.sensitive ? '••••••••' : '') : 'Not configured'}
+                                onChange={(e) =>
+                                  setEditValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                                }
+                                onFocus={() => {
+                                  if (!(field.key in editValues)) {
+                                    setEditValues((prev) => ({ ...prev, [field.key]: '' }))
+                                  }
+                                }}
+                                className="flex-1 h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 text-sm text-white placeholder-slate-600 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all font-mono"
+                              />
+                              {isEditing && (
+                                <div className="flex gap-1.5">
+                                  <button
+                                    onClick={() => saveSetting(field.key)}
+                                    disabled={isSaving || !editValues[field.key]}
+                                    className="h-9 px-3 bg-primary hover:bg-blue-600 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors"
+                                  >
+                                    {isSaving ? 'Saving...' : 'Save'}
+                                  </button>
+                                  <button
+                                    onClick={() =>
+                                      setEditValues((prev) => {
+                                        const next = { ...prev }
+                                        delete next[field.key]
+                                        return next
+                                      })
+                                    }
+                                    className="h-9 px-3 bg-white/5 hover:bg-white/10 text-slate-400 rounded-lg text-xs font-medium transition-colors"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      })}
+
+                      {/* Test Connection button */}
+                      <div className="flex items-center gap-3 pt-2 border-t border-white/[0.06]">
+                        <button
+                          onClick={() => testConnection(category)}
+                          disabled={testing === category}
+                          className="h-8 px-3 bg-white/5 hover:bg-white/10 disabled:opacity-50 text-slate-300 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">
+                            {testing === category ? 'hourglass_empty' : 'cable'}
+                          </span>
+                          {testing === category ? 'Testing...' : 'Test Connection'}
+                        </button>
+                        {testResult[category] && (
+                          <span
+                            className={cn(
+                              'text-xs font-medium',
+                              testResult[category]?.ok ? 'text-green-400' : 'text-red-400'
+                            )}
+                          >
+                            {testResult[category]?.ok
+                              ? 'Connection successful'
+                              : testResult[category]?.error || 'Connection failed'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
