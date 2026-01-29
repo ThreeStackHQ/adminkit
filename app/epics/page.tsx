@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
@@ -45,10 +46,11 @@ const statusConfig: Record<string, { label: string; bg: string; border: string; 
 }
 
 export default function EpicsPage() {
+  const searchParams = useSearchParams()
   const [activeTab, setActiveTab] = useState('All')
   const [epics, setEpics] = useState<Epic[]>([])
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
-  const [selectedProject, setSelectedProject] = useState('')
+  const [selectedProject, setSelectedProject] = useState(searchParams.get('project') || '')
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingEpic, setEditingEpic] = useState<any>(null)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { TaskDialog } from '@/components/tasks/TaskDialog'
@@ -151,8 +152,9 @@ function DroppableColumn({ id, children }: { id: string; children: React.ReactNo
 }
 
 export default function TasksPage() {
+  const searchParams = useSearchParams()
   const [activeTab, setActiveTab] = useState('All')
-  const [selectedProject, setSelectedProject] = useState('')
+  const [selectedProject, setSelectedProject] = useState(searchParams.get('project') || '')
   const [tasks, setTasks] = useState<Task[]>([])
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
   const [projectsList, setProjectsList] = useState<Project[]>([])

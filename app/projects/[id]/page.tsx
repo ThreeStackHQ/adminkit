@@ -275,7 +275,7 @@ export default function ProjectDetailPage() {
               <span className="material-symbols-outlined text-[20px] text-slate-400">task_alt</span>
               <h3 className="text-white font-medium">Recent Tasks</h3>
             </div>
-            <Link href="/tasks" className="text-primary hover:text-white text-xs font-medium transition-colors">
+            <Link href={`/tasks?project=${params.id}`} className="text-primary hover:text-white text-xs font-medium transition-colors">
               View All
             </Link>
           </div>
@@ -322,7 +322,7 @@ export default function ProjectDetailPage() {
               <span className="material-symbols-outlined text-[20px] text-slate-400">rocket</span>
               <h3 className="text-white font-medium">Epics</h3>
             </div>
-            <Link href="/epics" className="text-primary hover:text-white text-xs font-medium transition-colors">
+            <Link href={`/epics?project=${params.id}`} className="text-primary hover:text-white text-xs font-medium transition-colors">
               View All
             </Link>
           </div>
