@@ -1,10 +1,11 @@
 'use client'
 
 import { Suspense, useEffect, useState, useCallback } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useSearchParams, useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { TaskDialog } from '@/components/tasks/TaskDialog'
+import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import {
   DndContext,
   DragEndEvent,
@@ -21,6 +22,7 @@ import { CSS } from '@dnd-kit/utilities'
 interface Task {
   id: string
   title: string
+  description: string | null
   status: string
   priority: string
   isCodeTask: boolean
@@ -56,13 +58,14 @@ const priorityConfig: Record<string, { label: string; bg: string; border: string
   critical: { label: 'Critical', bg: 'bg-red-500/10', border: 'border-red-500/20', text: 'text-red-400' },
 }
 
-function TaskCard({ task, isDragging, onClick }: { task: Task; isDragging?: boolean; onClick?: () => void }) {
+function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; isDragging?: boolean; onClick?: () => void; onDoubleClick?: () => void }) {
   const priority = priorityConfig[task.priority] || priorityConfig.medium
   const isDone = task.status === 'done'
 
   return (
     <div
-      onDoubleClick={onClick}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
       className={cn(
         'bg-[#141414] p-3 rounded-lg border cursor-grab group transition-all',
         isDragging
@@ -122,7 +125,7 @@ function TaskCard({ task, isDragging, onClick }: { task: Task; isDragging?: bool
   )
 }
 
-function DraggableTask({ task, onEdit }: { task: Task; onEdit: (task: Task) => void }) {
+function DraggableTask({ task, onDetail, onEdit }: { task: Task; onDetail: (task: Task) => void; onEdit: (task: Task) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { task },
@@ -136,7 +139,7 @@ function DraggableTask({ task, onEdit }: { task: Task; onEdit: (task: Task) => v
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <TaskCard task={task} onClick={() => onEdit(task)} />
+      <TaskCard task={task} onClick={() => onDetail(task)} onDoubleClick={() => onEdit(task)} />
     </div>
   )
 }
@@ -167,8 +170,12 @@ export default function TasksPage() {
 
 function TasksContent() {
   const searchParams = useSearchParams()
+  const router = useRouter()
   const [activeTab, setActiveTab] = useState('All')
   const [selectedProject, setSelectedProject] = useState(searchParams.get('project') || '')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedAssignee, setSelectedAssignee] = useState('')
+  const [selectedPriority, setSelectedPriority] = useState('')
   const [tasks, setTasks] = useState<Task[]>([])
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
   const [projectsList, setProjectsList] = useState<Project[]>([])
@@ -176,6 +183,9 @@ function TasksContent() {
   const [activeTask, setActiveTask] = useState<Task | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<any>(null)
+
+  // Detail panel state
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(searchParams.get('task'))
 
   const loadData = useCallback(() => {
     Promise.all([
@@ -198,6 +208,18 @@ function TasksContent() {
 
   useEffect(() => { loadData() }, [loadData])
 
+  // Sync detail panel ID to URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (detailTaskId) {
+      params.set('task', detailTaskId)
+    } else {
+      params.delete('task')
+    }
+    const newUrl = params.toString() ? `${window.location.pathname}?${params}` : window.location.pathname
+    window.history.replaceState(null, '', newUrl)
+  }, [detailTaskId])
+
   const buMap = Object.fromEntries(businessUnits.map((b) => [b.id, b.name]))
   const tabs = ['All', ...businessUnits.map((b) => b.name)]
 
@@ -207,9 +229,19 @@ function TasksContent() {
       ? projectsList
       : projectsList.filter((p) => p.businessUnitId && buMap[p.businessUnitId] === activeTab)
 
+  // Unique assignees for filter dropdown
+  const assignees = Array.from(
+    new Map(
+      tasks.filter((t) => t.assignee).map((t) => [t.assignee!.id, t.assignee!])
+    ).values()
+  )
+
   const filteredTasks = tasks.filter((t) => {
     if (activeTab !== 'All' && !(t.project && buMap[t.project.businessUnitId] === activeTab)) return false
     if (selectedProject && t.project?.id !== selectedProject) return false
+    if (searchQuery && !t.title.toLowerCase().includes(searchQuery.toLowerCase())) return false
+    if (selectedAssignee && t.assignee?.id !== selectedAssignee) return false
+    if (selectedPriority && t.priority !== selectedPriority) return false
     return true
   })
 
@@ -251,6 +283,25 @@ function TasksContent() {
     }
   }, [tasks])
 
+  function openDetail(task: Task) {
+    setDetailTaskId(task.id)
+  }
+
+  function openEdit(task: Task) {
+    setEditingTask({
+      id: task.id,
+      title: task.title,
+      description: task.description || '',
+      projectId: task.project?.id || '',
+      epicId: task.epic?.id || null,
+      assigneeId: task.assignee?.id || null,
+      priority: task.priority,
+      status: task.status,
+      isCodeTask: task.isCodeTask,
+    })
+    setDialogOpen(true)
+  }
+
   return (
     <div className="flex flex-col gap-6 h-full -m-8">
       {/* Header */}
@@ -270,36 +321,80 @@ function TasksContent() {
         </button>
       </header>
 
-      {/* Tabs + Project Filter */}
+      {/* Tabs */}
       <div className="border-b border-white/[0.08] px-8">
-        <div className="flex items-center justify-between">
-          <div className="flex gap-6">
-            {tabs.map((tab) => (
-              <button
-                key={tab}
-                onClick={() => { setActiveTab(tab); setSelectedProject('') }}
-                className={cn(
-                  'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors',
-                  activeTab === tab
-                    ? 'border-primary text-white'
-                    : 'border-transparent text-slate-400 hover:text-white'
-                )}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-          <select
-            value={selectedProject}
-            onChange={(e) => setSelectedProject(e.target.value)}
-            className="h-8 bg-[#1a1a1a] border border-white/[0.08] rounded-lg px-2.5 text-sm text-slate-300 focus:border-primary/50 focus:outline-none transition-colors mb-1"
-          >
-            <option value="" className="bg-[#1a1a1a] text-slate-300">All Projects</option>
-            {visibleProjects.map((p) => (
-              <option key={p.id} value={p.id} className="bg-[#1a1a1a] text-slate-300">{p.name}</option>
-            ))}
-          </select>
+        <div className="flex gap-6">
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              onClick={() => { setActiveTab(tab); setSelectedProject('') }}
+              className={cn(
+                'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors',
+                activeTab === tab
+                  ? 'border-primary text-white'
+                  : 'border-transparent text-slate-400 hover:text-white'
+              )}
+            >
+              {tab}
+            </button>
+          ))}
         </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex items-center gap-3 px-8 -mt-2">
+        <div className="relative flex-1 max-w-xs">
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[18px]">
+            search
+          </span>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search tasks..."
+            className="w-full h-8 bg-[#1a1a1a] border border-white/[0.08] rounded-lg pl-9 pr-3 text-sm text-slate-300 placeholder-slate-500 focus:border-primary/50 focus:outline-none transition-colors"
+          />
+        </div>
+        <select
+          value={selectedProject}
+          onChange={(e) => setSelectedProject(e.target.value)}
+          className="h-8 bg-[#1a1a1a] border border-white/[0.08] rounded-lg px-2.5 text-sm text-slate-300 focus:border-primary/50 focus:outline-none transition-colors"
+        >
+          <option value="" className="bg-[#1a1a1a] text-slate-300">All Projects</option>
+          {visibleProjects.map((p) => (
+            <option key={p.id} value={p.id} className="bg-[#1a1a1a] text-slate-300">{p.name}</option>
+          ))}
+        </select>
+        <select
+          value={selectedAssignee}
+          onChange={(e) => setSelectedAssignee(e.target.value)}
+          className="h-8 bg-[#1a1a1a] border border-white/[0.08] rounded-lg px-2.5 text-sm text-slate-300 focus:border-primary/50 focus:outline-none transition-colors"
+        >
+          <option value="" className="bg-[#1a1a1a] text-slate-300">All Assignees</option>
+          {assignees.map((a) => (
+            <option key={a.id} value={a.id} className="bg-[#1a1a1a] text-slate-300">{a.name}</option>
+          ))}
+        </select>
+        <select
+          value={selectedPriority}
+          onChange={(e) => setSelectedPriority(e.target.value)}
+          className="h-8 bg-[#1a1a1a] border border-white/[0.08] rounded-lg px-2.5 text-sm text-slate-300 focus:border-primary/50 focus:outline-none transition-colors"
+        >
+          <option value="" className="bg-[#1a1a1a] text-slate-300">All Priorities</option>
+          <option value="critical" className="bg-[#1a1a1a] text-slate-300">Critical</option>
+          <option value="high" className="bg-[#1a1a1a] text-slate-300">High</option>
+          <option value="medium" className="bg-[#1a1a1a] text-slate-300">Medium</option>
+          <option value="low" className="bg-[#1a1a1a] text-slate-300">Low</option>
+        </select>
+        {(searchQuery || selectedProject || selectedAssignee || selectedPriority) && (
+          <button
+            onClick={() => { setSearchQuery(''); setSelectedProject(''); setSelectedAssignee(''); setSelectedPriority('') }}
+            className="h-8 px-2.5 text-xs text-slate-400 hover:text-white border border-white/[0.08] rounded-lg hover:bg-white/5 transition-colors flex items-center gap-1"
+          >
+            <span className="material-symbols-outlined text-[14px]">close</span>
+            Clear
+          </button>
+        )}
       </div>
 
       {/* Kanban Board */}
@@ -331,20 +426,12 @@ function TasksContent() {
 
                     <DroppableColumn id={column.id}>
                       {columnTasks.map((task) => (
-                        <DraggableTask key={task.id} task={task} onEdit={(t) => {
-                          setEditingTask({
-                            id: t.id,
-                            title: t.title,
-                            description: '',
-                            projectId: t.project?.id || '',
-                            epicId: t.epic?.id || null,
-                            assigneeId: t.assignee?.id || null,
-                            priority: t.priority,
-                            status: t.status,
-                            isCodeTask: t.isCodeTask,
-                          })
-                          setDialogOpen(true)
-                        }} />
+                        <DraggableTask
+                          key={task.id}
+                          task={task}
+                          onDetail={openDetail}
+                          onEdit={openEdit}
+                        />
                       ))}
                     </DroppableColumn>
                   </div>
@@ -362,9 +449,23 @@ function TasksContent() {
       <TaskDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        onSaved={loadData}
+        onSaved={() => { loadData(); setDetailTaskId(null) }}
         task={editingTask}
       />
+
+      {detailTaskId && (
+        <TaskDetailPanel
+          taskId={detailTaskId}
+          onClose={() => setDetailTaskId(null)}
+          onEdit={() => {
+            const task = tasks.find((t) => t.id === detailTaskId)
+            if (task) {
+              openEdit(task)
+              setDetailTaskId(null)
+            }
+          }}
+        />
+      )}
     </div>
   )
 }

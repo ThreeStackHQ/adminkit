@@ -74,6 +74,10 @@ tasksRouter.get('/:id', async (req, res) => {
         project: true,
         epic: true,
         assignee: true,
+        comments: {
+          with: { user: true },
+          orderBy: (comments, { asc }) => [asc(comments.createdAt)],
+        },
       },
     })
 

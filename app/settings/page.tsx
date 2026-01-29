@@ -1,8 +1,10 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import { clearAuthToken } from '@/lib/auth'
 
 const tabs = ['General', 'Integrations', 'Business Units']
 
@@ -65,9 +67,20 @@ const businessUnits = [
 ]
 
 export default function SettingsPage() {
+  const router = useRouter()
   const [activeTab, setActiveTab] = useState('General')
   const [darkMode, setDarkMode] = useState(true)
   const [notifications, setNotifications] = useState(true)
+
+  // Profile state
+  const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null)
+  const [profileName, setProfileName] = useState('')
+  const [profileEmail, setProfileEmail] = useState('')
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [profileMsg, setProfileMsg] = useState('')
+  const [githubToken, setGithubToken] = useState('')
+  const [tokenSaving, setTokenSaving] = useState(false)
+  const [tokenMsg, setTokenMsg] = useState('')
 
   // Integration state
   const [settingsData, setSettingsData] = useState<Record<string, SettingField[]>>({})
@@ -78,6 +91,17 @@ export default function SettingsPage() {
   const [testing, setTesting] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string } | null>>({})
   const [loading, setLoading] = useState(false)
+
+  // Load user profile
+  useEffect(() => {
+    apiFetch<{ id: string; name: string; email: string }>('/api/auth/me')
+      .then((u) => {
+        setUser(u)
+        setProfileName(u.name || '')
+        setProfileEmail(u.email)
+      })
+      .catch(() => {})
+  }, [])
 
   const loadSettings = useCallback(async () => {
     setLoading(true)
@@ -100,6 +124,49 @@ export default function SettingsPage() {
       loadSettings()
     }
   }, [activeTab, loadSettings])
+
+  async function saveProfile() {
+    if (!user) return
+    setProfileSaving(true)
+    setProfileMsg('')
+    try {
+      const updated = await apiFetch<{ id: string; name: string; email: string }>(
+        `/api/users/${user.id}`,
+        { method: 'PATCH', body: JSON.stringify({ name: profileName, email: profileEmail }) }
+      )
+      setUser(updated)
+      setProfileMsg('Saved')
+      setTimeout(() => setProfileMsg(''), 2000)
+    } catch (err: any) {
+      setProfileMsg(err.message || 'Failed to save')
+    } finally {
+      setProfileSaving(false)
+    }
+  }
+
+  async function saveGithubToken() {
+    if (!user) return
+    setTokenSaving(true)
+    setTokenMsg('')
+    try {
+      await apiFetch(`/api/users/${user.id}/github-token`, {
+        method: 'PATCH',
+        body: JSON.stringify({ githubToken }),
+      })
+      setTokenMsg('Saved')
+      setGithubToken('')
+      setTimeout(() => setTokenMsg(''), 2000)
+    } catch (err: any) {
+      setTokenMsg(err.message || 'Failed to save')
+    } finally {
+      setTokenSaving(false)
+    }
+  }
+
+  function handleSignOut() {
+    clearAuthToken()
+    router.push('/login')
+  }
 
   async function saveSetting(key: string) {
     const value = editValues[key]
@@ -205,7 +272,8 @@ export default function SettingsPage() {
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">Name</label>
                 <input
                   type="text"
-                  defaultValue="Ruud"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
                   className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 text-sm text-white placeholder-slate-500 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all"
                 />
               </div>
@@ -213,9 +281,24 @@ export default function SettingsPage() {
                 <label className="block text-xs font-medium text-slate-400 mb-1.5">Email</label>
                 <input
                   type="email"
-                  defaultValue="ruud@codevier.com"
+                  value={profileEmail}
+                  onChange={(e) => setProfileEmail(e.target.value)}
                   className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 text-sm text-white placeholder-slate-500 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all"
                 />
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={saveProfile}
+                  disabled={profileSaving}
+                  className="h-8 px-3 bg-primary hover:bg-blue-600 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors"
+                >
+                  {profileSaving ? 'Saving...' : 'Save Profile'}
+                </button>
+                {profileMsg && (
+                  <span className={cn('text-xs font-medium', profileMsg === 'Saved' ? 'text-green-400' : 'text-red-400')}>
+                    {profileMsg}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -263,6 +346,58 @@ export default function SettingsPage() {
                   <div className={cn('w-4 h-4 bg-white rounded-full absolute top-0.5 shadow transition-all', notifications ? 'right-0.5' : 'left-0.5')} />
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* GitHub Token Section */}
+          <div className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[20px] text-slate-400">key</span>
+                <h3 className="text-white font-medium">GitHub Token</h3>
+              </div>
+            </div>
+            <div className="p-5 flex flex-col gap-3">
+              <p className="text-xs text-slate-500">Personal access token for GitHub API access</p>
+              <input
+                type="password"
+                value={githubToken}
+                onChange={(e) => setGithubToken(e.target.value)}
+                placeholder="ghp_..."
+                className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 text-sm text-white placeholder-slate-600 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all font-mono"
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={saveGithubToken}
+                  disabled={tokenSaving || !githubToken}
+                  className="h-8 px-3 bg-primary hover:bg-blue-600 disabled:opacity-50 text-white rounded-lg text-xs font-medium transition-colors"
+                >
+                  {tokenSaving ? 'Saving...' : 'Save Token'}
+                </button>
+                {tokenMsg && (
+                  <span className={cn('text-xs font-medium', tokenMsg === 'Saved' ? 'text-green-400' : 'text-red-400')}>
+                    {tokenMsg}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Sign Out Section */}
+          <div className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[20px] text-slate-400">logout</span>
+                <h3 className="text-white font-medium">Session</h3>
+              </div>
+            </div>
+            <div className="p-5">
+              <button
+                onClick={handleSignOut}
+                className="h-8 px-4 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded-lg text-xs font-medium transition-colors"
+              >
+                Sign Out
+              </button>
             </div>
           </div>
         </div>

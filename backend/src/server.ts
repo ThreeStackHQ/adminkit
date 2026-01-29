@@ -13,6 +13,9 @@ import { moltbotRouter } from './routes/moltbot.js'
 import { settingsRouter } from './routes/settings.js'
 import { statsRouter } from './routes/stats.js'
 import { usersRouter } from './routes/users.js'
+import { authRouter } from './routes/auth.js'
+import { commentsRouter } from './routes/comments.js'
+import { optionalAuth } from './middleware/auth.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -20,6 +23,7 @@ const PORT = process.env.PORT || 3001
 // Middleware
 app.use(cors())
 app.use(express.json())
+app.use(optionalAuth)
 
 // Health check
 app.get('/health', (req, res) => {
@@ -43,6 +47,8 @@ app.use('/api/moltbot', moltbotRouter)
 app.use('/api/settings', settingsRouter)
 app.use('/api/stats', statsRouter)
 app.use('/api/users', usersRouter)
+app.use('/api/auth', authRouter)
+app.use('/api/comments', commentsRouter)
 
 // 404 handler
 app.use((req, res) => {

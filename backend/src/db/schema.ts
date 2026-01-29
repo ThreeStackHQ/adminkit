@@ -81,6 +81,7 @@ export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: varchar('email', { length: 255 }).notNull().unique(),
   name: varchar('name', { length: 255 }),
+  passwordHash: text('password_hash'),
   githubToken: text('github_token'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -280,6 +281,34 @@ export const activityLog = pgTable('activity_log', {
 })
 
 // ============================================
+// Table: password_reset_tokens
+// ============================================
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  token: varchar('token', { length: 255 }).notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: comments
+// ============================================
+export const comments = pgTable('comments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  taskId: uuid('task_id').references(() => tasks.id, { onDelete: 'cascade' }),
+  epicId: uuid('epic_id').references(() => epics.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  content: text('content').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
 // Relations
 // ============================================
 
@@ -287,6 +316,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   tasks: many(tasks),
   sessions: many(moltbotSessions),
   activities: many(activityLog),
+  comments: many(comments),
 }))
 
 export const businessUnitsRelations = relations(businessUnits, ({ many }) => ({
@@ -313,7 +343,7 @@ export const epicsRelations = relations(epics, ({ one, many }) => ({
   tasks: many(tasks),
 }))
 
-export const tasksRelations = relations(tasks, ({ one }) => ({
+export const tasksRelations = relations(tasks, ({ one, many }) => ({
   project: one(projects, {
     fields: [tasks.projectId],
     references: [projects.id],
@@ -326,6 +356,7 @@ export const tasksRelations = relations(tasks, ({ one }) => ({
     fields: [tasks.assigneeId],
     references: [users.id],
   }),
+  comments: many(comments),
 }))
 
 export const moltbotSessionsRelations = relations(
@@ -370,6 +401,25 @@ export const activityLogRelations = relations(activityLog, ({ one }) => ({
   }),
 }))
 
+export const commentsRelations = relations(comments, ({ one }) => ({
+  user: one(users, {
+    fields: [comments.userId],
+    references: [users.id],
+  }),
+  task: one(tasks, {
+    fields: [comments.taskId],
+    references: [tasks.id],
+  }),
+  epic: one(epics, {
+    fields: [comments.epicId],
+    references: [epics.id],
+  }),
+  project: one(projects, {
+    fields: [comments.projectId],
+    references: [projects.id],
+  }),
+}))
+
 // ============================================
 // Type exports
 // ============================================
@@ -389,3 +439,6 @@ export type ProvisioningJob = typeof provisioningJobs.$inferSelect
 export type WebhookEvent = typeof webhookEvents.$inferSelect
 export type ProjectSecret = typeof projectSecrets.$inferSelect
 export type ActivityLogEntry = typeof activityLog.$inferSelect
+export type Comment = typeof comments.$inferSelect
+export type NewComment = typeof comments.$inferInsert
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect
