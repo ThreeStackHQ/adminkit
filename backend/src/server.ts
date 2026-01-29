@@ -15,6 +15,7 @@ import { statsRouter } from './routes/stats.js'
 import { usersRouter } from './routes/users.js'
 import { authRouter } from './routes/auth.js'
 import { commentsRouter } from './routes/comments.js'
+import { quintRouter } from './routes/quint.js'
 import { optionalAuth } from './middleware/auth.js'
 
 const app = express()
@@ -49,6 +50,7 @@ app.use('/api/stats', statsRouter)
 app.use('/api/users', usersRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/comments', commentsRouter)
+app.use('/api/quint', quintRouter)
 
 // 404 handler
 app.use((req, res) => {

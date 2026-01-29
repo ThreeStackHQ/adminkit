@@ -309,6 +309,43 @@ export const comments = pgTable('comments', {
 })
 
 // ============================================
+// Table: quint_api_keys
+// ============================================
+export const quintApiKeys = pgTable('quint_api_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  name: varchar('name', { length: 255 }).notNull(), // e.g. "QuintCoder - Roland's laptop"
+  keyHash: varchar('key_hash', { length: 255 }).notNull(), // bcrypt hash
+  keyPrefix: varchar('key_prefix', { length: 10 }).notNull(), // first 8 chars for identification
+  lastUsedAt: timestamp('last_used_at'),
+  expiresAt: timestamp('expires_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: quint_team_status
+// ============================================
+export const quintTeamStatus = pgTable('quint_team_status', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull()
+    .unique(),
+  status: varchar('status', { length: 50 }).notNull().default('offline'), // online, coding, reviewing, meeting, offline
+  currentTaskId: uuid('current_task_id').references(() => tasks.id, {
+    onDelete: 'set null',
+  }),
+  currentProjectId: uuid('current_project_id').references(() => projects.id, {
+    onDelete: 'set null',
+  }),
+  statusMessage: varchar('status_message', { length: 500 }),
+  lastHeartbeat: timestamp('last_heartbeat').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
 // Relations
 // ============================================
 
@@ -317,6 +354,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(moltbotSessions),
   activities: many(activityLog),
   comments: many(comments),
+  quintApiKeys: many(quintApiKeys),
+  quintTeamStatus: many(quintTeamStatus),
 }))
 
 export const businessUnitsRelations = relations(businessUnits, ({ many }) => ({
@@ -420,6 +459,31 @@ export const commentsRelations = relations(comments, ({ one }) => ({
   }),
 }))
 
+export const quintApiKeysRelations = relations(quintApiKeys, ({ one }) => ({
+  user: one(users, {
+    fields: [quintApiKeys.userId],
+    references: [users.id],
+  }),
+}))
+
+export const quintTeamStatusRelations = relations(
+  quintTeamStatus,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [quintTeamStatus.userId],
+      references: [users.id],
+    }),
+    currentTask: one(tasks, {
+      fields: [quintTeamStatus.currentTaskId],
+      references: [tasks.id],
+    }),
+    currentProject: one(projects, {
+      fields: [quintTeamStatus.currentProjectId],
+      references: [projects.id],
+    }),
+  })
+)
+
 // ============================================
 // Type exports
 // ============================================
@@ -442,3 +506,7 @@ export type ActivityLogEntry = typeof activityLog.$inferSelect
 export type Comment = typeof comments.$inferSelect
 export type NewComment = typeof comments.$inferInsert
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect
+export type QuintApiKey = typeof quintApiKeys.$inferSelect
+export type NewQuintApiKey = typeof quintApiKeys.$inferInsert
+export type QuintTeamStatus = typeof quintTeamStatus.$inferSelect
+export type NewQuintTeamStatus = typeof quintTeamStatus.$inferInsert
