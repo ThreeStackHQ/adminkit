@@ -169,7 +169,7 @@ interface GatewayFrame {
  * 6. Receive chat events (delta/final/error)
  * 7. Return final response text
  */
-async function sendToQuint(message: string, sessionKey: string): Promise<string> {
+export async function sendToQuint(message: string, sessionKey: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(GATEWAY_URL, { maxPayload: 25 * 1024 * 1024 })
     const pendingRequests = new Map<string, { resolve: (v: any) => void; reject: (e: Error) => void }>()

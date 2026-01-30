@@ -1,8 +1,9 @@
 import WebSocket from 'ws'
 import { db } from '../db/index.js'
-import { bugReports } from '../db/schema.js'
+import { bugReports, users } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 import { processAttachments } from '../utils/attachmentStorage.js'
+import { sendToQuint } from '../routes/chat.js'
 
 const BASE_URL = process.env.BASE_URL || 'https://api.codevier.com'
 
@@ -202,7 +203,13 @@ class DiscordBot {
       return
     }
 
-    // Only monitor specific channels
+    // Check if this is a DM (no guild_id = DM)
+    if (!(message as any).guild_id) {
+      await this.handleDM(message)
+      return
+    }
+
+    // Only monitor specific channels for auto-moderation
     if (!this.MONITORED_CHANNELS.includes(message.channel_id)) {
       return
     }
@@ -330,13 +337,98 @@ class DiscordBot {
     }
   }
 
+  /**
+   * Handle incoming DMs — route to Quint and reply with the response.
+   * Each Discord user gets their own session key for conversation continuity.
+   */
+  private async handleDM(message: DiscordPayload): Promise<void> {
+    const userId = message.author.id
+    const content = message.content?.trim()
+    
+    if (!content) return
+
+    console.log(`[DiscordBot] DM from ${userId}: "${content.substring(0, 80)}"`)
+
+    try {
+      // Look up user in our DB for context
+      const user = await db.query.users.findFirst({
+        where: eq(users.discordId, userId)
+      }).catch(() => null)
+
+      // Build context prefix
+      const contextParts: string[] = []
+      if (user) {
+        contextParts.push(`User: ${(user as any).name || (user as any).email} (Discord DM)`)
+      } else {
+        contextParts.push(`Discord user: ${userId} (DM, unknown user)`)
+      }
+      const contextPrefix = contextParts.length > 0 ? `[${contextParts.join(' | ')}]\n` : ''
+
+      // Per-user session key for conversation continuity
+      const sessionKey = `agent:main:discord-dm-${userId}`
+
+      // Show typing indicator
+      await this.triggerTyping(message.channel_id)
+
+      // Send to Quint
+      const response = await sendToQuint(contextPrefix + content, sessionKey)
+
+      if (response && response !== 'NO_REPLY') {
+        // Discord messages max 2000 chars — split if needed
+        const chunks = this.splitMessage(response, 2000)
+        for (const chunk of chunks) {
+          await this.sendChannelMessage(message.channel_id, chunk)
+        }
+      }
+
+      console.log(`[DiscordBot] DM response sent to ${userId}`)
+    } catch (error: any) {
+      console.error(`[DiscordBot] DM handling error:`, error.message)
+      await this.sendChannelMessage(message.channel_id, 
+        '⚠️ Er ging iets mis bij het verwerken van je bericht. Probeer het later opnieuw.'
+      ).catch(() => {})
+    }
+  }
+
+  private async triggerTyping(channelId: string): Promise<void> {
+    try {
+      await fetch(`https://discord.com/api/v10/channels/${channelId}/typing`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bot ${this.botToken}`,
+          'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+        },
+      })
+    } catch {
+      // Typing indicator is best-effort
+    }
+  }
+
+  private splitMessage(text: string, maxLen: number): string[] {
+    if (text.length <= maxLen) return [text]
+    const chunks: string[] = []
+    let remaining = text
+    while (remaining.length > 0) {
+      if (remaining.length <= maxLen) {
+        chunks.push(remaining)
+        break
+      }
+      // Try to split at newline
+      let splitIdx = remaining.lastIndexOf('\n', maxLen)
+      if (splitIdx < maxLen * 0.5) splitIdx = maxLen // No good newline, hard split
+      chunks.push(remaining.substring(0, splitIdx))
+      remaining = remaining.substring(splitIdx).replace(/^\n/, '')
+    }
+    return chunks
+  }
+
   private identify(): void {
     console.log('[DiscordBot] Sending IDENTIFY')
     this.send({
       op: 2,
       d: {
         token: this.botToken,
-        intents: (1 << 9) | (1 << 15), // GUILD_MESSAGES + MESSAGE_CONTENT
+        intents: (1 << 9) | (1 << 12) | (1 << 15), // GUILD_MESSAGES + DIRECT_MESSAGES + MESSAGE_CONTENT
         properties: {
           os: 'linux',
           browser: 'codevier-opshub',
