@@ -5,8 +5,6 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { useQuintContext } from '@/lib/quint-context'
-import { useQuintStatus, type QuintState } from '@/lib/useQuintStatus'
-import { QuintAvatar } from '@/components/quint/QuintAvatar'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -46,7 +44,6 @@ function saveMessages(messages: Message[]) {
 
 export function MoltBotChat() {
   const { pageContext, isOpen, setIsOpen } = useQuintContext()
-  const { state: quintState } = useQuintStatus()
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -166,21 +163,16 @@ export function MoltBotChat() {
       {/* Header */}
       <div className="h-16 flex items-center justify-between px-5 border-b border-white/[0.08] bg-white/5">
         <div className="flex items-center gap-3">
-          <QuintAvatar state={quintState} size="sm" />
+          <div className="relative">
+            <img src="/quint-avatar.png" alt="Quint" className="size-9 rounded-full object-cover shadow-[0_0_15px_rgba(99,102,241,0.5)] border border-white/20" />
+            <div className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 border-2 border-[#1a1a1a] shadow-lg" />
+          </div>
           <div>
             <h3 className="text-white font-semibold text-sm leading-tight tracking-wide">
               Quint
             </h3>
-            <p className={cn(
-              'text-[10px] font-medium drop-shadow-sm',
-              quintState.status === 'sleeping' ? 'text-slate-400' :
-              quintState.status === 'idle' ? 'text-emerald-400' :
-              'text-purple-400'
-            )}>
-              {quintState.status === 'sleeping' ? 'Slaapt' :
-               quintState.status === 'idle' ? 'Online' :
-               quintState.status === 'thinking' ? 'Denkt na...' :
-               quintState.activity || 'Bezig'}
+            <p className="text-emerald-400 text-[10px] font-medium drop-shadow-sm">
+              Online
             </p>
           </div>
         </div>

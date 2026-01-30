@@ -2,8 +2,51 @@ import { Router } from 'express'
 import { db } from '../db/index.js'
 import { prReviews, projects } from '../db/schema.js'
 import { eq, desc, sql, and } from 'drizzle-orm'
+import * as settings from '../services/platformSettingsService.js'
 
 const router = Router()
+
+// ---------- helpers ----------
+
+async function getGitHubToken(): Promise<string> {
+  try {
+    const orgToken = await settings.get('GITHUB_ORG_TOKEN')
+    if (orgToken) return orgToken
+  } catch { /* DB might not be ready */ }
+
+  const envToken = process.env.GITHUB_TOKEN || process.env.GITHUB_ORG_TOKEN
+  if (envToken) return envToken
+
+  throw new Error('No GitHub token configured')
+}
+
+async function getReviewById(id: string) {
+  const review = await db.query.prReviews.findFirst({
+    where: eq(prReviews.id, id),
+    with: { project: { columns: { id: true, name: true } } },
+  })
+  return review
+}
+
+async function githubApi(method: string, path: string, token: string, body?: any) {
+  const res = await fetch(`https://api.github.com${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const text = await res.text()
+  let json: any
+  try { json = JSON.parse(text) } catch { json = { message: text } }
+  if (!res.ok) throw new Error(json.message || `GitHub API ${res.status}`)
+  return json
+}
+
+// ---------- existing routes ----------
 
 // GET /api/reviews — List all PR reviews (paginated, newest first)
 router.get('/', async (req, res) => {
@@ -65,9 +108,7 @@ router.get('/', async (req, res) => {
 router.get('/stats', async (req, res) => {
   try {
     const [totalResult, ratingResult, repoResult] = await Promise.all([
-      // Total count
       db.select({ count: sql<number>`count(*)::int` }).from(prReviews),
-      // By rating
       db
         .select({
           rating: prReviews.rating,
@@ -75,7 +116,6 @@ router.get('/stats', async (req, res) => {
         })
         .from(prReviews)
         .groupBy(prReviews.rating),
-      // By repo
       db
         .select({
           repo: prReviews.repoFullName,
@@ -126,6 +166,164 @@ router.get('/:id', async (req, res) => {
   } catch (error) {
     console.error('[Reviews API] Error fetching review:', error)
     res.status(500).json({ error: 'Failed to fetch review' })
+  }
+})
+
+// ---------- NEW: GitHub action endpoints ----------
+
+// POST /api/reviews/:id/approve — Approve the PR on GitHub
+router.post('/:id/approve', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+
+    await githubApi('POST', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token, {
+      event: 'APPROVE',
+      body: req.body.body || '',
+    })
+
+    res.json({ success: true, message: `PR #${review.prNumber} approved` })
+  } catch (error: any) {
+    console.error('[Reviews API] Approve error:', error)
+    res.status(500).json({ error: error.message || 'Failed to approve PR' })
+  }
+})
+
+// POST /api/reviews/:id/changes — Request changes on the PR
+router.post('/:id/changes', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+
+    if (!req.body.body) return res.status(400).json({ error: 'Body is required when requesting changes' })
+
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+
+    await githubApi('POST', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token, {
+      event: 'REQUEST_CHANGES',
+      body: req.body.body,
+    })
+
+    res.json({ success: true, message: `Changes requested on PR #${review.prNumber}` })
+  } catch (error: any) {
+    console.error('[Reviews API] Request changes error:', error)
+    res.status(500).json({ error: error.message || 'Failed to request changes' })
+  }
+})
+
+// POST /api/reviews/:id/merge — Merge the PR on GitHub
+router.post('/:id/merge', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+
+    await githubApi('PUT', `/repos/${owner}/${repo}/pulls/${review.prNumber}/merge`, token, {
+      merge_method: req.body.merge_method || 'squash',
+      commit_title: req.body.commit_title || undefined,
+    })
+
+    res.json({ success: true, message: `PR #${review.prNumber} merged` })
+  } catch (error: any) {
+    console.error('[Reviews API] Merge error:', error)
+    res.status(500).json({ error: error.message || 'Failed to merge PR' })
+  }
+})
+
+// POST /api/reviews/:id/comment — Add a comment to the PR
+router.post('/:id/comment', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+
+    if (!req.body.body) return res.status(400).json({ error: 'Comment body is required' })
+
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+
+    // Use issues API (PR comments are issue comments)
+    const result = await githubApi('POST', `/repos/${owner}/${repo}/issues/${review.prNumber}/comments`, token, {
+      body: req.body.body,
+    })
+
+    res.json({ success: true, message: `Comment added to PR #${review.prNumber}`, commentId: result.id })
+  } catch (error: any) {
+    console.error('[Reviews API] Comment error:', error)
+    res.status(500).json({ error: error.message || 'Failed to add comment' })
+  }
+})
+
+// POST /api/reviews/:id/re-review — Trigger a new Quint review
+router.post('/:id/re-review', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+
+    // Import and call the PR review agent
+    const { handlePRForReview } = await import('../services/prReviewAgent.js')
+
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+
+    // Fetch PR details from GitHub to rebuild the payload
+    const prData = await githubApi('GET', `/repos/${owner}/${repo}/pulls/${review.prNumber}`, token)
+
+    // Build a synthetic webhook payload for the review agent
+    const payload = {
+      action: 'synchronize',
+      number: review.prNumber,
+      pull_request: {
+        number: review.prNumber,
+        title: prData.title,
+        body: prData.body || null,
+        draft: prData.draft,
+        user: { login: prData.user.login },
+        html_url: prData.html_url,
+        head: { sha: prData.head.sha },
+        labels: prData.labels || [],
+      },
+      repository: {
+        name: repo,
+        full_name: review.repoFullName,
+        owner: { login: owner },
+      },
+    }
+
+    // Fire and forget — the review agent is async
+    handlePRForReview(payload).catch((err: Error) => {
+      console.error('[Reviews API] Re-review failed:', err)
+    })
+
+    res.json({ success: true, message: `Re-review triggered for PR #${review.prNumber}` })
+  } catch (error: any) {
+    console.error('[Reviews API] Re-review error:', error)
+    res.status(500).json({ error: error.message || 'Failed to trigger re-review' })
+  }
+})
+
+// POST /api/reviews/:id/close — Close the PR on GitHub
+router.post('/:id/close', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+
+    await githubApi('PATCH', `/repos/${owner}/${repo}/pulls/${review.prNumber}`, token, {
+      state: 'closed',
+    })
+
+    res.json({ success: true, message: `PR #${review.prNumber} closed` })
+  } catch (error: any) {
+    console.error('[Reviews API] Close error:', error)
+    res.status(500).json({ error: error.message || 'Failed to close PR' })
   }
 })
 

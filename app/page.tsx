@@ -7,7 +7,6 @@ import { ActiveSessions } from '@/components/dashboard/ActiveSessions'
 import { RecentDeploys } from '@/components/dashboard/RecentDeploys'
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed'
 import { LiveIndicator } from '@/components/dashboard/LiveIndicator'
-import { QuintStatusWidget } from '@/components/quint/QuintStatusWidget'
 import { useWebSocket } from '@/lib/useWebSocket'
 import { apiFetch } from '@/lib/api'
 import { usePageContext } from '@/lib/usePageContext'
@@ -180,15 +179,8 @@ export default function DashboardPage() {
       <div className="flex-1 overflow-hidden flex">
         {/* Left content area */}
         <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-5">
-          {/* Quint Status + Stats Cards */}
-          <div className="flex gap-5 items-start">
-            <div className="flex-1">
-              <StatsCards stats={stats} />
-            </div>
-            <div className="hidden xl:block shrink-0 w-[180px]">
-              <QuintStatusWidget size="lg" />
-            </div>
-          </div>
+          {/* Stats Cards */}
+          <StatsCards stats={stats} />
 
           {/* Task Board */}
           <TaskBoard tasks={stats?.boardTasks || []} />
