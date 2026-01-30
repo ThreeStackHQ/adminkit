@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
-import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
+import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportEmbed } from '../utils/discordDm.js'
 
 export const tasksRouter = Router()
 
@@ -281,19 +281,29 @@ async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: strin
       where: eq(bugReports.taskId, taskId),
     })
 
-    // Send DM to each reporter
     for (const report of linkedReports) {
-      const reportType = report.type || 'bug'
+      const reportType = (report as any).type || 'bug'
       const reportRef = formatReportNumber(reportType, report.reportNumber!)
       const message = DM_MESSAGES.taskUpdate(reportType, reportRef, newStatus)
       
-      // Send DM (async, don't wait or fail if it doesn't work)
+      // 1. Send DM to reporter
       dmReporter(report.reporterDiscordId, message).catch((error) => {
-        console.error(`[tasks] Failed to notify reporter ${report.reporterDiscordId} about task status change:`, error)
+        console.error(`[tasks] Failed to notify reporter ${report.reporterDiscordId}:`, error)
+      })
+
+      // 2. Update the Discord embed in the channel
+      updateReportEmbed({
+        discordMessageId: (report as any).discordMessageId,
+        type: reportType,
+        reportNumber: report.reportNumber!,
+        description: report.description,
+        reporterDiscordId: report.reporterDiscordId,
+        reporterDiscordName: report.reporterDiscordName,
+      }, newStatus).catch((error) => {
+        console.error(`[tasks] Failed to update Discord embed for ${reportRef}:`, error)
       })
     }
   } catch (error) {
     console.error('[tasks] Error checking for linked bug reports:', error)
-    // Don't throw - this is a nice-to-have feature, shouldn't break the main flow
   }
 }
