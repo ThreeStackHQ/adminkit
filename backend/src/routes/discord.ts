@@ -234,48 +234,63 @@ router.post('/interactions', async (req, res) => {
           status: status as any,
         } as any).returning()
 
-        // Build embed
+        // Build PUBLIC embed (no email, no support code — privacy)
+        const reportRef = report.id?.substring(0, 8)
         const color = isVerified 
-          ? (isBug ? 0x238636 : 0x3498db)  // green for bugs, blue for features
-          : 0xf0883e  // orange for pending
+          ? (isBug ? 0x238636 : 0x3498db)
+          : 0xf0883e
         const statusText = isMember
           ? '✅ Goedgekeurd (team member)'
           : supportCodeResult.valid
-          ? `✅ Geverifieerd (support code: ${fields.support_code})`
+          ? '✅ Geverifieerd'
           : '⏳ Wacht op goedkeuring'
 
-        const embedFields: any[] = [
+        const publicFields: any[] = [
           { name: 'Project', value: matchedProject?.name || projectInput, inline: true },
           { name: 'Status', value: statusText, inline: true },
-          { name: 'Melder', value: isMember ? `<@${discordUserId}>` : `${discordUserName} (${fields.email})`, inline: true },
+          { name: 'Melder', value: `<@${discordUserId}>`, inline: true },
         ]
 
-        // Invalid support code warning
-        if (fields.support_code && !supportCodeResult.valid && !isMember) {
-          embedFields.push({
-            name: '⚠️ Support Code',
-            value: supportCodeResult.reason || 'Ongeldig',
-            inline: true,
-          })
-        }
-
         if (fields.steps) {
-          embedFields.push({
+          publicFields.push({
             name: isBug ? 'Stappen' : 'Use Case',
             value: fields.steps.substring(0, 500),
             inline: false,
           })
         }
 
-        const embed: any = {
-          title: `${emoji} ${label} #${report.id?.substring(0, 8)}`,
+        const publicEmbed: any = {
+          title: `${emoji} ${label} #${reportRef}`,
           description: fields.description.substring(0, 500),
           color,
-          fields: embedFields,
+          fields: publicFields,
           footer: { text: isVerified
             ? `${label} — wordt getriaged door Quint`
             : `${label} — wacht op goedkeuring` },
           timestamp: new Date().toISOString(),
+        }
+
+        // Build EPHEMERAL confirmation for the submitter (includes private info)
+        const privateEmbed: any = {
+          title: `${emoji} ${label} ingediend!`,
+          description: `Je ${isBug ? 'bug report' : 'feature request'} is ontvangen.`,
+          color: 0x238636,
+          fields: [
+            { name: 'Referentie', value: `#${reportRef}`, inline: true },
+            { name: 'Email', value: fields.email, inline: true },
+            { name: 'Status', value: statusText, inline: true },
+          ],
+          footer: { text: 'Deze info is alleen voor jou zichtbaar' },
+        }
+        if (fields.support_code) {
+          privateEmbed.fields.push({ name: 'Support Code', value: fields.support_code, inline: true })
+        }
+        if (!supportCodeResult.valid && fields.support_code && !isMember) {
+          privateEmbed.fields.push({
+            name: '⚠️ Support Code',
+            value: supportCodeResult.reason || 'Ongeldig — je report wacht op goedkeuring',
+            inline: true,
+          })
         }
 
         // Notify Quint if approved
@@ -283,9 +298,45 @@ router.post('/interactions', async (req, res) => {
           await notifyQuintReport(report, matchedProject, fields, type)
         }
 
-        // Response
-        const responseData: any = { embeds: [embed] }
-        if (!isVerified) {
+        // Send ephemeral confirmation to the user
+        // Then post public embed via follow-up
+        const appId = process.env.DISCORD_APP_ID || ''
+        const interactionToken = interaction.token
+
+        // Schedule public follow-up (non-ephemeral) after responding
+        const postPublicFollowup = async () => {
+          try {
+            const followupData: any = { embeds: [publicEmbed] }
+            if (!isVerified) {
+              followupData.components = [{
+                type: 1,
+                components: [
+                  { type: 2, style: 3, label: 'Approve ✅', custom_id: `report_approve_${report.id}` },
+                  { type: 2, style: 4, label: 'Reject ❌', custom_id: `report_reject_${report.id}` },
+                ]
+              }]
+            }
+            await fetch(`https://discord.com/api/v10/webhooks/${appId}/${interactionToken}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(followupData),
+              signal: AbortSignal.timeout(5000),
+            })
+          } catch (e: any) {
+            console.error('[Discord] Failed to post public follow-up:', e.message)
+          }
+        }
+
+        // Fire follow-up after responding (don't await — respond first)
+        setTimeout(postPublicFollowup, 500)
+
+        // Respond with ephemeral confirmation (only submitter sees this)
+        const responseData: any = { 
+          embeds: [privateEmbed],
+          flags: 64,  // EPHEMERAL
+        }
+        // No approve/reject buttons on ephemeral — those go on the public follow-up
+        if (false) { // kept for reference
           responseData.components = [{
             type: 1,
             components: [
