@@ -15,6 +15,31 @@ import * as discordNotifier from '../services/discordNotifier.js'
 import { notifyQuint } from '../services/quintNotifier.js'
 import { sendToQuint } from '../routes/chat.js'
 
+
+// Helper to get GitHub token (reusable)
+async function getGithubToken(): Promise<string> {
+  const { rows } = await pool.query(
+    "SELECT value FROM platform_settings WHERE key = 'GITHUB_ORG_TOKEN'"
+  ) as any
+  if (!rows[0]?.value) throw new Error('No GitHub token configured')
+  let token = rows[0].value
+  if (token.includes(':')) {
+    try {
+      const crypto = await import('crypto')
+      const dbUrl = process.env.DATABASE_URL || ''
+      const key = crypto.createHash('sha256').update(dbUrl).digest()
+      const parts = token.split(':')
+      if (parts.length === 3) {
+        const [ivHex, tagHex, cipherHex] = parts
+        const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'))
+        decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+        token = decipher.update(cipherHex, 'hex', 'utf8') + decipher.final('utf8')
+      }
+    } catch {}
+  }
+  return token
+}
+
 // GitHub API helper
 async function githubAPI(method: string, path: string, body?: any): Promise<any> {
   const { rows } = await pool.query(

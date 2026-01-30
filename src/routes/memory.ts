@@ -78,7 +78,7 @@ memoryRouter.post('/search', quintAuth, async (req, res) => {
  */
 memoryRouter.get('/profile/:containerTag', quintAuth, async (req, res) => {
   try {
-    const containerTag = decodeURIComponent(req.params.containerTag)
+    const containerTag = decodeURIComponent(req.params.containerTag as string)
     const query = req.query.query as string | undefined
 
     const profile = await getProfile(containerTag, query)
@@ -121,7 +121,7 @@ memoryRouter.post('/capture', async (req, res) => {
  */
 memoryRouter.get('/context/:containerTag', quintAuth, async (req, res) => {
   try {
-    const containerTag = decodeURIComponent(req.params.containerTag)
+    const containerTag = decodeURIComponent(req.params.containerTag as string)
     const prompt = req.query.prompt as string | undefined
 
     const context = await getSessionContext(containerTag, prompt)
@@ -152,7 +152,7 @@ memoryRouter.get('/stats', quintAuth, async (req, res) => {
  */
 memoryRouter.delete('/:containerTag', quintAuth, async (req, res) => {
   try {
-    const containerTag = decodeURIComponent(req.params.containerTag)
+    const containerTag = decodeURIComponent(req.params.containerTag as string)
     const count = await deleteMemories(containerTag)
     res.json({ ok: true, deleted: count })
   } catch (error: any) {

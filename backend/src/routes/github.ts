@@ -5,6 +5,7 @@ import crypto from 'crypto'
 import * as githubService from '../services/githubService.js'
 import { setSyncingFromWebhook } from '../services/githubSync.js'
 import { notifyQuint } from '../services/quintNotifier.js'
+import { handleReviewAction } from '../services/prLifecycle.js'
 import { handlePRForReview } from '../services/prReviewAgent.js'
 
 export const githubRouter = Router()
@@ -184,6 +185,11 @@ async function handleIssueEvent(payload: any) {
       author: issue.user?.login,
       url: issue.html_url,
     }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
   }
 }
 
@@ -241,6 +247,11 @@ async function handleMilestoneEvent(payload: any) {
       title: milestone.title,
       url: milestone.html_url,
     }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
   }
 }
 
@@ -279,6 +290,11 @@ async function handleIssueCommentEvent(payload: any) {
     body: comment.body,
     url: comment.html_url,
   }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
 }
 
 async function handlePRReviewEvent(payload: any) {
@@ -317,6 +333,11 @@ async function handlePRReviewEvent(payload: any) {
     state: review.state,
     url: review.html_url,
   }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
 }
 
 async function handlePRReviewCommentEvent(payload: any) {
@@ -355,6 +376,11 @@ async function handlePRReviewCommentEvent(payload: any) {
     body: comment.body,
     url: comment.html_url,
   }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
 }
 
 async function handlePullRequestEvent(payload: any) {
@@ -405,6 +431,11 @@ async function handlePullRequestEvent(payload: any) {
       author: pull_request.user?.login,
       url: pull_request.html_url,
     }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
   }
 }
 
@@ -451,6 +482,11 @@ async function handlePushEvent(payload: any) {
       commitCount: commits?.length || 0,
       commits: commitSummaries,
     }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
   }
 }
 
@@ -507,6 +543,11 @@ async function handleRepositoryEvent(payload: any) {
       defaultBranch: repository.default_branch,
     },
   }).catch(() => {})
+
+  // PR Lifecycle: handle approve/reject actions
+  handleReviewAction(payload).catch((err: any) => {
+    console.error("[PRLifecycle] Error:", err.message)
+  })
 }
 
 async function handleOrgEvent(event: string, payload: any) {

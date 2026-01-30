@@ -211,6 +211,35 @@ async function fetchPageData(page?: string, context?: Record<string, string>): P
       return rows.map(e => `${e.display_id || '?'} [${e.status}] ${e.title} (${e.project_name || '?'}) — ${e.done_tasks}/${e.total_tasks} taken done`).join('\n')
     }
 
+
+    if (page === '/reviews' || page.startsWith('/reviews')) {
+      const { rows: stats } = await pool.query(`
+        SELECT 
+          COUNT(*)::int as total,
+          COUNT(*) FILTER (WHERE rating = 'looks_good')::int as good,
+          COUNT(*) FILTER (WHERE rating = 'suggestions')::int as suggestions,
+          COUNT(*) FILTER (WHERE rating = 'issues_found')::int as issues
+        FROM pr_reviews
+      `)
+      const s = stats[0]
+      const { rows: reviews } = await pool.query(`
+        SELECT pr.pr_number, pr.pr_title, pr.pr_author, pr.repo_full_name, pr.rating,
+               pr.review_text, pr.created_at, pr.pr_url,
+               p.name as project_name
+        FROM pr_reviews pr
+        LEFT JOIN projects p ON pr.project_id = p.id
+        ORDER BY pr.created_at DESC LIMIT 10
+      `)
+      let out = `Reviews overzicht: ${s.total} totaal (good: ${s.good}, suggestions: ${s.suggestions}, issues: ${s.issues})\n\n`
+      if (reviews.length) {
+        out += 'Recente reviews:\n'
+        out += reviews.map((r: any) => 
+          `  PR #${r.pr_number} "${r.pr_title}" (${r.repo_full_name}) - ${r.rating} by ${r.pr_author || '?'} (${r.project_name || '?'})\n  Preview: ${r.review_text?.substring(0, 150)}...`
+        ).join('\n\n')
+      }
+      return out
+    }
+
     if (page === '/') {
       const { rows: stats } = await pool.query(`
         SELECT 
@@ -272,7 +301,7 @@ interface GatewayFrame {
  */
 export { getUserDirectory }
 
-export async function sendToQuint(message: string, sessionKey: string): Promise<string> {
+export async function sendToQuint(message: string, sessionKey: string, _timeout?: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(GATEWAY_URL, { maxPayload: 25 * 1024 * 1024 })
     const pendingRequests = new Map<string, { resolve: (v: any) => void; reject: (e: Error) => void }>()
