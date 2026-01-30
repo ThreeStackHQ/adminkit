@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import ProjectVariables from '@/components/ProjectVariables'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
+import { usePageContext } from '@/lib/usePageContext'
 
 interface Task {
   id: string
@@ -100,6 +101,18 @@ export default function ProjectDetailPage() {
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [params.id])
+
+  usePageContext({
+    selectedProjectId: project?.id,
+    selectedProjectName: project?.name,
+    extra: project ? {
+      projectStatus: project.status,
+      businessUnit: project.businessUnit?.name || '',
+      openTasks: String(project.tasks.filter(t => !['done','cancelled'].includes(t.status)).length),
+      totalEpics: String(project.epics.length),
+      githubRepo: project.githubRepo || '',
+    } : undefined,
+  }, [project])
 
   if (loading) {
     return <div className="text-center py-12 text-slate-500">Loading project...</div>

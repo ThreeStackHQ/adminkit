@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import { usePageContext } from '@/lib/usePageContext'
 import { formatDistanceToNow } from 'date-fns'
 
 interface Report {
@@ -235,6 +236,18 @@ export default function ReportsPage() {
   const [activeTypeFilter, setActiveTypeFilter] = useState('all')
   const [selectedProject, setSelectedProject] = useState('')
   
+  usePageContext({
+    filters: {
+      status: activeStatusTab,
+      type: activeTypeFilter,
+      ...(selectedProject ? { project: selectedProject } : {}),
+    },
+    extra: {
+      totalReports: String(reports.length),
+      pendingReports: String(reports.filter(r => r.status === 'pending_approval').length),
+    },
+  }, [activeStatusTab, activeTypeFilter, selectedProject, reports.length])
+
   const loadData = useCallback(async () => {
     try {
       const [reportsData, projectsData] = await Promise.all([

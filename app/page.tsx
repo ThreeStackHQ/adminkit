@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { StatCard } from '@/components/dashboard/StatCard'
 import { ActivityList } from '@/components/dashboard/ActivityList'
 import { apiFetch } from '@/lib/api'
+import { usePageContext } from '@/lib/usePageContext'
 import Link from 'next/link'
 
 interface Stats {
@@ -20,6 +21,14 @@ interface Stats {
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null)
+
+  usePageContext({
+    extra: stats ? {
+      activeProjects: String(stats.activeProjects),
+      openTasks: String(stats.openTasks),
+      criticalTasks: String(stats.criticalTasks),
+    } : undefined,
+  }, [stats])
 
   useEffect(() => {
     apiFetch<Stats>('/api/stats').then(setStats).catch(console.error)

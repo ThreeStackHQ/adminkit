@@ -10,6 +10,7 @@ import { clearAuthToken } from '@/lib/auth'
 const tabs = ['General', 'Credentials', 'Integrations', 'Business Units']
 
 import { TelegramIcon, DiscordIcon, GitHubIcon } from '@/components/icons/BrandIcons'
+import { usePageContext } from '@/lib/usePageContext'
 
 interface SettingField {
   key: string
@@ -77,6 +78,8 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('General')
   const [darkMode, setDarkMode] = useState(true)
   const [notifications, setNotifications] = useState(true)
+
+  usePageContext({ filters: { tab: activeTab } }, [activeTab])
 
   // Profile state
   const [user, setUser] = useState<{ id: string; name: string; email: string } | null>(null)

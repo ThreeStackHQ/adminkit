@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
+import { usePageContext } from '@/lib/usePageContext'
 
 interface Project {
   id: string
@@ -44,6 +45,11 @@ export default function ProjectsPage() {
   const [activeTab, setActiveTab] = useState('All')
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
+
+  usePageContext({
+    filters: { businessUnit: activeTab },
+    extra: { totalProjects: String(projects.length) },
+  }, [activeTab, projects.length])
 
   useEffect(() => {
     apiFetch<Project[]>('/api/projects')

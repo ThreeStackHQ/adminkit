@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { EpicDialog } from '@/components/epics/EpicDialog'
+import { usePageContext } from '@/lib/usePageContext'
 
 interface EpicTask {
   id: string
@@ -64,6 +65,14 @@ function EpicsContent() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingEpic, setEditingEpic] = useState<any>(null)
   const [projectsList, setProjectsList] = useState<Project[]>([])
+
+  usePageContext({
+    filters: {
+      tab: activeTab,
+      ...(selectedProject ? { project: selectedProject } : {}),
+    },
+    extra: { totalEpics: String(epics.length) },
+  }, [activeTab, selectedProject, epics.length])
 
   const loadData = useCallback(() => {
     Promise.all([
