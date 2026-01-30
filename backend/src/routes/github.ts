@@ -5,6 +5,7 @@ import crypto from 'crypto'
 import * as githubService from '../services/githubService.js'
 import { setSyncingFromWebhook } from '../services/githubSync.js'
 import { notifyQuint } from '../services/quintNotifier.js'
+import { handlePRForReview } from '../services/prReviewAgent.js'
 
 export const githubRouter = Router()
 
@@ -380,6 +381,13 @@ async function handlePullRequestEvent(payload: any) {
       merged: pull_request.merged,
     },
   } as any)
+
+  // Trigger Quint PR review for opened/synchronize events (async, don't block webhook)
+  if (action === 'opened' || action === 'synchronize') {
+    handlePRForReview(payload).catch((err) => {
+      console.error(`[PRReview] Error triggering review for PR #${pull_request.number}:`, err.message)
+    })
+  }
 
   // Notify Quint about relevant PR events
   if (['opened', 'closed', 'review_requested'].includes(action)) {
