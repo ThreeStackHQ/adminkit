@@ -354,8 +354,8 @@ export default function ReportsPage() {
           ))}
         </select>
 
-        {/* Clear Filters */}
-        {(activeTypeFilter !== 'all' || selectedProject) && (
+        {/* Clear Filters — only show when multiple filters are active */}
+        {(activeTypeFilter !== 'all' && selectedProject) && (
           <button
             onClick={() => {
               setActiveTypeFilter('all')
