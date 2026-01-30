@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
-import { eq, desc, and, ilike } from 'drizzle-orm'
+import { eq, desc, and, ilike, sql } from 'drizzle-orm'
 import {
   db,
   projects,
@@ -15,6 +15,8 @@ import {
   projectVariables,
   users,
   businessUnits,
+  notifications,
+  bugReports,
 } from '../db/index.js'
 import { decrypt } from '../utils/encryption.js'
 import { quintAuth } from '../middleware/quint-auth.js'
@@ -1207,5 +1209,196 @@ quintRouter.put('/team/status', async (req, res) => {
   } catch (error) {
     console.error('Error updating team status:', error)
     res.status(500).json({ error: 'Failed to update team status' })
+  }
+})
+
+// ============================================
+// Notifications (Quint API key auth)
+// ============================================
+quintRouter.use('/notifications', quintAuth)
+
+// GET /api/quint/notifications — List notifications for the authenticated user
+quintRouter.get('/notifications', async (req, res) => {
+  try {
+    const userId = req.user!.id
+    const limit = Math.min(Number(req.query.limit) || 50, 100)
+    const unreadOnly = req.query.unread === 'true'
+
+    const where = unreadOnly
+      ? and(eq(notifications.userId, userId), eq(notifications.read, false))
+      : eq(notifications.userId, userId)
+
+    const result = await db.query.notifications.findMany({
+      where,
+      orderBy: [desc(notifications.createdAt)],
+      limit,
+    })
+
+    res.json(result)
+  } catch (error) {
+    console.error('Error fetching notifications:', error)
+    res.status(500).json({ error: 'Failed to fetch notifications' })
+  }
+})
+
+// GET /api/quint/notifications/unread-count — Get unread notification count
+quintRouter.get('/notifications/unread-count', async (req, res) => {
+  try {
+    const userId = req.user!.id
+
+    const result = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)))
+
+    res.json({ count: result[0]?.count ?? 0 })
+  } catch (error) {
+    console.error('Error fetching unread count:', error)
+    res.status(500).json({ error: 'Failed to fetch unread count' })
+  }
+})
+
+// PATCH /api/quint/notifications/:id/read — Mark a notification as read
+quintRouter.patch('/notifications/:id/read', async (req, res) => {
+  try {
+    const { id } = req.params
+    const userId = req.user!.id
+
+    const [updated] = await db
+      .update(notifications)
+      .set({ read: true } as any)
+      .where(and(eq(notifications.id, id), eq(notifications.userId, userId)))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Notification not found' })
+    }
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error marking notification read:', error)
+    res.status(500).json({ error: 'Failed to mark notification as read' })
+  }
+})
+
+// PATCH /api/quint/notifications/read-all — Mark all notifications as read
+quintRouter.patch('/notifications/read-all', async (req, res) => {
+  try {
+    const userId = req.user!.id
+
+    await db
+      .update(notifications)
+      .set({ read: true } as any)
+      .where(and(eq(notifications.userId, userId), eq(notifications.read, false)))
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error('Error marking all notifications read:', error)
+    res.status(500).json({ error: 'Failed to mark all notifications as read' })
+  }
+})
+
+// ============================================
+// Bug Reports (Quint API key auth)
+// ============================================
+quintRouter.use('/reports', quintAuth)
+
+// GET /api/quint/reports — List bug reports with optional filters
+quintRouter.get('/reports', async (req, res) => {
+  try {
+    const { projectId, status, type } = req.query
+
+    let whereClause = undefined
+    if (projectId) {
+      whereClause = eq(bugReports.projectId, projectId as string)
+    }
+
+    const result = await db.query.bugReports.findMany({
+      where: whereClause,
+      with: {
+        project: true,
+        task: true,
+      },
+      orderBy: (bugReports, { desc }) => [desc(bugReports.createdAt)],
+    })
+
+    // Filter by status/type in-memory if provided
+    let filtered = result
+    if (status) {
+      filtered = filtered.filter((r) => r.status === status)
+    }
+    if (type) {
+      filtered = filtered.filter((r) => r.type === type)
+    }
+
+    res.json(
+      filtered.map((r) => ({
+        id: r.id,
+        type: r.type,
+        reportNumber: r.reportNumber,
+        displayId: r.displayId,
+        description: r.description,
+        stepsToReproduce: r.stepsToReproduce,
+        status: r.status,
+        reporterDiscordName: r.reporterDiscordName,
+        reporterEmail: r.reporterEmail,
+        project: r.project
+          ? { id: r.project.id, name: r.project.name, slug: r.project.slug }
+          : null,
+        task: r.task
+          ? { id: r.task.id, title: r.task.title, status: r.task.status }
+          : null,
+        attachments: r.attachments,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      }))
+    )
+  } catch (error) {
+    console.error('Error fetching reports:', error)
+    res.status(500).json({ error: 'Failed to fetch reports' })
+  }
+})
+
+// GET /api/quint/reports/:id — Get single report
+quintRouter.get('/reports/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const report = await db.query.bugReports.findFirst({
+      where: eq(bugReports.id, id),
+      with: {
+        project: true,
+        task: true,
+      },
+    })
+
+    if (!report) {
+      return res.status(404).json({ error: 'Report not found' })
+    }
+
+    res.json({
+      id: report.id,
+      type: report.type,
+      reportNumber: report.reportNumber,
+      displayId: report.displayId,
+      description: report.description,
+      stepsToReproduce: report.stepsToReproduce,
+      status: report.status,
+      reporterDiscordName: report.reporterDiscordName,
+      reporterEmail: report.reporterEmail,
+      supportCode: report.supportCode,
+      project: report.project
+        ? { id: report.project.id, name: report.project.name, slug: report.project.slug }
+        : null,
+      task: report.task
+        ? { id: report.task.id, title: report.task.title, status: report.task.status }
+        : null,
+      attachments: report.attachments,
+      approvedBy: report.approvedBy,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+    })
+  } catch (error) {
+    console.error('Error fetching report:', error)
+    res.status(500).json({ error: 'Failed to fetch report' })
   }
 })
