@@ -181,6 +181,8 @@ function TasksContent() {
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const [selectedPriority, setSelectedPriority] = useState('')
   const [tasks, setTasks] = useState<Task[]>([])
+  const [archivedTasks, setArchivedTasks] = useState<Task[]>([])
+  const [showArchived, setShowArchived] = useState(false)
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
   const [projectsList, setProjectsList] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
@@ -191,7 +193,7 @@ function TasksContent() {
   // Detail panel state
   const [detailTaskId, setDetailTaskId] = useState<string | null>(searchParams.get('task'))
 
-  const selectedTask = detailTaskId ? tasks.find(t => t.id === detailTaskId) : null
+  const selectedTask = detailTaskId ? (tasks.find(t => t.id === detailTaskId) || archivedTasks.find(t => t.id === detailTaskId)) : null
   const selectedProj = selectedProject ? projectsList.find(p => p.id === selectedProject) : null
 
   usePageContext({
@@ -214,15 +216,17 @@ function TasksContent() {
       apiFetch<Task[]>('/api/tasks'),
       apiFetch<BusinessUnit[]>('/api/business-units'),
       apiFetch<Project[]>('/api/projects'),
+      showArchived ? apiFetch<Task[]>('/api/tasks?status=archived') : Promise.resolve([]),
     ])
-      .then(([t, b, p]) => {
+      .then(([t, b, p, a]) => {
         setTasks(t)
         setBusinessUnits(b)
         setProjectsList(p)
+        setArchivedTasks(a)
       })
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [])
+  }, [showArchived])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -486,6 +490,59 @@ function TasksContent() {
           </DragOverlay>
         </DndContext>
       )}
+
+      {/* Archived Tasks Section */}
+      <div className="px-8 pb-8">
+        <button
+          onClick={() => setShowArchived(!showArchived)}
+          className={cn(
+            'flex items-center gap-2 h-8 px-3 rounded-lg text-sm font-medium transition-all border',
+            showArchived
+              ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
+              : 'bg-transparent border-white/[0.08] text-slate-500 hover:text-slate-300 hover:border-white/[0.12]'
+          )}
+        >
+          <span className="material-symbols-outlined text-[16px]">
+            {showArchived ? 'expand_less' : 'inventory_2'}
+          </span>
+          Archived
+          {showArchived && archivedTasks.length > 0 && (
+            <span className="bg-white/5 text-slate-400 px-1.5 py-0.5 rounded text-xs border border-white/[0.08]">
+              {archivedTasks.length}
+            </span>
+          )}
+        </button>
+
+        {showArchived && (
+          <div className="mt-3 rounded-xl bg-white/[0.02] border border-white/[0.08] overflow-hidden">
+            {archivedTasks.length === 0 ? (
+              <div className="text-center py-8 text-slate-500 text-sm">No archived tasks</div>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {archivedTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    onClick={() => setDetailTaskId(task.id)}
+                    className="flex items-center gap-4 px-4 py-3 hover:bg-white/[0.02] cursor-pointer transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-zinc-600">inventory_2</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm text-slate-400 truncate">{task.title}</div>
+                      <div className="text-[10px] text-slate-600 mt-0.5">
+                        {task.displayId ? `${task.displayId} · ` : ''}{task.project?.name || 'No project'}
+                        {task.assignee && ` · ${task.assignee.name}`}
+                      </div>
+                    </div>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded border bg-zinc-500/10 border-zinc-500/20 text-zinc-500 font-medium">
+                      Archived
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <TaskDialog
         open={dialogOpen}

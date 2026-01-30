@@ -25,7 +25,7 @@ const updateTaskSchema = z.object({
   title: z.string().min(1).max(500).optional(),
   description: z.string().optional(),
   status: z
-    .enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled'])
+    .enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled', 'archived'])
     .optional(),
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   epicId: z.string().uuid().nullable().optional(),
@@ -56,10 +56,10 @@ tasksRouter.get('/', async (req, res) => {
       orderBy: (tasks, { desc }) => [desc(tasks.createdAt)],
     })
 
-    // Filter by status if provided
+    // Filter by status if provided; exclude archived by default
     const filtered = status
       ? result.filter((t) => t.status === status)
-      : result
+      : result.filter((t) => t.status !== 'archived')
 
     res.json(filtered)
   } catch (error) {

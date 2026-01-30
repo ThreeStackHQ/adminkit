@@ -60,7 +60,7 @@ const ratingFilters = [
 function RatingBadge({ rating }: { rating: string | null }) {
   const config = ratingConfig[rating || 'unknown'] || ratingConfig.unknown
   return (
-    <span className={cn('inline-flex items-center gap-1 text-xs px-2 py-1 rounded border font-medium', config.bg, config.border, config.text)}>
+    <span className={cn('inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border font-medium', config.bg, config.border, config.text)}>
       <span>{config.emoji}</span>
       <span>{config.label}</span>
     </span>
@@ -76,25 +76,25 @@ function StatsBar({ stats }: { stats: ReviewStats | null }) {
 
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div className="bg-[#141414] border border-white/[0.08] rounded-lg p-4">
+      <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4">
         <div className="text-2xl font-bold text-white">{stats.total}</div>
         <div className="text-xs text-slate-400 mt-1">Total Reviews</div>
       </div>
-      <div className="bg-[#141414] border border-green-500/10 rounded-lg p-4">
+      <div className="bg-[#141414] border border-green-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-green-400">{looksGood}</span>
           <span className="text-lg">✅</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Looks good</div>
       </div>
-      <div className="bg-[#141414] border border-orange-500/10 rounded-lg p-4">
+      <div className="bg-[#141414] border border-orange-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-orange-400">{suggestions}</span>
           <span className="text-lg">⚠️</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Suggestions</div>
       </div>
-      <div className="bg-[#141414] border border-red-500/10 rounded-lg p-4">
+      <div className="bg-[#141414] border border-red-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-red-400">{issuesFound}</span>
           <span className="text-lg">❌</span>
@@ -105,15 +105,140 @@ function StatsBar({ stats }: { stats: ReviewStats | null }) {
   )
 }
 
-function ReviewRow({ review, isExpanded, onToggle }: { review: PrReview; isExpanded: boolean; onToggle: () => void }) {
-  const config = ratingConfig[review.rating || 'unknown'] || ratingConfig.unknown
+// ---- Action modals / components ----
+
+function ActionButton({
+  icon,
+  label,
+  onClick,
+  variant = 'default',
+  disabled = false,
+}: {
+  icon: string
+  label: string
+  onClick: () => void
+  variant?: 'default' | 'success' | 'warning' | 'danger' | 'primary'
+  disabled?: boolean
+}) {
+  const variants = {
+    default: 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/[0.08]',
+    success: 'bg-green-500/10 hover:bg-green-500/20 text-green-400 border-green-500/20',
+    warning: 'bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 border-orange-500/20',
+    danger: 'bg-red-500/10 hover:bg-red-500/20 text-red-400 border-red-500/20',
+    primary: 'bg-primary/10 hover:bg-primary/20 text-primary border-primary/20',
+  }
 
   return (
-    <div className="bg-[#141414] border border-white/[0.08] rounded-lg hover:border-white/[0.12] transition-colors">
-      {/* Row header — click to expand */}
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all disabled:opacity-40 disabled:cursor-not-allowed',
+        variants[variant]
+      )}
+    >
+      <span className="material-symbols-outlined text-[16px]">{icon}</span>
+      {label}
+    </button>
+  )
+}
+
+function CommentDialog({
+  open,
+  onClose,
+  onSubmit,
+  title,
+  placeholder,
+  submitLabel,
+  loading,
+}: {
+  open: boolean
+  onClose: () => void
+  onSubmit: (text: string) => void
+  title: string
+  placeholder: string
+  submitLabel: string
+  loading: boolean
+}) {
+  const [text, setText] = useState('')
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
+      <div
+        className="bg-[#1a1a1a] border border-white/[0.1] rounded-xl p-6 w-full max-w-lg shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="text-white font-semibold text-lg mb-4">{title}</h3>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={placeholder}
+          className="w-full h-32 bg-black/30 border border-white/[0.08] rounded-lg p-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-primary resize-none"
+          autoFocus
+        />
+        <div className="flex justify-end gap-3 mt-4">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => { onSubmit(text); setText('') }}
+            disabled={!text.trim() || loading}
+            className="px-4 py-2 rounded-lg text-sm font-medium bg-primary hover:bg-blue-600 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {loading ? 'Sending...' : submitLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ReviewCard({
+  review,
+  isExpanded,
+  onToggle,
+}: {
+  review: PrReview
+  isExpanded: boolean
+  onToggle: () => void
+}) {
+  const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [actionResult, setActionResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [commentDialog, setCommentDialog] = useState<null | 'comment' | 'changes'>(null)
+
+  const config = ratingConfig[review.rating || 'unknown'] || ratingConfig.unknown
+
+  const performAction = async (action: string, body?: any) => {
+    setActionLoading(action)
+    setActionResult(null)
+    try {
+      const result = await apiFetch(`/api/reviews/${review.id}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : JSON.stringify({}),
+      })
+      setActionResult({ type: 'success', message: result.message || `${action} successful` })
+    } catch (err: any) {
+      setActionResult({ type: 'error', message: err.message || `${action} failed` })
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  return (
+    <div className={cn(
+      'bg-[#141414] border rounded-xl transition-all',
+      isExpanded ? 'border-white/[0.15] shadow-lg shadow-black/20' : 'border-white/[0.08] hover:border-white/[0.12]'
+    )}>
+      {/* Card header — click to expand */}
       <button
         onClick={onToggle}
-        className="w-full text-left px-4 py-3 flex items-center gap-4"
+        className="w-full text-left px-5 py-4 flex items-center gap-4"
       >
         {/* Expand icon */}
         <span className={cn(
@@ -123,30 +248,28 @@ function ReviewRow({ review, isExpanded, onToggle }: { review: PrReview; isExpan
           chevron_right
         </span>
 
-        {/* Date */}
-        <span className="text-xs text-slate-500 w-24 shrink-0">
-          {formatDistanceToNow(new Date(review.createdAt), { addSuffix: true })}
-        </span>
-
-        {/* PR # */}
-        <span className="text-sm font-mono text-primary w-16 shrink-0">
-          #{review.prNumber}
-        </span>
-
-        {/* Title */}
-        <span className="text-sm text-slate-200 truncate flex-1 min-w-0">
-          {review.prTitle}
-        </span>
-
-        {/* Repo */}
-        <span className="text-xs text-slate-500 font-mono truncate w-40 shrink-0 hidden md:block">
-          {review.repoFullName}
-        </span>
-
-        {/* Author */}
-        <span className="text-xs text-slate-400 w-24 shrink-0 hidden lg:block truncate">
-          {review.prAuthor || '—'}
-        </span>
+        {/* PR info */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 mb-1">
+            <span className="text-sm font-mono text-primary font-semibold">
+              #{review.prNumber}
+            </span>
+            <span className="text-sm text-slate-200 truncate">
+              {review.prTitle}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-xs text-slate-500">
+            <span className="font-mono">{review.repoFullName}</span>
+            {review.prAuthor && (
+              <>
+                <span>·</span>
+                <span>by {review.prAuthor}</span>
+              </>
+            )}
+            <span>·</span>
+            <span>{formatDistanceToNow(new Date(review.createdAt), { addSuffix: true })}</span>
+          </div>
+        </div>
 
         {/* Rating badge */}
         <div className="shrink-0">
@@ -159,33 +282,118 @@ function ReviewRow({ review, isExpanded, onToggle }: { review: PrReview; isExpan
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="text-slate-500 hover:text-primary transition-colors shrink-0"
-          title="Open on GitHub"
+          className="text-slate-500 hover:text-primary transition-colors shrink-0 p-1"
+          title="View on GitHub"
         >
-          <span className="material-symbols-outlined text-[18px]">open_in_new</span>
+          <span className="material-symbols-outlined text-[20px]">open_in_new</span>
         </a>
       </button>
 
-      {/* Expanded review text */}
+      {/* Expanded content */}
       {isExpanded && (
-        <div className="px-4 pb-4 pt-0 border-t border-white/[0.06]">
-          <div className="mt-3 p-4 bg-black/30 rounded-lg border border-white/[0.06]">
-            <div className="prose prose-invert prose-sm max-w-none overflow-x-hidden break-words prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 prose-headings:my-2 prose-code:bg-white/10 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-pre:bg-black/30 prose-pre:rounded-lg prose-pre:overflow-x-auto prose-a:text-primary">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{review.reviewText}</ReactMarkdown>
+        <div className="border-t border-white/[0.06]">
+          {/* Action bar */}
+          <div className="px-5 py-3 flex items-center gap-2 flex-wrap border-b border-white/[0.06] bg-white/[0.02]">
+            <ActionButton
+              icon="check_circle"
+              label="Approve"
+              variant="success"
+              disabled={actionLoading !== null}
+              onClick={() => performAction('approve')}
+            />
+            <ActionButton
+              icon="edit_note"
+              label="Request Changes"
+              variant="warning"
+              disabled={actionLoading !== null}
+              onClick={() => setCommentDialog('changes')}
+            />
+            <ActionButton
+              icon="merge"
+              label="Merge"
+              variant="primary"
+              disabled={actionLoading !== null}
+              onClick={() => performAction('merge')}
+            />
+            <ActionButton
+              icon="comment"
+              label="Comment"
+              variant="default"
+              disabled={actionLoading !== null}
+              onClick={() => setCommentDialog('comment')}
+            />
+            <ActionButton
+              icon="refresh"
+              label="Re-review"
+              variant="default"
+              disabled={actionLoading !== null}
+              onClick={() => performAction('re-review')}
+            />
+            <ActionButton
+              icon="close"
+              label="Close PR"
+              variant="danger"
+              disabled={actionLoading !== null}
+              onClick={() => performAction('close')}
+            />
+
+            <a
+              href={review.prUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all bg-white/5 hover:bg-white/10 text-slate-300 border-white/[0.08] ml-auto"
+            >
+              <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+              View on GitHub
+            </a>
+          </div>
+
+          {/* Action result toast */}
+          {actionResult && (
+            <div className={cn(
+              'mx-5 mt-3 px-4 py-2 rounded-lg text-sm flex items-center gap-2 border',
+              actionResult.type === 'success'
+                ? 'bg-green-500/10 border-green-500/20 text-green-400'
+                : 'bg-red-500/10 border-red-500/20 text-red-400'
+            )}>
+              <span className="material-symbols-outlined text-[16px]">
+                {actionResult.type === 'success' ? 'check_circle' : 'error'}
+              </span>
+              {actionResult.message}
+              <button
+                onClick={() => setActionResult(null)}
+                className="ml-auto text-slate-500 hover:text-white"
+              >
+                <span className="material-symbols-outlined text-[14px]">close</span>
+              </button>
+            </div>
+          )}
+
+          {/* Review text (markdown) */}
+          <div className="px-5 py-4">
+            <div className="p-5 bg-black/30 rounded-xl border border-white/[0.06]">
+              <div className="prose prose-invert prose-sm max-w-none overflow-x-hidden break-words prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-headings:my-3 prose-headings:text-white prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-code:font-mono prose-pre:bg-black/40 prose-pre:rounded-xl prose-pre:overflow-x-auto prose-pre:border prose-pre:border-white/[0.06] prose-a:text-primary prose-blockquote:border-primary/30 prose-blockquote:text-slate-400 prose-hr:border-white/[0.08] prose-table:text-sm prose-th:text-slate-300 prose-td:text-slate-400 prose-th:border-white/[0.08] prose-td:border-white/[0.08]">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{review.reviewText}</ReactMarkdown>
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-4 mt-3 text-xs text-slate-500">
+
+          {/* Meta footer */}
+          <div className="px-5 pb-4 flex items-center gap-4 text-xs text-slate-500">
             {review.project && (
-              <span>
-                Project: <span className="text-slate-300">{review.project.name}</span>
+              <span className="flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px]">folder</span>
+                {review.project.name}
               </span>
             )}
             {review.githubCommentId && (
-              <span>
-                Comment ID: <span className="text-slate-400 font-mono">{review.githubCommentId}</span>
+              <span className="flex items-center gap-1">
+                <span className="material-symbols-outlined text-[14px]">tag</span>
+                <span className="font-mono">{review.githubCommentId}</span>
               </span>
             )}
-            <span>
+            <span className="flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px]">schedule</span>
               {new Date(review.createdAt).toLocaleString('nl-NL', {
                 day: '2-digit',
                 month: '2-digit',
@@ -195,6 +403,32 @@ function ReviewRow({ review, isExpanded, onToggle }: { review: PrReview; isExpan
               })}
             </span>
           </div>
+
+          {/* Dialogs */}
+          <CommentDialog
+            open={commentDialog === 'comment'}
+            onClose={() => setCommentDialog(null)}
+            onSubmit={(text) => {
+              performAction('comment', { body: text })
+              setCommentDialog(null)
+            }}
+            title="Add Comment"
+            placeholder="Write your comment..."
+            submitLabel="Post Comment"
+            loading={actionLoading === 'comment'}
+          />
+          <CommentDialog
+            open={commentDialog === 'changes'}
+            onClose={() => setCommentDialog(null)}
+            onSubmit={(text) => {
+              performAction('changes', { body: text })
+              setCommentDialog(null)
+            }}
+            title="Request Changes"
+            placeholder="Describe the changes you want..."
+            submitLabel="Request Changes"
+            loading={actionLoading === 'changes'}
+          />
         </div>
       )}
     </div>
@@ -256,20 +490,23 @@ export default function ReviewsPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6 h-full">
+      <div className="flex flex-col gap-6 h-full px-6 py-4">
         <header className="flex justify-between items-center">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-bold text-white">PR Reviews</h1>
             <p className="text-sm text-slate-400">AI-powered code reviews by Quint</p>
           </div>
         </header>
-        <div className="text-center py-12 text-slate-500">Loading reviews...</div>
+        <div className="flex flex-col items-center justify-center py-20 gap-3">
+          <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm text-slate-500">Loading reviews...</span>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col gap-6 h-full">
+    <div className="flex flex-col gap-6 h-full overflow-y-auto px-6 py-4">
       {/* Header */}
       <header className="flex justify-between items-center">
         <div className="flex flex-col gap-1">
@@ -286,16 +523,16 @@ export default function ReviewsPage() {
       {/* Filters */}
       <div className="flex items-center gap-3 flex-wrap">
         {/* Rating Filter */}
-        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-lg p-1">
+        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-xl p-1">
           {ratingFilters.map(filter => (
             <button
               key={filter.id}
               onClick={() => { setActiveRating(filter.id); setPage(1) }}
               className={cn(
-                'px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5',
+                'px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5',
                 activeRating === filter.id
-                  ? 'bg-primary/20 text-primary border border-primary/20'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-primary/20 text-primary border border-primary/20 shadow-[0_0_10px_rgba(60,131,246,0.15)]'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
               )}
             >
               {filter.emoji && <span>{filter.emoji}</span>}
@@ -308,7 +545,7 @@ export default function ReviewsPage() {
         <select
           value={selectedRepo}
           onChange={(e) => { setSelectedRepo(e.target.value); setPage(1) }}
-          className="h-9 bg-[#1a1a1a] border border-white/[0.08] rounded-lg px-3 text-sm text-slate-300 focus:border-primary/50 focus:outline-none transition-colors"
+          className="h-9 bg-[#1a1a1a] border border-white/[0.08] rounded-xl px-3 text-sm text-slate-300 focus:border-primary/50 focus:outline-none transition-colors"
         >
           <option value="" className="bg-[#1a1a1a] text-slate-300">All Repos</option>
           {repos.map(repo => (
@@ -326,7 +563,7 @@ export default function ReviewsPage() {
 
       {/* Reviews List */}
       {reviews.length === 0 ? (
-        <div className="text-center py-12 text-slate-500">
+        <div className="text-center py-16 text-slate-500">
           <div className="flex flex-col items-center gap-3">
             <span className="material-symbols-outlined text-[48px] text-slate-600">rate_review</span>
             <div>
@@ -336,9 +573,9 @@ export default function ReviewsPage() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 pb-4">
+        <div className="flex flex-col gap-3 pb-4">
           {reviews.map(review => (
-            <ReviewRow
+            <ReviewCard
               key={review.id}
               review={review}
               isExpanded={expandedId === review.id}
@@ -354,19 +591,19 @@ export default function ReviewsPage() {
           <button
             onClick={() => setPage(p => Math.max(1, p - 1))}
             disabled={page === 1}
-            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            Previous
+            ← Previous
           </button>
-          <span className="text-sm text-slate-400">
+          <span className="text-sm text-slate-400 px-4">
             Page {page} of {totalPages}
           </span>
           <button
             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
             disabled={page === totalPages}
-            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            Next
+            Next →
           </button>
         </div>
       )}

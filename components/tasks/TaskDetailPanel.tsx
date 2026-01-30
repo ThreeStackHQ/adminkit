@@ -34,6 +34,7 @@ const statusConfig: Record<string, { label: string; bg: string; text: string }> 
   review: { label: 'Review', bg: 'bg-orange-500/10 border-orange-500/20', text: 'text-orange-400' },
   done: { label: 'Done', bg: 'bg-green-500/10 border-green-500/20', text: 'text-green-400' },
   cancelled: { label: 'Cancelled', bg: 'bg-red-500/10 border-red-500/20', text: 'text-red-400' },
+  archived: { label: 'Archived', bg: 'bg-zinc-500/10 border-zinc-500/20', text: 'text-zinc-500' },
 }
 
 const priorityConfig: Record<string, { label: string; text: string }> = {
