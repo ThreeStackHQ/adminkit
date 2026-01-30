@@ -101,10 +101,14 @@ function recordReview(prKey: string): void {
  * Returns 'looks_good', 'suggestions', 'issues_found', or null.
  */
 function extractRating(reviewText: string): string | null {
-  const trimmed = reviewText.trim()
-  if (trimmed.startsWith('✅') || trimmed.includes('✅ **Looks good')) return 'looks_good'
-  if (trimmed.startsWith('⚠️') || trimmed.includes('⚠️ **Suggestions')) return 'suggestions'
-  if (trimmed.startsWith('❌') || trimmed.includes('❌ **Issues found')) return 'issues_found'
+  // Strip markdown heading prefixes (## ) before checking emoji
+  const trimmed = reviewText.trim().replace(/^#+\s*/, '')
+  if (trimmed.startsWith('✅') || reviewText.includes('✅'))
+    return 'looks_good'
+  if (trimmed.startsWith('⚠️') || reviewText.includes('⚠️'))
+    return 'suggestions'
+  if (trimmed.startsWith('❌') || reviewText.includes('❌'))
+    return 'issues_found'
   return null
 }
 
