@@ -662,6 +662,45 @@ export const projectVariablesRelations = relations(
 )
 
 // ============================================
+// Table: task_assignments
+// Remote task assignments from Quint → QuintCoder
+// ============================================
+export const taskAssignmentStatusEnum = pgEnum('task_assignment_status', [
+  'pending',
+  'accepted',
+  'rejected',
+  'completed',
+])
+
+export const taskAssignments = pgTable('task_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  targetUserId: uuid('target_user_id')
+    .references(() => users.id)
+    .notNull(),
+  sourceUserId: uuid('source_user_id').references(() => users.id),
+  sourcePlatform: varchar('source_platform', { length: 50 }),
+  action: varchar('action', { length: 50 }).notNull(),
+  payload: jsonb('payload').notNull().default({}),
+  message: text('message'),
+  status: varchar('status', { length: 20 }).notNull().default('pending'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+export const taskAssignmentsRelations = relations(taskAssignments, ({ one }) => ({
+  targetUser: one(users, {
+    fields: [taskAssignments.targetUserId],
+    references: [users.id],
+    relationName: 'targetAssignments',
+  }),
+  sourceUser: one(users, {
+    fields: [taskAssignments.sourceUserId],
+    references: [users.id],
+    relationName: 'sourceAssignments',
+  }),
+}))
+
+// ============================================
 // Type exports
 // ============================================
 export type User = typeof users.$inferSelect
@@ -697,3 +736,5 @@ export type ProjectVariable = typeof projectVariables.$inferSelect
 export type NewProjectVariable = typeof projectVariables.$inferInsert
 export type Notification = typeof notifications.$inferSelect
 export type NewNotification = typeof notifications.$inferInsert
+export type TaskAssignment = typeof taskAssignments.$inferSelect
+export type NewTaskAssignment = typeof taskAssignments.$inferInsert

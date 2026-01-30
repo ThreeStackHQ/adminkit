@@ -17,6 +17,7 @@ import {
   businessUnits,
   notifications,
   bugReports,
+  taskAssignments,
 } from '../db/index.js'
 import { decrypt } from '../utils/encryption.js'
 import { quintAuth } from '../middleware/quint-auth.js'
@@ -1400,5 +1401,180 @@ quintRouter.get('/reports/:id', async (req, res) => {
   } catch (error) {
     console.error('Error fetching report:', error)
     res.status(500).json({ error: 'Failed to fetch report' })
+  }
+})
+
+// ============================================
+// Task Assignments (Quint → QuintCoder remote control)
+// ============================================
+quintRouter.use('/task-assignments', quintAuth)
+
+const createTaskAssignmentSchema = z.object({
+  targetUserId: z.string().uuid(),
+  action: z.string().min(1).max(50),
+  payload: z.record(z.unknown()).default({}),
+  message: z.string().optional(),
+  sourcePlatform: z.string().max(50).optional(),
+})
+
+const updateTaskAssignmentSchema = z.object({
+  status: z.enum(['accepted', 'rejected', 'completed']),
+})
+
+// POST /api/quint/task-assignments — Create a task assignment (Quint sends this)
+quintRouter.post('/task-assignments', async (req, res) => {
+  try {
+    const validation = createTaskAssignmentSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { targetUserId, action, payload, message, sourcePlatform } = validation.data
+
+    // Verify target user exists
+    const targetUser = await db.query.users.findFirst({
+      where: eq(users.id, targetUserId),
+    })
+    if (!targetUser) {
+      return res.status(404).json({ error: 'Target user not found' })
+    }
+
+    const [created] = await db
+      .insert(taskAssignments)
+      .values({
+        targetUserId,
+        sourceUserId: req.user?.id ?? null,
+        sourcePlatform: sourcePlatform ?? null,
+        action,
+        payload,
+        message: message ?? null,
+        status: 'pending',
+      } as any)
+      .returning()
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        action: 'quint.task_assignment.created',
+        details: {
+          assignmentId: created.id,
+          targetUserId,
+          targetUserName: targetUser.name,
+          assignmentAction: action,
+          message,
+        },
+      } as any)
+      .catch(() => {})
+
+    res.status(201).json({
+      id: created.id,
+      targetUserId: created.targetUserId,
+      sourceUserId: created.sourceUserId,
+      sourcePlatform: created.sourcePlatform,
+      action: created.action,
+      payload: created.payload,
+      message: created.message,
+      status: created.status,
+      createdAt: created.createdAt,
+      updatedAt: created.updatedAt,
+    })
+  } catch (error) {
+    console.error('Error creating task assignment:', error)
+    res.status(500).json({ error: 'Failed to create task assignment' })
+  }
+})
+
+// GET /api/quint/task-assignments/pending — Get pending assignments for current user
+quintRouter.get('/task-assignments/pending', async (req, res) => {
+  try {
+    const userId = req.user!.id
+
+    const pending = await db
+      .select()
+      .from(taskAssignments)
+      .where(
+        and(
+          eq(taskAssignments.targetUserId, userId),
+          eq(taskAssignments.status, 'pending')
+        )
+      )
+      .orderBy(desc(taskAssignments.createdAt))
+
+    res.json(
+      pending.map((a) => ({
+        id: a.id,
+        targetUserId: a.targetUserId,
+        sourceUserId: a.sourceUserId,
+        sourcePlatform: a.sourcePlatform,
+        action: a.action,
+        payload: a.payload,
+        message: a.message,
+        status: a.status,
+        createdAt: a.createdAt,
+        updatedAt: a.updatedAt,
+      }))
+    )
+  } catch (error) {
+    console.error('Error fetching pending assignments:', error)
+    res.status(500).json({ error: 'Failed to fetch pending assignments' })
+  }
+})
+
+// PATCH /api/quint/task-assignments/:id — Update assignment status
+quintRouter.patch('/task-assignments/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const validation = updateTaskAssignmentSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { status } = validation.data
+    const userId = req.user!.id
+
+    // Only the target user can update the assignment
+    const [updated] = await db
+      .update(taskAssignments)
+      .set({ status, updatedAt: new Date() } as any)
+      .where(
+        and(
+          eq(taskAssignments.id, id),
+          eq(taskAssignments.targetUserId, userId)
+        )
+      )
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Assignment not found or not yours' })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId,
+        action: `quint.task_assignment.${status}`,
+        details: {
+          assignmentId: id,
+          assignmentAction: updated.action,
+        },
+      } as any)
+      .catch(() => {})
+
+    res.json({
+      id: updated.id,
+      targetUserId: updated.targetUserId,
+      sourceUserId: updated.sourceUserId,
+      sourcePlatform: updated.sourcePlatform,
+      action: updated.action,
+      payload: updated.payload,
+      message: updated.message,
+      status: updated.status,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    })
+  } catch (error) {
+    console.error('Error updating task assignment:', error)
+    res.status(500).json({ error: 'Failed to update task assignment' })
   }
 })
