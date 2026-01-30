@@ -108,6 +108,49 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
         {truncatedDescription}
       </p>
 
+      {/* Steps to reproduce */}
+      {report.stepsToReproduce && (
+        <div className="mb-3 p-2 bg-white/[0.03] rounded border border-white/[0.06]">
+          <p className="text-xs text-slate-400 mb-1 font-medium">
+            {report.type === 'bug' ? 'Stappen:' : 'Use Case:'}
+          </p>
+          <p className="text-xs text-slate-300 whitespace-pre-line">
+            {report.stepsToReproduce.substring(0, 300)}
+          </p>
+        </div>
+      )}
+
+      {/* Attachments — show actual images */}
+      {report.attachments.length > 0 && (
+        <div className="mb-3">
+          <p className="text-xs text-slate-400 mb-2 font-medium">📎 {report.attachments.length} bijlage(n)</p>
+          <div className="flex gap-2 flex-wrap">
+            {report.attachments.map((att, i) => (
+              <a
+                key={i}
+                href={att.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block rounded overflow-hidden border border-white/[0.08] hover:border-primary/50 transition-colors"
+              >
+                {att.contentType?.startsWith('image/') ? (
+                  <img
+                    src={att.url}
+                    alt={att.filename}
+                    className="h-20 w-auto object-cover"
+                  />
+                ) : (
+                  <div className="h-20 px-3 flex items-center gap-2 bg-white/[0.03]">
+                    <span className="material-symbols-outlined text-[16px] text-slate-400">description</span>
+                    <span className="text-xs text-slate-300">{att.filename}</span>
+                  </div>
+                )}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Reporter and metadata */}
       <div className="flex items-center justify-between text-xs text-slate-500 mb-4">
         <div className="flex items-center gap-4">
@@ -117,12 +160,6 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
           <span>
             {formatDistanceToNow(new Date(report.createdAt), { addSuffix: true })}
           </span>
-          {report.attachments.length > 0 && (
-            <span className="flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">attach_file</span>
-              {report.attachments.length}
-            </span>
-          )}
         </div>
       </div>
 
@@ -134,7 +171,6 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
             disabled={isProcessing}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium transition-colors"
           >
-            <span className="material-symbols-outlined text-[16px]">check</span>
             Approve ✅
           </button>
           <button
@@ -142,7 +178,6 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
             disabled={isProcessing}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium transition-colors"
           >
-            <span className="material-symbols-outlined text-[16px]">close</span>
             Reject ❌
           </button>
         </div>
@@ -151,15 +186,38 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
       {/* Task link for approved reports */}
       {isApproved && report.task && (
         <div className="pt-3 border-t border-white/[0.08]">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-500">Task created:</span>
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-green-400">✅</span>
+            <span className="text-slate-400">Taak:</span>
             <a 
-              href={`/tasks?task=${report.task.id}`}
-              className="text-primary hover:text-blue-400 transition-colors"
+              href={`/projects/${report.projectId}/tasks`}
+              className="text-primary hover:text-blue-400 transition-colors truncate"
             >
               {report.task.title}
             </a>
+            <span className={cn(
+              'text-xs px-1.5 py-0.5 rounded',
+              report.task.status === 'done' ? 'bg-green-500/10 text-green-400' :
+              report.task.status === 'in_progress' ? 'bg-blue-500/10 text-blue-400' :
+              'bg-white/10 text-slate-400'
+            )}>
+              {report.task.status}
+            </span>
           </div>
+        </div>
+      )}
+
+      {/* Approved but no task linked (edge case) */}
+      {isApproved && !report.task && (
+        <div className="pt-3 border-t border-white/[0.08]">
+          <span className="text-xs text-yellow-400">⚠️ Goedgekeurd maar geen taak gekoppeld</span>
+        </div>
+      )}
+
+      {/* Rejected */}
+      {isRejected && (
+        <div className="pt-3 border-t border-white/[0.08]">
+          <span className="text-xs text-red-400">❌ Afgewezen door team</span>
         </div>
       )}
     </div>
