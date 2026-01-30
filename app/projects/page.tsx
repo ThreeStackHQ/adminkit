@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import { GitHubIcon } from '@/components/icons/BrandIcons'
 
 interface Project {
   id: string
@@ -149,7 +150,7 @@ export default function ProjectsPage() {
                 {/* GitHub */}
                 {project.githubRepo && (
                   <div className="flex items-center gap-1.5 py-2 border-t border-white/[0.08] text-slate-400">
-                    <span className="material-symbols-outlined text-[16px]">code</span>
+                    <GitHubIcon size={14} />
                     <span className="text-xs">{project.githubOwner}/{project.githubRepo}</span>
                   </div>
                 )}

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import ProjectVariables from '@/components/ProjectVariables'
+import { GitHubIcon } from '@/components/icons/BrandIcons'
 
 interface Task {
   id: string
@@ -217,8 +218,8 @@ export default function ProjectDetailPage() {
             githubUrl ? 'hover:border-primary/50' : 'opacity-50 cursor-not-allowed'
           )}
         >
-          <div className="w-10 h-10 rounded-lg bg-gray-500/10 flex items-center justify-center text-gray-400 group-hover:bg-white group-hover:text-black transition-colors">
-            <span className="material-symbols-outlined text-[20px]">code</span>
+          <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center text-white group-hover:bg-white group-hover:text-black transition-colors">
+            <GitHubIcon size={20} />
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-white font-medium text-sm">GitHub Repo</h3>
