@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { verifyKey } from 'discord-interactions'
 import { db } from '../db/index.js'
-import { bugReports, projects, users, supportCodes, tasks } from '../db/schema.js'
+import { bugReports, projects, users, supportCodes } from '../db/schema.js'
 import { eq, and } from 'drizzle-orm'
 import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
 import { approveReport, rejectReport } from '../utils/reportActions.js'
@@ -27,12 +27,12 @@ function buildModal(type: 'bug' | 'feature', projectId: string) {
           type: 1,
           components: [{
             type: 4,
-            custom_id: 'email',
-            label: 'E-mailadres',
+            custom_id: 'support_code',
+            label: 'Support Code',
             style: 1,
-            placeholder: 'jouw@email.nl',
+            placeholder: 'bijv. SCH-A7B3X9 (Settings → Support)',
             required: true,
-            max_length: 200,
+            max_length: 20,
           }]
         },
         {
@@ -59,18 +59,6 @@ function buildModal(type: 'bug' | 'feature', projectId: string) {
               : 'Waarom heb je deze feature nodig?',
             required: false,
             max_length: 2000,
-          }]
-        },
-        {
-          type: 1,
-          components: [{
-            type: 4,
-            custom_id: 'support_code',
-            label: 'Support Code',
-            style: 1,
-            placeholder: 'bijv. SCH-A7B3X9 (Settings → Support)',
-            required: true,
-            max_length: 20,
           }]
         },
       ]
@@ -233,15 +221,22 @@ router.post('/interactions', async (req, res) => {
         })
         const isMember = !!teamMember
 
-        // 2. Valid support code?
+        // 2. Valid support code? (required — email comes from code)
         let supportCodeResult = { valid: false } as Awaited<ReturnType<typeof verifySupportCode>>
-        if (!isMember && fields.support_code) {
+        if (fields.support_code) {
           supportCodeResult = await verifySupportCode(fields.support_code)
         }
 
-        // Support code only verifies the user is real — approval is always manual
+        // Support code verifies the user — approval is always manual
         const isVerified = supportCodeResult.valid || isMember
         const status = 'pending_approval'
+
+        // Email from support code (or team member's DB record)
+        const reporterEmail = supportCodeResult.valid && supportCodeResult.email
+          ? supportCodeResult.email
+          : isMember && teamMember?.email
+          ? teamMember.email
+          : 'unknown'
 
         // Resolve project (support code project takes priority, then selected project)
         let matchedProject: any = null
@@ -262,7 +257,7 @@ router.post('/interactions', async (req, res) => {
           projectId: matchedProject?.id || null,
           reporterDiscordId: discordUserId,
           reporterDiscordName: discordUserName,
-          reporterEmail: fields.email,
+          reporterEmail: reporterEmail,
           description: fields.description,
           stepsToReproduce: fields.steps || null,
           supportCode: fields.support_code || null,
@@ -307,13 +302,9 @@ router.post('/interactions', async (req, res) => {
           color: 0x238636,
           fields: [
             { name: 'Referentie', value: reportRef, inline: true },
-            { name: 'Email', value: fields.email, inline: true },
             { name: 'Status', value: statusText, inline: true },
           ],
           footer: { text: 'Deze info is alleen voor jou zichtbaar' },
-        }
-        if (fields.support_code) {
-          privateEmbed.fields.push({ name: 'Support Code', value: fields.support_code, inline: true })
         }
         if (!supportCodeResult.valid && fields.support_code && !isMember) {
           privateEmbed.fields.push({

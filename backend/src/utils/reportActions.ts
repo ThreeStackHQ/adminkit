@@ -33,49 +33,25 @@ export async function approveReport(reportId: string, approverId: string) {
     ? await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
     : null
 
-  // Auto-create task from approved report
-  const isBugReport = updatedReportType === 'bug'
-  const taskTitle = isBugReport
-    ? `🐛 ${reportRef}: ${updated.description.substring(0, 100)}`
-    : `💡 ${reportRef}: ${updated.description.substring(0, 100)}`
+  // Notify Quint to analyze the report and create a proper task
+  // Quint will analyze the description, screenshots, and create a well-written task
+  const attachments = (updated as any).attachments || []
   
-  let taskDescription = `**${isBugReport ? 'Bug Report' : 'Feature Request'}** ${reportRef}\n\n`
-  taskDescription += `**Beschrijving:**\n${updated.description}\n\n`
-  if (updated.stepsToReproduce) {
-    taskDescription += `**${isBugReport ? 'Stappen om te reproduceren' : 'Use Case'}:**\n${updated.stepsToReproduce}\n\n`
-  }
-  taskDescription += `**Melder:** ${updated.reporterDiscordName} (${updated.reporterEmail})\n`
-  taskDescription += `**Discord Report:** ${reportRef}`
-
   try {
-    const [newTask] = await (db.insert(tasks) as any).values({
-      projectId: updated.projectId,
-      title: taskTitle,
-      description: taskDescription,
-      status: 'backlog',
-      priority: isBugReport ? 'high' : 'medium',
-      isCodeTask: true,
-    }).returning()
-
-    // Link task to report
-    await db.update(bugReports)
-      .set({ taskId: newTask.id } as any)
-      .where(eq(bugReports.id, updated.id))
-
-    console.log(`[Reports] Created task ${newTask.id} from report ${reportRef}`)
-
-    // Notify Quint
     await notifyQuintReport(updated, project, {
       description: updated.description,
       steps: updated.stepsToReproduce || '',
       email: updated.reporterEmail,
       project: project?.name || 'Unknown',
+      attachments: attachments,
     }, updatedReportType)
 
-    return { report: updated, task: newTask }
+    console.log(`[Reports] Notified Quint for report ${reportRef} — Quint will create the task`)
+    return { report: updated, task: null }
   } catch (e: any) {
-    console.error('[Reports] Failed to create task from report:', e.message)
-    throw new Error('Failed to create task from approved report')
+    console.error('[Reports] Failed to notify Quint:', e.message)
+    // Don't throw — report is still approved even if Quint notification fails
+    return { report: updated, task: null }
   }
 }
 
@@ -114,12 +90,17 @@ async function notifyQuintReport(report: any, project: any, fields: any, type: s
       body: JSON.stringify({
         type: type === 'feature' ? 'feature_request' : 'bug_report',
         reportId: report.id,
+        reportNumber: report.reportNumber,
         project: project?.name || fields.project,
         projectId: project?.id,
         description: fields.description || report.description,
         stepsToReproduce: fields.steps || report.stepsToReproduce,
         reporterEmail: fields.email || report.reporterEmail,
         reporterDiscord: report.reporterDiscordName,
+        attachments: fields.attachments || [],
+        // Quint should: analyze the report + screenshots, create a proper task 
+        // with a good title and description, and link it to this report
+        action: 'create_task',
       }),
       signal: AbortSignal.timeout(5000),
     })
