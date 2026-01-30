@@ -116,6 +116,10 @@ async function handleIssueEvent(payload: any) {
   const { action, issue, repository } = payload
   console.log(`Issue ${action}: #${issue.number} - ${issue.title}`)
 
+  // Skip notifications for issues created by our sync bot (QuintBot)
+  // to avoid duplicate Discord notifications (discordNotifier already handles these)
+  const isFromSync = issue.user?.login === 'QuintBot' || issue.user?.login === 'codevier-bot'
+
   // Find project by GitHub repo
   const project = await db.query.projects.findFirst({
     where: and(
@@ -169,8 +173,8 @@ async function handleIssueEvent(payload: any) {
       .where(eq(tasks.id, existingTask.id))
   }
 
-  // Notify Quint
-  if (action === 'opened' || action === 'closed') {
+  // Notify Quint — skip if created by our sync (discordNotifier handles it)
+  if ((action === 'opened' || action === 'closed') && !isFromSync) {
     notifyQuint({
       type: action === 'opened' ? 'issue_opened' : 'issue_closed',
       repo: repository.full_name,
