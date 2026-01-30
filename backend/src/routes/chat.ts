@@ -116,7 +116,7 @@ async function fetchPageData(page?: string, context?: Record<string, string>): P
     if (page === '/reports' || page.startsWith('/reports')) {
       const { rows } = await pool.query(`
         SELECT br.report_number, br.type, br.status, br.description, br.reporter_discord_name,
-               br.is_verified, br.created_at, br.display_id,
+               br.created_at, br.display_id, br.support_code,
                p.name as project_name,
                t.title as task_title, t.status as task_status
         FROM bug_reports br
