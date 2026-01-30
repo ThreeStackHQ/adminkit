@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import ProjectVariables from '@/components/ProjectVariables'
 
 interface Task {
   id: string
@@ -364,6 +365,9 @@ export default function ProjectDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Project Variables */}
+      <ProjectVariables projectId={project.id} projectName={project.name} />
 
       {/* Recent Activity */}
       {activity.length > 0 && (

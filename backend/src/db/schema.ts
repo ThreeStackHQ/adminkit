@@ -371,6 +371,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   tasks: many(tasks),
   provisioningJobs: many(provisioningJobs),
   secrets: many(projectSecrets),
+  variables: many(projectVariables),
   activities: many(activityLog),
 }))
 
@@ -485,6 +486,59 @@ export const quintTeamStatusRelations = relations(
 )
 
 // ============================================
+// Table: org_credentials
+// General-purpose credential vault for org-wide API keys and secrets
+// ============================================
+export const credentialCategoryEnum = pgEnum('credential_category', [
+  'api_key',
+  'token',
+  'secret',
+  'certificate',
+  'other',
+])
+
+export const orgCredentials = pgTable('org_credentials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 255 }).notNull(), // Human-readable name, e.g. "Cloudflare API Token"
+  key: varchar('key', { length: 100 }).notNull().unique(), // Slug, e.g. "cloudflare_api_token"
+  encryptedValue: text('encrypted_value').notNull(), // AES-256-GCM encrypted
+  description: text('description'), // Optional description/notes
+  category: credentialCategoryEnum('category').default('api_key').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: project_variables
+// Per-project environment variables and secrets
+// ============================================
+export const projectVariables = pgTable('project_variables', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  key: varchar('key', { length: 255 }).notNull(), // e.g. "DATABASE_URL"
+  encryptedValue: text('encrypted_value').notNull(), // AES-256-GCM encrypted
+  description: text('description'), // Optional description
+  isSecret: boolean('is_secret').default(true).notNull(), // Whether to mask in UI
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Relations: org_credentials & project_variables
+// ============================================
+export const projectVariablesRelations = relations(
+  projectVariables,
+  ({ one }) => ({
+    project: one(projects, {
+      fields: [projectVariables.projectId],
+      references: [projects.id],
+    }),
+  })
+)
+
+// ============================================
 // Type exports
 // ============================================
 export type User = typeof users.$inferSelect
@@ -510,3 +564,7 @@ export type QuintApiKey = typeof quintApiKeys.$inferSelect
 export type NewQuintApiKey = typeof quintApiKeys.$inferInsert
 export type QuintTeamStatus = typeof quintTeamStatus.$inferSelect
 export type NewQuintTeamStatus = typeof quintTeamStatus.$inferInsert
+export type OrgCredential = typeof orgCredentials.$inferSelect
+export type NewOrgCredential = typeof orgCredentials.$inferInsert
+export type ProjectVariable = typeof projectVariables.$inferSelect
+export type NewProjectVariable = typeof projectVariables.$inferInsert

@@ -41,9 +41,9 @@ export async function quintAuth(
       return res.status(401).json({ error: 'Missing API key. Provide X-Quint-Key header or Authorization: Bearer qk_...' })
     }
 
-    // Extract prefix (first 8 chars after "qk_")
-    const prefix = rawKey.slice(0, 11) // "qk_" + 8 chars = 11
-    if (prefix.length < 11) {
+    // Extract prefix (first 7 chars after "qk_")
+    const prefix = rawKey.slice(0, 10) // "qk_" + 7 chars = 10
+    if (prefix.length < 10) {
       return res.status(401).json({ error: 'Invalid API key format' })
     }
 

@@ -12,8 +12,10 @@ import {
   activityLog,
   quintApiKeys,
   quintTeamStatus,
+  projectVariables,
   users,
 } from '../db/index.js'
+import { decrypt } from '../utils/encryption.js'
 import { quintAuth } from '../middleware/quint-auth.js'
 import { verifyToken } from '../middleware/auth.js'
 
@@ -558,6 +560,53 @@ quintRouter.get('/team/status', async (req, res) => {
   } catch (error) {
     console.error('Error fetching team status:', error)
     res.status(500).json({ error: 'Failed to fetch team status' })
+  }
+})
+
+// GET /api/quint/projects/:id/variables/bundle — Get all project vars (decrypted)
+quintRouter.get('/projects/:id/variables/bundle', async (req, res) => {
+  try {
+    const projectId = req.params.id
+
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    })
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    const vars = await db.query.projectVariables.findMany({
+      where: eq(projectVariables.projectId, projectId),
+      orderBy: (v, { asc }) => [asc(v.key)],
+    })
+
+    const bundle: Record<string, string> = {}
+    for (const v of vars) {
+      bundle[v.key] = decrypt(v.encryptedValue)
+    }
+
+    // Audit log
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId,
+        action: 'quint.variables.bundle_accessed',
+        details: {
+          projectName: project.name,
+          variableCount: vars.length,
+          accessedBy: req.user?.email ?? 'api_key',
+        },
+      } as any)
+      .catch(() => {})
+
+    res.json({
+      projectId: project.id,
+      projectSlug: project.slug,
+      variables: bundle,
+    })
+  } catch (error) {
+    console.error('Error fetching variable bundle:', error)
+    res.status(500).json({ error: 'Failed to fetch variable bundle' })
   }
 })
 

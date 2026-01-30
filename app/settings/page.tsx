@@ -2,11 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { clearAuthToken } from '@/lib/auth'
 
-const tabs = ['General', 'Integrations', 'Business Units']
+const tabs = ['General', 'Credentials', 'Integrations', 'Business Units']
 
 interface SettingField {
   key: string
@@ -400,6 +401,29 @@ export default function SettingsPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Credentials Vault — redirect to dedicated page */}
+      {activeTab === 'Credentials' && (
+        <div className="flex flex-col items-center gap-4 py-12">
+          <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+            <span className="material-symbols-outlined text-[32px] text-primary">shield_lock</span>
+          </div>
+          <div className="text-center">
+            <h3 className="text-white font-medium text-lg mb-1">Credentials Vault</h3>
+            <p className="text-slate-400 text-sm max-w-md">
+              Manage organization-wide API keys, tokens, and secrets.
+              All values are encrypted with AES-256-GCM.
+            </p>
+          </div>
+          <Link
+            href="/settings/credentials"
+            className="flex items-center gap-2 h-10 px-5 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-colors"
+          >
+            <span className="material-symbols-outlined text-[18px]">lock_open</span>
+            Open Credentials Vault
+          </Link>
         </div>
       )}
 

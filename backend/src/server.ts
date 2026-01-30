@@ -16,6 +16,8 @@ import { usersRouter } from './routes/users.js'
 import { authRouter } from './routes/auth.js'
 import { commentsRouter } from './routes/comments.js'
 import { quintRouter } from './routes/quint.js'
+import { credentialsRouter } from './routes/credentials.js'
+import { projectVariablesRouter } from './routes/projectVariables.js'
 import { optionalAuth } from './middleware/auth.js'
 
 const app = express()
@@ -50,6 +52,8 @@ app.use('/api/stats', statsRouter)
 app.use('/api/users', usersRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/comments', commentsRouter)
+app.use('/api/credentials', credentialsRouter)
+app.use('/api/projects/:id/variables', projectVariablesRouter)
 app.use('/api/quint', quintRouter)
 
 // 404 handler
