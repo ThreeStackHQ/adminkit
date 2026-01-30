@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { useState, useEffect } from 'react'
+import { apiFetch } from '@/lib/api'
 
 interface NavItem {
   name: string
@@ -15,6 +17,7 @@ const platformNav: NavItem[] = [
   { name: 'Projects', href: '/projects', icon: 'folder_open' },
   { name: 'Epics', href: '/epics', icon: 'rocket_launch' },
   { name: 'Tasks', href: '/tasks', icon: 'task_alt' },
+  { name: 'Reports', href: '/reports', icon: 'bug_report' },
 ]
 
 const settingsNav: NavItem[] = [
@@ -26,6 +29,24 @@ const settingsNav: NavItem[] = [
 
 export function Sidebar() {
   const pathname = usePathname()
+  const [pendingReportsCount, setPendingReportsCount] = useState(0)
+
+  // Fetch pending reports count
+  useEffect(() => {
+    const fetchPendingCount = async () => {
+      try {
+        const stats = await apiFetch<{ pendingCount: number }>('/api/reports/stats')
+        setPendingReportsCount(stats.pendingCount)
+      } catch (error) {
+        console.error('Failed to fetch pending reports count:', error)
+      }
+    }
+
+    fetchPendingCount()
+    // Refresh count every 30 seconds
+    const interval = setInterval(fetchPendingCount, 30000)
+    return () => clearInterval(interval)
+  }, [])
 
   return (
     <aside className="w-56 h-full bg-[#1a1a1a]/80 backdrop-blur-xl border-r border-white/[0.08] flex flex-col shrink-0 z-30 transition-all duration-300">
@@ -53,12 +74,13 @@ export function Sidebar() {
         </div>
         {platformNav.map((item) => {
           const isActive = pathname === item.href
+          const showBadge = item.name === 'Reports' && pendingReportsCount > 0
           return (
             <Link
               key={item.name}
               href={item.href}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group',
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group relative',
                 isActive
                   ? 'bg-primary/20 border border-primary/20 text-white shadow-glow-blue backdrop-blur-sm'
                   : 'hover:bg-white/5 text-slate-400 hover:text-white border border-transparent'
@@ -72,7 +94,12 @@ export function Sidebar() {
               >
                 {item.icon}
               </span>
-              <span className="text-sm font-medium">{item.name}</span>
+              <span className="text-sm font-medium flex-1">{item.name}</span>
+              {showBadge && (
+                <span className="bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full font-medium min-w-[18px] text-center">
+                  {pendingReportsCount > 99 ? '99+' : pendingReportsCount}
+                </span>
+              )}
             </Link>
           )
         })}
