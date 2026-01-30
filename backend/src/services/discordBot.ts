@@ -1,4 +1,7 @@
 import WebSocket from 'ws'
+import { db } from '../db/index.js'
+import { bugReports } from '../db/schema.js'
+import { eq } from 'drizzle-orm'
 
 interface DiscordMessage {
   op: number
@@ -15,6 +18,17 @@ interface DiscordPayload {
     bot?: boolean
   }
   content: string
+  attachments?: Array<{
+    id: string
+    filename: string
+    url: string
+    content_type?: string
+  }>
+  message_reference?: {
+    message_id: string
+    channel_id?: string
+    guild_id?: string
+  }
 }
 
 class DiscordBot {
@@ -193,10 +207,43 @@ class DiscordBot {
     console.log(`[DiscordBot] User message detected in monitored channel: ${message.channel_id}`)
     
     try {
-      // Delete the message
+      // Check if this is a reply with attachments — capture them BEFORE auto-deleting
+      if (message.attachments?.length && message.message_reference) {
+        const referencedMsgId = message.message_reference.message_id
+        
+        // Look up report by discordMessageId
+        const report = await db.query.bugReports.findFirst({
+          where: eq(bugReports.discordMessageId, referencedMsgId)
+        })
+        
+        if (report) {
+          // Store attachments
+          const newAttachments = message.attachments.map(a => ({
+            url: a.url,
+            filename: a.filename,
+            contentType: a.content_type || 'image/png',
+          }))
+          const existing = (report.attachments as any[]) || []
+          
+          await db.update(bugReports)
+            .set({ attachments: [...existing, ...newAttachments] } as any)
+            .where(eq(bugReports.id, report.id))
+          
+          // Delete the reply
+          await this.deleteMessage(message.channel_id, message.id)
+          
+          // DM the user
+          await this.sendUserDM(message.author.id, 
+            `📎 ${newAttachments.length} screenshot(s) toegevoegd aan je report!`)
+          
+          console.log(`[DiscordBot] Captured ${newAttachments.length} attachments for report ${report.id}`)
+          return // Don't auto-delete (we already deleted)
+        }
+      }
+      
+      // Regular auto-moderation: delete the message and send DM
       await this.deleteMessage(message.channel_id, message.id)
       
-      // Send DM to user
       await this.sendUserDM(message.author.id, 
         'In dit kanaal kun je alleen `/bug` of `/feature` gebruiken om meldingen te doen. Je bericht is verwijderd.'
       )

@@ -127,6 +127,9 @@ export const projects = pgTable('projects', {
   frontendUrl: varchar('frontend_url', { length: 500 }),
   backendUrl: varchar('backend_url', { length: 500 }),
 
+  // Support
+  supportEnabled: boolean('support_enabled').default(false).notNull(),
+
   // Discord
   discordChannelIds: jsonb('discord_channel_ids'), // {"category":"123","idea":"123","tasks":"123","issues":"123","deploys":"123","notes":"123"}
 
@@ -528,6 +531,7 @@ export const bugReports = pgTable('bug_reports', {
   taskId: uuid('task_id').references(() => tasks.id),
   approvedBy: text('approved_by'),
   discordMessageId: text('discord_message_id'),
+  attachments: jsonb('attachments').$type<{url: string, filename: string, contentType: string}[]>(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })

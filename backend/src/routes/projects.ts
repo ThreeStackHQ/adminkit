@@ -12,6 +12,7 @@ const createProjectSchema = z.object({
   description: z.string().optional(),
   businessUnitId: z.string().uuid().optional(),
   businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).default('codevier'),
+  supportEnabled: z.boolean().optional().default(false),
 })
 
 const updateProjectSchema = createProjectSchema.partial()
@@ -73,7 +74,7 @@ projectsRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { name, slug, description, businessUnitId, businessUnit } = validation.data
+    const { name, slug, description, businessUnitId, businessUnit, supportEnabled } = validation.data
 
     // Check if slug is unique
     const existing = await db.query.projects.findFirst({
@@ -92,6 +93,7 @@ projectsRouter.post('/', async (req, res) => {
         description: description ?? null,
         businessUnitId: businessUnitId ?? null,
         businessUnit,
+        supportEnabled: supportEnabled ?? false,
       } as any)
       .returning()
 

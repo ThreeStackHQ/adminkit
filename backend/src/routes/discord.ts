@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { verifyKey } from 'discord-interactions'
 import { db } from '../db/index.js'
 import { bugReports, projects, users, supportCodes } from '../db/schema.js'
-import { eq } from 'drizzle-orm'
+import { eq, and } from 'drizzle-orm'
 import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
 
 const router = Router()
@@ -14,26 +14,14 @@ const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
 // Modal definitions
 // ============================================
 
-function buildModal(type: 'bug' | 'feature') {
+function buildModal(type: 'bug' | 'feature', projectId: string) {
   const isBug = type === 'bug'
   return {
     type: 9, // MODAL
     data: {
-      custom_id: `${type}_report_modal`,
+      custom_id: `${type}_report_modal_${projectId}`,
       title: isBug ? '🐛 Bug Report' : '💡 Feature Request',
       components: [
-        {
-          type: 1,
-          components: [{
-            type: 4,
-            custom_id: 'project',
-            label: 'Project',
-            style: 1,
-            placeholder: 'bijv. Schedular, OpsHub, PlaylistVault',
-            required: true,
-            max_length: 100,
-          }]
-        },
         {
           type: 1,
           components: [{
@@ -162,24 +150,71 @@ router.post('/interactions', async (req, res) => {
     // Type 1: PING
     if (interaction.type === 1) return res.json({ type: 1 })
 
+    // Type 4: APPLICATION_COMMAND_AUTOCOMPLETE
+    if (interaction.type === 4) {
+      const focused = interaction.data.options?.find((o: any) => o.focused)
+      if (focused?.name === 'project') {
+        const query = (focused.value || '').toLowerCase()
+        
+        // Check if user is team member
+        const discordUserId = interaction.member?.user?.id || interaction.user?.id
+        const teamMember = await db.query.users.findFirst({
+          where: eq(users.discordId, discordUserId)
+        })
+        
+        // Get projects - filter by supportEnabled for non-team members
+        let projectList
+        if (teamMember) {
+          projectList = await db.query.projects.findMany({
+            where: eq(projects.status, 'active')
+          })
+        } else {
+          projectList = await db.query.projects.findMany({
+            where: and(eq(projects.status, 'active'), eq(projects.supportEnabled, true))
+          })
+        }
+        
+        // Filter by query and return max 25 choices
+        const filtered = projectList
+          .filter(p => p.name.toLowerCase().includes(query))
+          .slice(0, 25)
+          .map(p => ({ name: p.name, value: p.id })) // value = project UUID
+        
+        return res.json({ type: 8, data: { choices: filtered } })
+      }
+    }
+
     // Type 2: APPLICATION_COMMAND — show modal
     if (interaction.type === 2) {
       const name = interaction.data?.name
-      if (name === 'bug') return res.json(buildModal('bug'))
-      if (name === 'feature') return res.json(buildModal('feature'))
+      const projectOption = interaction.data?.options?.find((o: any) => o.name === 'project')
+      const projectId = projectOption?.value
+      
+      if (!projectId) {
+        return res.json({
+          type: 4,
+          data: { content: '❌ Geen project geselecteerd.', flags: 64 }
+        })
+      }
+      
+      if (name === 'bug') return res.json(buildModal('bug', projectId))
+      if (name === 'feature') return res.json(buildModal('feature', projectId))
     }
 
     // Type 5: MODAL_SUBMIT
     if (interaction.type === 5) {
       const customId = interaction.data?.custom_id
-      const isBug = customId === 'bug_report_modal'
-      const isFeature = customId === 'feature_report_modal'
+      const isBug = customId?.startsWith('bug_report_modal_')
+      const isFeature = customId?.startsWith('feature_request_modal_')
 
       if (isBug || isFeature) {
         const type = isBug ? 'bug' : 'feature'
         const emoji = isBug ? '🐛' : '💡'
         const label = isBug ? 'Bug Report' : 'Feature Request'
 
+        // Extract projectId from customId
+        const projectId = customId.replace('bug_report_modal_', '').replace('feature_request_modal_', '')
+        
         // Parse fields
         const fields: Record<string, string> = {}
         for (const row of interaction.data.components) {
@@ -189,7 +224,6 @@ router.post('/interactions', async (req, res) => {
 
         const discordUserId = interaction.member?.user?.id || interaction.user?.id
         const discordUserName = interaction.member?.user?.username || interaction.user?.username
-        const projectInput = String(fields.project || '')
 
         // Three-tier verification
         // 1. Team member?
@@ -207,19 +241,17 @@ router.post('/interactions', async (req, res) => {
         const isVerified = isMember || supportCodeResult.valid
         const status = isVerified ? 'approved' : 'pending_approval'
 
-        // Resolve project (support code project takes priority)
+        // Resolve project (support code project takes priority, then selected project)
         let matchedProject: any = null
         if (supportCodeResult.valid && supportCodeResult.projectId) {
           matchedProject = await db.query.projects.findFirst({
             where: eq(projects.id, supportCodeResult.projectId),
           })
         }
-        if (!matchedProject) {
-          const allProjects = await db.query.projects.findMany()
-          matchedProject = allProjects.find(p =>
-            String(p.name).toLowerCase().includes(projectInput.toLowerCase()) ||
-            projectInput.toLowerCase().includes(String(p.name).toLowerCase())
-          )
+        if (!matchedProject && projectId) {
+          matchedProject = await db.query.projects.findFirst({
+            where: eq(projects.id, projectId),
+          })
         }
 
         // Create report
@@ -247,7 +279,7 @@ router.post('/interactions', async (req, res) => {
           : '⏳ Wacht op goedkeuring'
 
         const publicFields: any[] = [
-          { name: 'Project', value: matchedProject?.name || projectInput, inline: true },
+          { name: 'Project', value: matchedProject?.name || 'Unknown', inline: true },
           { name: 'Status', value: statusText, inline: true },
           { name: 'Melder', value: `<@${discordUserId}>`, inline: true },
         ]
@@ -296,7 +328,10 @@ router.post('/interactions', async (req, res) => {
 
         // Notify Quint if approved
         if (isVerified) {
-          await notifyQuintReport(report, matchedProject, fields, type)
+          await notifyQuintReport(report, matchedProject, {
+            ...fields,
+            project: matchedProject?.name || 'Unknown'
+          }, type)
         }
 
         // Send ephemeral confirmation to the user
@@ -308,21 +343,48 @@ router.post('/interactions', async (req, res) => {
         const postPublicFollowup = async () => {
           try {
             const followupData: any = { embeds: [publicEmbed] }
+            const components = []
+            
+            // Add approve/reject buttons for pending reports
             if (!isVerified) {
-              followupData.components = [{
+              components.push({
                 type: 1,
                 components: [
                   { type: 2, style: 3, label: 'Approve ✅', custom_id: `report_approve_${report.id}` },
                   { type: 2, style: 4, label: 'Reject ❌', custom_id: `report_reject_${report.id}` },
                 ]
-              }]
+              })
             }
-            await fetch(`https://discord.com/api/v10/webhooks/${appId}/${interactionToken}`, {
+            
+            // Add attachment button for all reports
+            components.push({
+              type: 1,
+              components: [{
+                type: 2, // button
+                style: 2, // SECONDARY (grey)
+                label: '📎 Screenshot toevoegen',
+                custom_id: `report_attach_${report.id}`,
+              }]
+            })
+            
+            if (components.length > 0) {
+              followupData.components = components
+            }
+            
+            const resp = await fetch(`https://discord.com/api/v10/webhooks/${appId}/${interactionToken}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(followupData),
               signal: AbortSignal.timeout(5000),
             })
+            
+            const msg = await resp.json() as any
+            if (msg.id) {
+              // Store the message ID on the report for threading
+              await db.update(bugReports)
+                .set({ discordMessageId: msg.id } as any)
+                .where(eq(bugReports.id, report.id))
+            }
           } catch (e: any) {
             console.error('[Discord] Failed to post public follow-up:', e.message)
           }
@@ -358,6 +420,19 @@ router.post('/interactions', async (req, res) => {
 
       const isApprove = customId?.startsWith('report_approve_')
       const isReject = customId?.startsWith('report_reject_')
+      const isAttach = customId?.startsWith('report_attach_')
+
+      if (isAttach) {
+        const reportId = customId.replace('report_attach_', '')
+        // Respond with ephemeral message instructing to reply
+        return res.json({
+          type: 4,
+          data: {
+            content: '📎 Upload je screenshot door te **replyen op het report bericht hierboven** met je afbeelding(en). De bot pikt ze automatisch op.',
+            flags: 64, // EPHEMERAL
+          }
+        })
+      }
 
       if (isApprove || isReject) {
         const reportId = customId.replace('report_approve_', '').replace('report_reject_', '')
