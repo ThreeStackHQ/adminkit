@@ -46,7 +46,7 @@ const integrationMeta: Record<string, { description: string; icon: string; iconB
     iconBg: 'bg-orange-500/10',
     iconColor: 'text-orange-400',
   },
-  moltbot: {
+  quint: {
     description: 'AI assistant for project management via chat',
     icon: 'smart_toy',
     iconBg: 'bg-blue-500/10',
