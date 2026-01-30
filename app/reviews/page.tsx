@@ -265,21 +265,21 @@ function StatsBar({ stats }: { stats: ReviewStats | null }) {
       <div className="bg-[#141414] border border-green-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-green-400">{looksGood}</span>
-          <span className="text-lg">???</span>
+          <span className="text-lg">✅</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Looks good</div>
       </div>
       <div className="bg-[#141414] border border-orange-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-orange-400">{suggestions}</span>
-          <span className="text-lg">??????</span>
+          <span className="text-lg">⚠️</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Suggestions</div>
       </div>
       <div className="bg-[#141414] border border-red-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-red-400">{issuesFound}</span>
-          <span className="text-lg">???</span>
+          <span className="text-lg">❌</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Issues found</div>
       </div>
