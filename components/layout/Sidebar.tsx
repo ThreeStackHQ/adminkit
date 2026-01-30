@@ -137,6 +137,11 @@ export function Sidebar() {
         })}
       </nav>
 
+      {/* Quint Status */}
+      <div className="px-3 py-2 border-t border-white/[0.08]">
+        <QuintStatusWidget compact />
+      </div>
+
       {/* User Profile */}
       <div className="p-4 border-t border-white/[0.08] bg-black/20">
         <div className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
