@@ -354,19 +354,7 @@ export default function ReportsPage() {
           ))}
         </select>
 
-        {/* Clear Filters — only show when multiple filters are active */}
-        {(activeTypeFilter !== 'all' && selectedProject) && (
-          <button
-            onClick={() => {
-              setActiveTypeFilter('all')
-              setSelectedProject('')
-            }}
-            className="h-9 px-3 text-xs text-slate-400 hover:text-white border border-white/[0.08] rounded-lg hover:bg-white/5 transition-colors flex items-center gap-1"
-          >
-            <span className="material-symbols-outlined text-[14px]">close</span>
-            Clear
-          </button>
-        )}
+{/* Clear button removed — filters are self-explanatory */}
       </div>
 
       {/* Reports Grid */}
