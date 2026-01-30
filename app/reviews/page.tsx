@@ -474,23 +474,18 @@ function GroupedReviewCard({
   const [isApproved, setIsApproved] = useState(false)
   const [prState, setPrState] = useState<'open' | 'closed' | 'merged' | 'loading'>('loading')
 
-  // Fetch PR status from GitHub when card expands
+  // Fetch PR status from GitHub on mount
   useEffect(() => {
-    if (!isExpanded) return
     let cancelled = false
     apiFetch(`/api/reviews/${latest.id}/pr-status`)
       .then((data: any) => {
         if (cancelled) return
         setPrState(data.merged ? 'merged' : data.state === 'closed' ? 'closed' : 'open')
-        if (data.state === 'open') {
-          // Check if already approved
-          apiFetch(`/api/reviews/${latest.id}/pr-status`)
-            .catch(() => {})
-        }
+
       })
       .catch(() => { if (!cancelled) setPrState('open') }) // fallback to open
     return () => { cancelled = true }
-  }, [isExpanded, latest.id])
+  }, [latest.id])
 
   const isPRClosed = prState === 'closed' || prState === 'merged'
 
@@ -563,6 +558,9 @@ function GroupedReviewCard({
                 {totalReviews} reviews
               </span>
             )}
+            {prState === 'merged' && <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium shrink-0">🔀 Merged</span>}
+            {prState === 'closed' && <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20 font-medium shrink-0">🔒 Closed</span>}
+            {prState === 'open' && <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 border border-green-500/20 font-medium shrink-0">🟢 Open</span>}
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500">
             <span className="font-mono">{latest.repoFullName}</span>
