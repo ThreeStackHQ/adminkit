@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
 import { useAutoRefresh } from '@/lib/useAutoRefresh'
+import { getProjectIcon } from '@/lib/icons'
 
 interface Project {
   id: string
@@ -27,17 +28,6 @@ const statusConfig: Record<string, { label: string; bg: string; border: string; 
   provisioning: { label: 'Building', bg: 'bg-blue-500/10', border: 'border-blue-500/20', text: 'text-blue-400', icon: 'sync' },
   draft: { label: 'Draft', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400', dot: 'bg-slate-500' },
   archived: { label: 'Archived', bg: 'bg-gray-500/10', border: 'border-gray-500/20', text: 'text-gray-400', dot: 'bg-gray-500' },
-}
-
-const projectIcons: Record<string, { icon: string; color: string }> = {
-  'codevier-ops-hub': { icon: 'dashboard', color: 'text-blue-400' },
-  'schedular': { icon: 'calendar_month', color: 'text-green-400' },
-  'playlistvault': { icon: 'library_music', color: 'text-purple-400' },
-  'solvematiq-website': { icon: 'language', color: 'text-pink-400' },
-  'ai-hub': { icon: 'psychology', color: 'text-cyan-400' },
-  'codevier-business': { icon: 'business', color: 'text-orange-400' },
-  'trainertime': { icon: 'fitness_center', color: 'text-teal-400' },
-  'agentnexus': { icon: 'smart_toy', color: 'text-yellow-400' },
 }
 
 const tabs = ['All', 'CodeVier', 'SolveMatiq', 'ServeMatiq']
@@ -109,7 +99,7 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProjects.map((project) => {
             const status = statusConfig[project.status] || statusConfig.draft
-            const iconCfg = projectIcons[project.slug] || { icon: 'folder', color: 'text-slate-400' }
+            const iconCfg = getProjectIcon(project.slug)
 
             return (
               <div

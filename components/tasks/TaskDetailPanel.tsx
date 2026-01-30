@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { useQuintContext } from '@/lib/quint-context'
+import { getTaskPriorityIcon, getTaskTypeIcon } from '@/lib/icons'
 
 interface TaskComment {
   id: string
@@ -150,9 +151,17 @@ export function TaskDetailPanel({
                   <span className={cn('text-[10px] px-2 py-0.5 rounded border font-medium', status.bg, status.text)}>
                     {status.label}
                   </span>
-                  <span className={cn('text-[10px] px-2 py-0.5 rounded border border-white/[0.06] font-medium', priority.text)}>
-                    {priority.label}
-                  </span>
+                  {(() => {
+                    const prioIcon = getTaskPriorityIcon(task.priority)
+                    return (
+                      <span className={cn('inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded border border-white/[0.06] font-medium', priority.text)}>
+                        <span className={cn('material-symbols-outlined text-[10px]', prioIcon.color, prioIcon.animate && 'animate-pulse')}>
+                          {prioIcon.icon}
+                        </span>
+                        {priority.label}
+                      </span>
+                    )
+                  })()}
                 </div>
               </div>
               <button onClick={onClose} className="text-slate-500 hover:text-white transition-colors shrink-0 mt-0.5">
@@ -179,12 +188,17 @@ export function TaskDetailPanel({
                   </div>
                   <div>
                     <span className="text-slate-500 text-xs">Type</span>
-                    <p className="text-slate-300 text-xs mt-0.5 flex items-center gap-1">
-                      <span className={cn('material-symbols-outlined text-[12px]', task.isCodeTask ? 'text-blue-400' : 'text-purple-400')}>
-                        {task.isCodeTask ? 'code' : 'task'}
-                      </span>
-                      {task.isCodeTask ? 'Code' : 'Non-Code'}
-                    </p>
+                    {(() => {
+                      const typeIcon = getTaskTypeIcon(task.title, task.isCodeTask)
+                      return (
+                        <p className="text-slate-300 text-xs mt-0.5 flex items-center gap-1">
+                          <span className={cn('material-symbols-outlined text-[12px]', typeIcon.color)}>
+                            {typeIcon.icon}
+                          </span>
+                          {task.isCodeTask ? 'Code' : 'Non-Code'}
+                        </p>
+                      )
+                    })()}
                   </div>
                 </div>
               </div>

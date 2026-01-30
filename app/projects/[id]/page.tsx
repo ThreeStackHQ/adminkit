@@ -9,6 +9,7 @@ import ProjectVariables from '@/components/ProjectVariables'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
 import { useAutoRefresh } from '@/lib/useAutoRefresh'
+import { getProjectIcon, getEpicIcon } from '@/lib/icons'
 
 interface Task {
   id: string
@@ -156,21 +157,33 @@ export default function ProjectDetailPage() {
 
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">{project.name}</h1>
-          <div className="flex items-center gap-3 text-sm text-slate-500">
-            {project.businessUnit && (
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-[14px]">business</span>
-                {project.businessUnit.name}
-              </span>
-            )}
-            {project.description && (
-              <>
-                <span>-</span>
-                <span>{project.description}</span>
-              </>
-            )}
+        <div className="flex gap-4 items-start">
+          {(() => {
+            const iconCfg = getProjectIcon(project.slug)
+            return (
+              <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center border border-white/[0.08] shrink-0">
+                <span className={cn('material-symbols-outlined text-[24px]', iconCfg.color)}>
+                  {iconCfg.icon}
+                </span>
+              </div>
+            )
+          })()}
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-bold text-white">{project.name}</h1>
+            <div className="flex items-center gap-3 text-sm text-slate-500">
+              {project.businessUnit && (
+                <span className="flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[14px]">business</span>
+                  {project.businessUnit.name}
+                </span>
+              )}
+              {project.description && (
+                <>
+                  <span>-</span>
+                  <span>{project.description}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
         <div className={cn(
@@ -393,6 +406,7 @@ export default function ProjectDetailPage() {
                 const epicDone = epicTasks.filter((t) => t.status === 'done').length
                 const progress = epicTasks.length > 0 ? Math.round((epicDone / epicTasks.length) * 100) : 0
                 const epicStatusColor = epic.status === 'completed' ? 'text-green-400' : epic.status === 'in_progress' ? 'text-primary' : 'text-slate-600'
+                const epicIcon = getEpicIcon(epic.title)
 
                 return (
                   <Link
@@ -404,7 +418,8 @@ export default function ProjectDetailPage() {
                     )}
                   >
                     <div className="flex justify-between items-end">
-                      <div>
+                      <div className="flex items-center gap-2">
+                        <span className={cn('material-symbols-outlined text-[16px]', epicIcon.color)}>{epicIcon.icon}</span>
                         <span className="text-sm text-white group-hover:text-primary transition-colors">
                           {epic.displayId && <span className="text-slate-500 font-mono text-[10px] mr-1">{epic.displayId}</span>}
                           {epic.title}

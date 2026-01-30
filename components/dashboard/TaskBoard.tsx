@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/utils'
 import { useRouter } from 'next/navigation'
+import { getPriorityEmoji } from '@/lib/icons'
 
 interface BoardTask {
   id: string
@@ -25,11 +26,11 @@ const columns = [
   { key: 'review', label: 'Review', color: 'text-purple-400', dotColor: 'bg-purple-400' },
 ]
 
-const priorityConfig: Record<string, { color: string; icon: string }> = {
-  critical: { color: 'text-red-400', icon: '🔴' },
-  high: { color: 'text-orange-400', icon: '🟠' },
-  medium: { color: 'text-yellow-400', icon: '🟡' },
-  low: { color: 'text-slate-400', icon: '⚪' },
+const priorityConfig: Record<string, { color: string }> = {
+  critical: { color: 'text-red-400' },
+  high: { color: 'text-orange-400' },
+  medium: { color: 'text-yellow-400' },
+  low: { color: 'text-slate-400' },
 }
 
 export function TaskBoard({ tasks }: TaskBoardProps) {
@@ -69,7 +70,6 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
                   <div className="text-xs text-slate-600 text-center py-4">Empty</div>
                 ) : (
                   colTasks.map((task) => {
-                    const priority = priorityConfig[task.priority] || priorityConfig.medium
                     return (
                       <button
                         key={task.id}
@@ -86,7 +86,7 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
                           <p className="text-xs font-medium text-white leading-tight line-clamp-2">
                             {task.title}
                           </p>
-                          <span className="text-[10px] shrink-0">{priority.icon}</span>
+                          <span className="text-[10px] shrink-0">{getPriorityEmoji(task.priority)}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           {task.projectName && (

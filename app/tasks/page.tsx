@@ -8,6 +8,7 @@ import { TaskDialog } from '@/components/tasks/TaskDialog'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { usePageContext } from '@/lib/usePageContext'
 import { useAutoRefresh, triggerRefresh } from '@/lib/useAutoRefresh'
+import { getTaskPriorityIcon, getTaskTypeIcon } from '@/lib/icons'
 import {
   DndContext,
   DragEndEvent,
@@ -63,6 +64,8 @@ const priorityConfig: Record<string, { label: string; bg: string; border: string
 
 function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; isDragging?: boolean; onClick?: () => void; onDoubleClick?: () => void }) {
   const priority = priorityConfig[task.priority] || priorityConfig.medium
+  const priorityIcon = getTaskPriorityIcon(task.priority)
+  const typeIcon = getTaskTypeIcon(task.title, task.isCodeTask)
   const isDone = task.status === 'done'
 
   return (
@@ -79,8 +82,8 @@ function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; is
     >
       <div className="flex justify-between items-start mb-1.5">
         <div className="flex items-center gap-1">
-          <span className={cn('material-symbols-outlined text-[12px]', task.isCodeTask ? 'text-blue-500/60' : 'text-purple-500/60')}>
-            {task.isCodeTask ? 'code' : 'task'}
+          <span className={cn('material-symbols-outlined text-[12px]', isDone ? 'text-slate-600' : typeIcon.color)}>
+            {typeIcon.icon}
           </span>
           <span className={cn('text-[10px] font-mono text-slate-600', isDone && 'line-through')}>
             {task.displayId ? `${task.displayId} · ` : ''}{task.project?.name || 'No project'}
@@ -88,10 +91,15 @@ function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; is
         </div>
         <span
           className={cn(
-            'text-[10px] px-1.5 py-0.5 rounded border font-medium',
+            'inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border font-medium',
             isDone ? 'bg-slate-800 text-slate-500 border-slate-700' : cn(priority.bg, priority.border, priority.text)
           )}
         >
+          {!isDone && (
+            <span className={cn('material-symbols-outlined text-[10px]', priorityIcon.color, priorityIcon.animate && 'animate-pulse')}>
+              {priorityIcon.icon}
+            </span>
+          )}
           {isDone ? 'Done' : priority.label}
         </span>
       </div>
