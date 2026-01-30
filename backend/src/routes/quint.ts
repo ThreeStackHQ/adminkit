@@ -563,6 +563,79 @@ quintRouter.get('/team/status', async (req, res) => {
   }
 })
 
+// ============================================
+// User Identity Resolution
+// ============================================
+
+// GET /api/quint/team/members — List all team members with platform IDs
+quintRouter.get('/team/members', async (req, res) => {
+  try {
+    const allUsers = await db.query.users.findMany({
+      orderBy: (users, { asc }) => [asc(users.name)],
+    })
+
+    res.json(
+      allUsers.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        telegramId: u.telegramId,
+        discordId: u.discordId,
+        githubUsername: u.githubUsername,
+        role: u.role,
+      }))
+    )
+  } catch (error) {
+    console.error('Error fetching team members:', error)
+    res.status(500).json({ error: 'Failed to fetch team members' })
+  }
+})
+
+// GET /api/quint/team/resolve?platform=telegram&platformId=345735817 — Resolve user by platform ID
+quintRouter.get('/team/resolve', async (req, res) => {
+  try {
+    const { platform, platformId } = req.query
+
+    if (!platform || !platformId) {
+      return res.status(400).json({ error: 'platform and platformId are required' })
+    }
+
+    let where
+    switch (platform) {
+      case 'telegram':
+        where = eq(users.telegramId, platformId as string)
+        break
+      case 'discord':
+        where = eq(users.discordId, platformId as string)
+        break
+      case 'github':
+        where = eq(users.githubUsername, platformId as string)
+        break
+      default:
+        return res.status(400).json({ error: 'Invalid platform. Use: telegram, discord, github' })
+    }
+
+    const user = await db.query.users.findFirst({ where })
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found for this platform ID' })
+    }
+
+    res.json({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      telegramId: user.telegramId,
+      discordId: user.discordId,
+      githubUsername: user.githubUsername,
+      role: user.role,
+    })
+  } catch (error) {
+    console.error('Error resolving user:', error)
+    res.status(500).json({ error: 'Failed to resolve user' })
+  }
+})
+
 // GET /api/quint/projects/:id/variables/bundle — Get all project vars (decrypted)
 quintRouter.get('/projects/:id/variables/bundle', async (req, res) => {
   try {

@@ -83,6 +83,10 @@ export const users = pgTable('users', {
   name: varchar('name', { length: 255 }),
   passwordHash: text('password_hash'),
   githubToken: text('github_token'),
+  telegramId: text('telegram_id'),
+  discordId: text('discord_id'),
+  githubUsername: text('github_username'),
+  role: text('role').default('member'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
