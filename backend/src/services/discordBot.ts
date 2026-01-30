@@ -1,0 +1,331 @@
+import WebSocket from 'ws'
+
+interface DiscordMessage {
+  op: number
+  d?: any
+  s?: number
+  t?: string
+}
+
+interface DiscordPayload {
+  id: string
+  channel_id: string
+  author: {
+    id: string
+    bot?: boolean
+  }
+  content: string
+}
+
+class DiscordBot {
+  private ws: WebSocket | null = null
+  private heartbeatInterval: NodeJS.Timeout | null = null
+  private sequence: number | null = null
+  private sessionId: string | null = null
+  private botToken: string
+  private isReconnecting = false
+  
+  // Channel IDs for auto-moderation
+  private readonly MONITORED_CHANNELS = [
+    '1466751092086931551', // #bug-reports
+    '1466751093907394742', // #feature-requests
+  ]
+
+  constructor() {
+    const token = process.env.DISCORD_BOT_TOKEN
+    if (!token) {
+      throw new Error('DISCORD_BOT_TOKEN environment variable is required')
+    }
+    this.botToken = token
+  }
+
+  public start(): void {
+    console.log('[DiscordBot] Starting Discord gateway bot...')
+    this.connect()
+  }
+
+  public stop(): void {
+    console.log('[DiscordBot] Stopping Discord gateway bot...')
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval)
+      this.heartbeatInterval = null
+    }
+    if (this.ws) {
+      this.ws.close(1000, 'Bot stopping')
+      this.ws = null
+    }
+  }
+
+  private connect(): void {
+    this.ws = new WebSocket('wss://gateway.discord.gg/?v=10&encoding=json')
+    
+    this.ws.on('open', () => {
+      console.log('[DiscordBot] Connected to Discord gateway')
+    })
+
+    this.ws.on('message', (data: Buffer) => {
+      try {
+        const message: DiscordMessage = JSON.parse(data.toString())
+        this.handleMessage(message)
+      } catch (error) {
+        console.error('[DiscordBot] Failed to parse message:', error)
+      }
+    })
+
+    this.ws.on('close', (code: number, reason: Buffer) => {
+      console.log(`[DiscordBot] Connection closed: ${code} ${reason.toString()}`)
+      this.cleanup()
+      
+      if (!this.isReconnecting && code !== 1000) {
+        console.log('[DiscordBot] Attempting to reconnect in 5 seconds...')
+        this.isReconnecting = true
+        setTimeout(() => {
+          this.isReconnecting = false
+          this.connect()
+        }, 5000)
+      }
+    })
+
+    this.ws.on('error', (error: Error) => {
+      console.error('[DiscordBot] WebSocket error:', error)
+    })
+  }
+
+  private cleanup(): void {
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval)
+      this.heartbeatInterval = null
+    }
+  }
+
+  private handleMessage(message: DiscordMessage): void {
+    const { op, d, s, t } = message
+
+    // Update sequence number
+    if (s !== null && s !== undefined) {
+      this.sequence = s
+    }
+
+    switch (op) {
+      case 10: // HELLO
+        this.handleHello(d)
+        break
+      
+      case 11: // HEARTBEAT_ACK
+        console.log('[DiscordBot] Heartbeat acknowledged')
+        break
+      
+      case 0: // DISPATCH
+        this.handleDispatch(t!, d)
+        break
+      
+      case 1: // HEARTBEAT
+        this.sendHeartbeat()
+        break
+      
+      case 7: // RECONNECT
+        console.log('[DiscordBot] Discord requested reconnection')
+        this.reconnect()
+        break
+      
+      case 9: // INVALID_SESSION
+        console.log('[DiscordBot] Invalid session, reidentifying...')
+        this.sessionId = null
+        setTimeout(() => this.identify(), 5000)
+        break
+      
+      default:
+        console.log(`[DiscordBot] Unknown opcode: ${op}`)
+    }
+  }
+
+  private handleHello(data: any): void {
+    console.log(`[DiscordBot] Received HELLO, heartbeat interval: ${data.heartbeat_interval}ms`)
+    
+    // Start heartbeating
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval)
+    }
+    this.heartbeatInterval = setInterval(() => {
+      this.sendHeartbeat()
+    }, data.heartbeat_interval)
+    
+    // Identify or resume
+    if (this.sessionId) {
+      this.resume()
+    } else {
+      this.identify()
+    }
+  }
+
+  private handleDispatch(eventType: string, data: any): void {
+    switch (eventType) {
+      case 'READY':
+        console.log(`[DiscordBot] Ready! Logged in as ${data.user.username}#${data.user.discriminator}`)
+        this.sessionId = data.session_id
+        break
+      
+      case 'MESSAGE_CREATE':
+        this.handleMessageCreate(data)
+        break
+      
+      case 'RESUMED':
+        console.log('[DiscordBot] Session resumed successfully')
+        break
+      
+      default:
+        // Ignore other events
+        break
+    }
+  }
+
+  private async handleMessageCreate(message: DiscordPayload): Promise<void> {
+    // Ignore bot messages
+    if (message.author.bot) {
+      return
+    }
+
+    // Only monitor specific channels
+    if (!this.MONITORED_CHANNELS.includes(message.channel_id)) {
+      return
+    }
+
+    console.log(`[DiscordBot] User message detected in monitored channel: ${message.channel_id}`)
+    
+    try {
+      // Delete the message
+      await this.deleteMessage(message.channel_id, message.id)
+      
+      // Send DM to user
+      await this.sendUserDM(message.author.id, 
+        'In dit kanaal kun je alleen `/bug` of `/feature` gebruiken om meldingen te doen. Je bericht is verwijderd.'
+      )
+      
+      console.log(`[DiscordBot] Deleted message and sent DM to user ${message.author.id}`)
+    } catch (error) {
+      console.error('[DiscordBot] Error handling message moderation:', error)
+    }
+  }
+
+  private async deleteMessage(channelId: string, messageId: string): Promise<void> {
+    const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`, {
+      method: 'DELETE',
+      headers: {
+        'Authorization': `Bot ${this.botToken}`,
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+    })
+
+    if (!response.ok) {
+      throw new Error(`Failed to delete message: ${response.status} ${response.statusText}`)
+    }
+  }
+
+  private async sendUserDM(userId: string, content: string): Promise<void> {
+    // Create DM channel
+    const dmResponse = await fetch('https://discord.com/api/v10/users/@me/channels', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${this.botToken}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+      body: JSON.stringify({
+        recipient_id: userId,
+      }),
+    })
+
+    if (!dmResponse.ok) {
+      throw new Error(`Failed to create DM channel: ${dmResponse.status} ${dmResponse.statusText}`)
+    }
+
+    const dmChannel = await dmResponse.json() as { id: string }
+
+    // Send message to DM channel
+    const messageResponse = await fetch(`https://discord.com/api/v10/channels/${dmChannel.id}/messages`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${this.botToken}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+      body: JSON.stringify({
+        content,
+      }),
+    })
+
+    if (!messageResponse.ok) {
+      throw new Error(`Failed to send DM: ${messageResponse.status} ${messageResponse.statusText}`)
+    }
+  }
+
+  private identify(): void {
+    console.log('[DiscordBot] Sending IDENTIFY')
+    this.send({
+      op: 2,
+      d: {
+        token: this.botToken,
+        intents: (1 << 9) | (1 << 15), // GUILD_MESSAGES + MESSAGE_CONTENT
+        properties: {
+          os: 'linux',
+          browser: 'codevier-opshub',
+          device: 'codevier-opshub',
+        },
+      },
+    })
+  }
+
+  private resume(): void {
+    console.log('[DiscordBot] Sending RESUME')
+    this.send({
+      op: 6,
+      d: {
+        token: this.botToken,
+        session_id: this.sessionId,
+        seq: this.sequence,
+      },
+    })
+  }
+
+  private sendHeartbeat(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.send({
+        op: 1,
+        d: this.sequence,
+      })
+    }
+  }
+
+  private reconnect(): void {
+    if (this.ws) {
+      this.ws.close(1000, 'Reconnecting')
+    }
+  }
+
+  private send(data: any): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(data))
+    }
+  }
+}
+
+// Singleton instance
+let discordBot: DiscordBot | null = null
+
+export function startDiscordBot(): void {
+  if (!discordBot) {
+    try {
+      discordBot = new DiscordBot()
+      discordBot.start()
+    } catch (error) {
+      console.error('[DiscordBot] Failed to start:', error)
+    }
+  }
+}
+
+export function stopDiscordBot(): void {
+  if (discordBot) {
+    discordBot.stop()
+    discordBot = null
+  }
+}

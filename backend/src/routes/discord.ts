@@ -3,6 +3,7 @@ import { verifyKey } from 'discord-interactions'
 import { db } from '../db/index.js'
 import { bugReports, projects, users, supportCodes } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
+import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
 
 const router = Router()
 
@@ -235,7 +236,7 @@ router.post('/interactions', async (req, res) => {
         } as any).returning()
 
         // Build PUBLIC embed (no email, no support code — privacy)
-        const reportRef = report.id?.substring(0, 8)
+        const reportRef = formatReportNumber(type, report.reportNumber!)
         const color = isVerified 
           ? (isBug ? 0x238636 : 0x3498db)
           : 0xf0883e
@@ -260,7 +261,7 @@ router.post('/interactions', async (req, res) => {
         }
 
         const publicEmbed: any = {
-          title: `${emoji} ${label} #${reportRef}`,
+          title: `${emoji} ${label} ${reportRef}`,
           description: fields.description.substring(0, 500),
           color,
           fields: publicFields,
@@ -276,7 +277,7 @@ router.post('/interactions', async (req, res) => {
           description: `Je ${isBug ? 'bug report' : 'feature request'} is ontvangen.`,
           color: 0x238636,
           fields: [
-            { name: 'Referentie', value: `#${reportRef}`, inline: true },
+            { name: 'Referentie', value: reportRef, inline: true },
             { name: 'Email', value: fields.email, inline: true },
             { name: 'Status', value: statusText, inline: true },
           ],
@@ -378,6 +379,23 @@ router.post('/interactions', async (req, res) => {
           .where(eq(bugReports.id, reportId))
           .returning()
 
+        if (!updated) {
+          return res.json({
+            type: 4,
+            data: { content: '❌ Report niet gevonden.', flags: 64 }
+          })
+        }
+
+        // Send DM to reporter about status change
+        const updatedReportType = (updated as any).type || 'bug'
+        const reportRef = formatReportNumber(updatedReportType, updated.reportNumber!)
+        const dmMessage = isApprove 
+          ? DM_MESSAGES.approved(updatedReportType, reportRef)
+          : DM_MESSAGES.rejected(updatedReportType, reportRef)
+        
+        // Send DM (async, don't wait)
+        dmReporter(updated.reporterDiscordId, dmMessage).catch(console.error)
+
         if (isApprove && updated) {
           const project = updated.projectId
             ? await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
@@ -393,9 +411,9 @@ router.post('/interactions', async (req, res) => {
         const statusField = isApprove
           ? `✅ Goedgekeurd door <@${clickerUserId}>`
           : `❌ Afgewezen door <@${clickerUserId}>`
-        const reportType = (updated as any).type || 'bug'
+        const buttonReportType = (updated as any).type || 'bug'
         const color = isApprove 
-          ? (reportType === 'bug' ? 0x238636 : 0x3498db)  // green for bugs, blue for features
+          ? (buttonReportType === 'bug' ? 0x238636 : 0x3498db)  // green for bugs, blue for features
           : 0xda3633  // red for rejected
         const footerText = isApprove ? 'Wordt getriaged door Quint' : 'Afgewezen'
 

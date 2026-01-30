@@ -516,6 +516,7 @@ export const bugReportTypeEnum = pgEnum('bug_report_type', ['bug', 'feature'])
 export const bugReports = pgTable('bug_reports', {
   id: uuid('id').primaryKey().defaultRandom(),
   type: bugReportTypeEnum('type').default('bug').notNull(),
+  reportNumber: integer('report_number').notNull(),
   projectId: uuid('project_id').references(() => projects.id),
   reporterDiscordId: text('reporter_discord_id').notNull(),
   reporterDiscordName: text('reporter_discord_name'),
@@ -577,7 +578,7 @@ export const projectVariables = pgTable('project_variables', {
 // Verification codes for external bug/feature reporters
 // ============================================
 export const supportCodes = pgTable('support_codes', {
-  id: integer('id').primaryKey(),
+  id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id').references(() => projects.id).notNull(),
   code: text('code').notNull().unique(),
   userEmail: text('user_email').notNull(),

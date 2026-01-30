@@ -21,6 +21,7 @@ import { platformLinksRouter } from './routes/platformLinks.js'
 import { discordRouter } from './routes/discord.js'
 import { supportCodesRouter } from './routes/supportCodes.js'
 import { optionalAuth } from './middleware/auth.js'
+import { startDiscordBot } from './services/discordBot.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -87,4 +88,12 @@ app.use(
 app.listen(PORT, () => {
   console.log(`🚀 CodeVier Ops Hub backend running on http://localhost:${PORT}`)
   console.log(`📊 Health check: http://localhost:${PORT}/health`)
+  
+  // Start Discord bot for auto-moderation
+  if (process.env.DISCORD_BOT_TOKEN) {
+    console.log('🤖 Starting Discord bot for auto-moderation...')
+    startDiscordBot()
+  } else {
+    console.warn('⚠️  DISCORD_BOT_TOKEN not found, Discord bot will not start')
+  }
 })

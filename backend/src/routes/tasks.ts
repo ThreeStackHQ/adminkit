@@ -1,9 +1,10 @@
 import { Router } from 'express'
-import { db, tasks, projects, epics } from '../db/index.js'
+import { db, tasks, projects, epics, bugReports } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
+import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
 
 export const tasksRouter = Router()
 
@@ -185,6 +186,11 @@ tasksRouter.patch('/:id', async (req, res) => {
       await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, id))
     }
 
+    // Check if this task is linked to a bug report and notify the reporter
+    if (validation.data.status) {
+      await notifyReporterOfTaskStatusChange(id, validation.data.status)
+    }
+
     res.json(updated)
   } catch (error) {
     console.error('Error updating task:', error)
@@ -257,9 +263,37 @@ tasksRouter.patch('/:id/status', async (req, res) => {
       await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, id))
     }
 
+    // Check if this task is linked to a bug report and notify the reporter
+    await notifyReporterOfTaskStatusChange(id, status)
+
     res.json(updated)
   } catch (error) {
     console.error('Error updating task status:', error)
     res.status(500).json({ error: 'Failed to update task status' })
   }
 })
+
+// Helper function to notify bug report reporters when linked task status changes
+async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: string): Promise<void> {
+  try {
+    // Check if this task is linked to any bug reports
+    const linkedReports = await db.query.bugReports.findMany({
+      where: eq(bugReports.taskId, taskId),
+    })
+
+    // Send DM to each reporter
+    for (const report of linkedReports) {
+      const reportType = report.type || 'bug'
+      const reportRef = formatReportNumber(reportType, report.reportNumber!)
+      const message = DM_MESSAGES.taskUpdate(reportType, reportRef, newStatus)
+      
+      // Send DM (async, don't wait or fail if it doesn't work)
+      dmReporter(report.reporterDiscordId, message).catch((error) => {
+        console.error(`[tasks] Failed to notify reporter ${report.reporterDiscordId} about task status change:`, error)
+      })
+    }
+  } catch (error) {
+    console.error('[tasks] Error checking for linked bug reports:', error)
+    // Don't throw - this is a nice-to-have feature, shouldn't break the main flow
+  }
+}
