@@ -3,7 +3,20 @@ import path from 'path'
 
 const WHISPER_URL = process.env.WHISPER_SERVICE_URL || 'http://10.0.1.1:5555'
 
-export async function transcribeAudio(audioPath: string, language: string = 'nl'): Promise<any> {
+interface TranscriptSegment {
+  start: number
+  end: number
+  text: string
+}
+
+interface TranscriptResult {
+  language: string
+  language_probability: number
+  duration: number
+  segments: TranscriptSegment[]
+}
+
+export async function transcribeAudio(audioPath: string, language: string = 'nl'): Promise<TranscriptResult> {
   console.log('[Whisper] Transcribing: %s (language: %s)', audioPath, language)
 
   const fileBuffer = readFileSync(audioPath)
@@ -20,11 +33,11 @@ export async function transcribeAudio(audioPath: string, language: string = 'nl'
   })
 
   if (!response.ok) {
-    const text = await response.text().catch(() => 'Unknown error')
-    throw new Error('Whisper service error ' + response.status + ': ' + text)
+    const errText = await response.text().catch(() => 'Unknown error')
+    throw new Error('Whisper service error ' + response.status + ': ' + errText)
   }
 
-  const result = await response.json()
+  const result = await response.json() as TranscriptResult
   const segCount = result.segments ? result.segments.length : 0
   const dur = result.duration ? result.duration.toFixed(1) : '?'
   console.log('[Whisper] Done: %d segments, %ss', segCount, dur)

@@ -80,7 +80,7 @@ router.post('/upload', upload.single('audio'), async (req, res) => {
       status: 'uploaded',
       language,
       projectId,
-    }).returning()
+    } as any).returning()
 
     res.json({ meeting, message: 'Upload successful, transcription starting...' })
 
@@ -112,7 +112,7 @@ router.post('/:id/confirm', async (req, res) => {
     for (const item of items) {
       if (!item.confirmed) {
         await db.update(meetingActionItems)
-          .set({ status: 'rejected' })
+          .set({ status: 'rejected' } as any)
           .where(eq(meetingActionItems.id, item.id))
         continue
       }
@@ -135,10 +135,10 @@ router.post('/:id/confirm', async (req, res) => {
         status: 'todo',
         projectId: meeting.projectId,
         isCodeTask: false,
-      }).returning()
+      } as any).returning()
 
       await db.update(meetingActionItems)
-        .set({ status: 'created', taskId: task.id })
+        .set({ status: 'created', taskId: task.id } as any)
         .where(eq(meetingActionItems.id, item.id))
 
       created.push(task)
@@ -146,7 +146,7 @@ router.post('/:id/confirm', async (req, res) => {
 
     // Update meeting status
     await db.update(meetings)
-      .set({ status: 'completed', updatedAt: new Date() })
+      .set({ status: 'completed', updatedAt: new Date() } as any)
       .where(eq(meetings.id, req.params.id))
 
     res.json({ success: true, tasksCreated: created.length, tasks: created })
@@ -181,7 +181,7 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
   try {
     // Step 1: Transcribe
     await db.update(meetings)
-      .set({ status: 'transcribing', updatedAt: new Date() })
+      .set({ status: 'transcribing', updatedAt: new Date() } as any)
       .where(eq(meetings.id, meetingId))
 
     const transcript = await transcribeAudio(audioPath, language)
@@ -195,12 +195,12 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
         transcriptSegments: transcript.segments,
         audioDuration: transcript.duration,
         updatedAt: new Date(),
-      })
+      } as any)
       .where(eq(meetings.id, meetingId))
 
     // Step 2: Analyze with AI
     await db.update(meetings)
-      .set({ status: 'analyzing', updatedAt: new Date() })
+      .set({ status: 'analyzing', updatedAt: new Date() } as any)
       .where(eq(meetings.id, meetingId))
 
     const analysis = await analyzeMeetingTranscript(fullText)
@@ -211,7 +211,7 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
         summary: analysis.summary,
         status: 'reviewed',
         updatedAt: new Date(),
-      })
+      } as any)
       .where(eq(meetings.id, meetingId))
 
     // Store action items
@@ -225,7 +225,7 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
           deadline: item.deadline || null,
           priority: item.priority || 'medium',
           status: 'pending',
-        })
+        } as any)
       }
     }
 
@@ -233,7 +233,7 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
   } catch (error: any) {
     console.error(`[Meetings] Processing error for ${meetingId}:`, error)
     await db.update(meetings)
-      .set({ status: 'error', updatedAt: new Date() })
+      .set({ status: 'error', updatedAt: new Date() } as any)
       .where(eq(meetings.id, meetingId))
       .catch(() => {})
   }
