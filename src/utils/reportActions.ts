@@ -1,0 +1,115 @@
+import { db } from '../db/index.js'
+import { bugReports, projects, tasks } from '../db/schema.js'
+import { eq } from 'drizzle-orm'
+import { dmReporter, formatReportNumber, DM_MESSAGES } from './discordDm.js'
+import * as discordNotifier from '../services/discordNotifier.js'
+
+const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
+
+export async function approveReport(reportId: string, approverId: string) {
+  // Update report status
+  const [updated] = await db.update(bugReports)
+    .set({ 
+      status: 'approved' as any, 
+      approvedBy: approverId, 
+      updatedAt: new Date() 
+    } as any)
+    .where(eq(bugReports.id, reportId))
+    .returning()
+
+  if (!updated) {
+    throw new Error('Report not found')
+  }
+
+  // Send DM to reporter about approval
+  const updatedReportType = (updated as any).type || 'bug'
+  const reportRef = (updated as any).displayId || formatReportNumber(updatedReportType, updated.reportNumber!)
+  const dmMessage = DM_MESSAGES.approved(updatedReportType, reportRef)
+  
+  // Send DM (async, don't wait)
+  dmReporter(updated.reporterDiscordId, dmMessage).catch(console.error)
+
+  // Get project info
+  const project = updated.projectId
+    ? await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    : null
+
+  // Post to project #issues channel
+  discordNotifier.notifyBugReportApproved(updated, project).catch(console.error)
+
+  // Notify Quint to analyze the report and create a proper task
+  // Quint will analyze the description, screenshots, and create a well-written task
+  const attachments = (updated as any).attachments || []
+  
+  try {
+    await notifyQuintReport(updated, project, {
+      description: updated.description,
+      steps: updated.stepsToReproduce || '',
+      email: updated.reporterEmail,
+      project: project?.name || 'Unknown',
+      attachments: attachments,
+    }, updatedReportType)
+
+    console.log(`[Reports] Notified Quint for report ${reportRef} — Quint will create the task`)
+    return { report: updated, task: null }
+  } catch (e: any) {
+    console.error('[Reports] Failed to notify Quint:', e.message)
+    // Don't throw — report is still approved even if Quint notification fails
+    return { report: updated, task: null }
+  }
+}
+
+export async function rejectReport(reportId: string, rejecterId: string, reason?: string) {
+  // Update report status
+  const [updated] = await db.update(bugReports)
+    .set({ 
+      status: 'rejected' as any, 
+      approvedBy: rejecterId, 
+      updatedAt: new Date() 
+    } as any)
+    .where(eq(bugReports.id, reportId))
+    .returning()
+
+  if (!updated) {
+    throw new Error('Report not found')
+  }
+
+  // Send DM to reporter about rejection
+  const updatedReportType = (updated as any).type || 'bug'
+  const reportRef = (updated as any).displayId || formatReportNumber(updatedReportType, updated.reportNumber!)
+  const dmMessage = DM_MESSAGES.rejected(updatedReportType, reportRef)
+  
+  // Send DM (async, don't wait)
+  dmReporter(updated.reporterDiscordId, dmMessage).catch(console.error)
+
+  return updated
+}
+
+async function notifyQuintReport(report: any, project: any, fields: any, type: string) {
+  if (!QUINT_WEBHOOK_URL) return
+  try {
+    await fetch(QUINT_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: type === 'feature' ? 'feature_request' : 'bug_report',
+        reportId: report.id,
+        reportNumber: report.reportNumber,
+        displayId: report.displayId || null,
+        project: project?.name || fields.project,
+        projectId: project?.id,
+        description: fields.description || report.description,
+        stepsToReproduce: fields.steps || report.stepsToReproduce,
+        reporterEmail: fields.email || report.reporterEmail,
+        reporterDiscord: report.reporterDiscordName,
+        attachments: fields.attachments || [],
+        // Quint should: analyze the report + screenshots, create a proper task 
+        // with a good title and description, and link it to this report
+        action: 'create_task',
+      }),
+      signal: AbortSignal.timeout(5000),
+    })
+  } catch (e: any) {
+    console.error('[Reports] Failed to notify Quint:', e.message)
+  }
+}
