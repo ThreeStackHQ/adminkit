@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '@/lib/api'
+import { QuintStatusWidget } from '@/components/quint/QuintStatusWidget'
 
 interface NavItem {
   name: string

@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { db, activityLog } from '../db/index.js'
 import { eq, desc } from 'drizzle-orm'
+import { eventBus } from '../services/eventBus.js'
 
 export const activityRouter = Router()
 

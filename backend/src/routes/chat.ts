@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
 import pool from '../db/pool.js'
 import { sendTelegramMessage } from '../services/telegramBot.js'
+import { setQuintStatus, setQuintStatusWithReset } from '../services/quintStatus.js'
 
 export const chatRouter = Router()
 
@@ -468,12 +469,28 @@ chatRouter.post('/', async (req, res) => {
 
     console.log(`[Chat] Sending to Quint: "${fullMessage.substring(0, 100)}..."`)
 
+    // Track Quint status: thinking
+    setQuintStatus({
+      status: 'thinking',
+      platform: 'opshub',
+      activity: 'Denkt na...',
+      user: req.user?.name || req.user?.email || undefined,
+    })
+
     const rawResponse = await sendToQuint(fullMessage, sessionKey)
 
     // Process cross-platform send commands
     const response = await processResponseActions(rawResponse)
 
     console.log(`[Chat] Quint responded: "${response.substring(0, 100)}..."`)
+
+    // Track Quint status: chatting, then auto-reset to idle
+    setQuintStatusWithReset({
+      status: 'chatting',
+      platform: 'opshub',
+      activity: 'Chat met ' + (req.user?.name || req.user?.email || 'iemand'),
+      user: req.user?.name || req.user?.email || undefined,
+    }, 10_000)
 
     res.json({
       response,

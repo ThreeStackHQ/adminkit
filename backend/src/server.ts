@@ -29,6 +29,7 @@ import { notificationsRouter } from './routes/notifications.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 import { startTelegramBot } from './services/telegramBot.js'
+import { setupWebSocket } from './services/wsServer.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -98,7 +99,7 @@ app.use(
 )
 
 // Start server
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`🚀 CodeVier Ops Hub backend running on http://localhost:${PORT}`)
   console.log(`📊 Health check: http://localhost:${PORT}/health`)
   
@@ -117,4 +118,7 @@ app.listen(PORT, () => {
   } else {
     console.warn('⚠️  QUINT_TELEGRAM_BOT_TOKEN not found, Telegram bot will not start')
   }
+
+  // Attach WebSocket server for live dashboard
+  setupWebSocket(server)
 })

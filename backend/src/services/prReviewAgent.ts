@@ -13,6 +13,7 @@
  */
 
 import { sendToQuint } from '../routes/chat.js'
+import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 import { db, notifications, users } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import * as settings from './platformSettingsService.js'
@@ -143,6 +144,13 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
     const reviewPrompt = buildReviewPrompt(pr, repo, diff)
     const sessionKey = `agent:main:pr-review:${prNumber}`
 
+    // Track Quint status: reviewing
+    setQuintStatus({
+      status: 'reviewing',
+      platform: null,
+      activity: `Reviewing PR #${prNumber}: ${pr.title}`,
+    })
+
     console.log(`[PRReview] Sending to Quint (${reviewPrompt.length} chars)...`)
     const reviewText = await sendToQuint(reviewPrompt, sessionKey)
 
@@ -161,6 +169,13 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
 
     // Record for rate limiting
     recordReview(prKey)
+
+    // Reset status after review
+    setQuintStatusWithReset({
+      status: 'chatting',
+      platform: null,
+      activity: `Review gepost op PR #${prNumber}`,
+    }, 10_000)
 
     console.log(`[PRReview] ✅ Review complete for ${prKey}`)
   } catch (error: any) {

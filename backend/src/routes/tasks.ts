@@ -6,6 +6,7 @@ import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportEmbed } from '../utils/discordDm.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
+import { eventBus } from '../services/eventBus.js'
 
 export const tasksRouter = Router()
 
@@ -148,6 +149,9 @@ tasksRouter.post('/', async (req, res) => {
       } as any)
       .returning()
 
+    // Emit to live dashboard
+    eventBus.emit('tasks', { action: 'created', task: newTask })
+
     // Sync to GitHub (async, non-blocking)
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
@@ -192,6 +196,9 @@ tasksRouter.patch('/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Task not found' })
     }
+
+    // Emit to live dashboard
+    eventBus.emit('tasks', { action: 'updated', task: updated })
 
     // Sync to GitHub (async, non-blocking)
     githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
@@ -269,6 +276,9 @@ tasksRouter.patch('/:id/status', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Task not found' })
     }
+
+    // Emit to live dashboard
+    eventBus.emit('tasks', { action: 'updated', task: updated })
 
     // Sync status change to GitHub (async, non-blocking)
     githubSync.syncTaskUpdated(id, { status }).catch(() => {})

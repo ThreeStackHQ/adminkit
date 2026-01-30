@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import pool from '../db/pool.js'
 import * as discordNotifier from '../services/discordNotifier.js'
+import { eventBus } from '../services/eventBus.js'
 
 export const deploysRouter = Router()
 
@@ -25,6 +26,17 @@ deploysRouter.post('/deploy', async (req, res) => {
 
     const project = await findProjectByUuid(appUuid)
     const appLabel = getAppLabel(project, appUuid, appName)
+
+    // Emit to live dashboard
+    eventBus.emit('deploys', {
+      deploy: {
+        app: appLabel,
+        status: deployStatus,
+        commit: commit?.substring(0, 7),
+        projectName: project?.name,
+        timestamp: new Date().toISOString(),
+      },
+    })
 
     await discordNotifier.notifyDeploy(project, {
       app: appLabel,

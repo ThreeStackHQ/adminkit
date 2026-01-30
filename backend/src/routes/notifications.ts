@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import pool from '../db/pool.js'
+import { eventBus } from '../services/eventBus.js'
 
 export const notificationsRouter = Router()
 
@@ -138,6 +139,9 @@ notificationsRouter.post('/', async (req, res) => {
                  source, source_url AS "sourceUrl", read, created_at AS "createdAt"`,
       [userId, title, message, notifType, source || null, sourceUrl || null]
     )
+
+    // Emit to live dashboard
+    eventBus.emit('notifications', { notification: rows[0] })
 
     res.status(201).json(rows[0])
   } catch (error: any) {

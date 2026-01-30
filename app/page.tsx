@@ -1,106 +1,210 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
-import { StatCard } from '@/components/dashboard/StatCard'
-import { ActivityList } from '@/components/dashboard/ActivityList'
+import { useEffect, useState, useCallback, useRef } from 'react'
+import { StatsCards } from '@/components/dashboard/StatsCards'
+import { TaskBoard } from '@/components/dashboard/TaskBoard'
+import { ActiveSessions } from '@/components/dashboard/ActiveSessions'
+import { RecentDeploys } from '@/components/dashboard/RecentDeploys'
+import { ActivityFeed } from '@/components/dashboard/ActivityFeed'
+import { LiveIndicator } from '@/components/dashboard/LiveIndicator'
+import { QuintStatusWidget } from '@/components/quint/QuintStatusWidget'
+import { useWebSocket } from '@/lib/useWebSocket'
 import { apiFetch } from '@/lib/api'
 import { usePageContext } from '@/lib/usePageContext'
-import { useAutoRefresh } from '@/lib/useAutoRefresh'
 import Link from 'next/link'
 
-interface Stats {
+interface LiveStats {
   activeProjects: number
-  provisioningProjects: number
   totalProjects: number
   openTasks: number
   criticalTasks: number
-  completedTasks: number
-  totalTasks: number
-  inProgressEpics: number
-  totalEpics: number
+  activeSessions: number
+  pendingReports: number
+  boardTasks: BoardTask[]
+  sessionsData: SessionData[]
+}
+
+interface BoardTask {
+  id: string
+  title: string
+  status: string
+  priority: string
+  displayId: string | null
+  projectName: string | null
+  projectSlug: string | null
+  assigneeName: string | null
+}
+
+interface SessionData {
+  id: string
+  action: string
+  message: string | null
+  targetUserName: string
+  sourcePlatform: string | null
+  createdAt: string
+}
+
+interface ActivityEntry {
+  id: string
+  action: string
+  details: Record<string, any> | null
+  createdAt: string
+  user: { id: string; name: string; email: string } | null
+  project: { id: string; name: string; slug: string } | null
+}
+
+interface DeployEvent {
+  app: string
+  status: 'started' | 'success' | 'failed'
+  commit?: string
+  projectName?: string
+  timestamp: string
 }
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState<Stats | null>(null)
+  const [stats, setStats] = useState<LiveStats | null>(null)
+  const [activities, setActivities] = useState<ActivityEntry[]>([])
+  const [deploys, setDeploys] = useState<DeployEvent[]>([])
+  const [activitiesLoading, setActivitiesLoading] = useState(true)
 
-  usePageContext({
-    extra: stats ? {
-      activeProjects: String(stats.activeProjects),
-      openTasks: String(stats.openTasks),
-      criticalTasks: String(stats.criticalTasks),
-    } : undefined,
-  }, [stats])
+  // WebSocket for live updates
+  const { lastMessage, connected } = useWebSocket([
+    'tasks',
+    'activity',
+    'deploys',
+    'sessions',
+    'notifications',
+  ])
 
+  usePageContext(
+    {
+      extra: stats
+        ? {
+            activeProjects: String(stats.activeProjects),
+            openTasks: String(stats.openTasks),
+            criticalTasks: String(stats.criticalTasks),
+          }
+        : undefined,
+    },
+    [stats]
+  )
+
+  // Initial data load
   const loadStats = useCallback(() => {
-    apiFetch<Stats>('/api/stats').then(setStats).catch(console.error)
+    apiFetch<LiveStats>('/api/stats/live').then(setStats).catch(console.error)
   }, [])
 
-  useEffect(() => { loadStats() }, [loadStats])
-  useAutoRefresh(loadStats)
+  const loadActivities = useCallback(() => {
+    apiFetch<ActivityEntry[]>('/api/activity?limit=30')
+      .then(setActivities)
+      .catch(console.error)
+      .finally(() => setActivitiesLoading(false))
+  }, [])
+
+  useEffect(() => {
+    loadStats()
+    loadActivities()
+  }, [loadStats, loadActivities])
+
+  // Poll every 30s as fallback
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadStats()
+      loadActivities()
+    }, 30000)
+    return () => clearInterval(interval)
+  }, [loadStats, loadActivities])
+
+  // Process WebSocket messages
+  const prevMessageRef = useRef(lastMessage)
+  useEffect(() => {
+    if (!lastMessage || lastMessage === prevMessageRef.current) return
+    prevMessageRef.current = lastMessage
+
+    const { channel, data } = lastMessage
+
+    if (channel === 'tasks') {
+      // Refresh stats and board on task changes
+      loadStats()
+    }
+
+    if (channel === 'activity' && data?.activity) {
+      setActivities((prev) => {
+        const entry: ActivityEntry = {
+          id: data.activity.id,
+          action: data.activity.action,
+          details: data.activity.details,
+          createdAt: data.activity.createdAt,
+          user: null,
+          project: null,
+        }
+        return [entry, ...prev].slice(0, 50)
+      })
+    }
+
+    if (channel === 'deploys' && data?.deploy) {
+      setDeploys((prev) => [data.deploy, ...prev].slice(0, 10))
+    }
+
+    if (channel === 'sessions') {
+      // Refresh stats to get updated sessions
+      loadStats()
+    }
+  }, [lastMessage, loadStats])
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="h-full flex flex-col overflow-hidden">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-center gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-          <p className="text-sm text-slate-400">
-            Overview of system performance and activities
-          </p>
+      <header className="shrink-0 flex flex-wrap justify-between items-center gap-4 px-6 py-4">
+        <div className="flex items-center gap-4">
+          <div className="flex flex-col gap-0.5">
+            <h1 className="text-xl font-bold text-white">Live Dashboard</h1>
+            <p className="text-xs text-slate-400">
+              Real-time overview of operations and team activity
+            </p>
+          </div>
+          <LiveIndicator connected={connected} />
         </div>
         <div className="flex items-center gap-3">
           <Link
             href="/projects"
-            className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
+            className="flex items-center gap-2 h-8 px-3 bg-primary hover:bg-blue-600 text-white rounded-lg text-xs font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
           >
-            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span className="material-symbols-outlined text-[16px]">add</span>
             New Project
           </Link>
         </div>
       </header>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard
-          title="Active Projects"
-          value={stats?.activeProjects?.toString() ?? '...'}
-          change={`${stats?.totalProjects ?? 0} total`}
-          changeType="neutral"
-          icon="folder"
-          chartColor="#3c83f6"
-          chartPath="M0 35 Q 20 20 40 30 T 100 5"
-        />
-        <StatCard
-          title="Open Tasks"
-          value={stats?.openTasks?.toString() ?? '...'}
-          change={`${stats?.criticalTasks ?? 0} Critical`}
-          changeType={stats?.criticalTasks ? 'warning' : 'neutral'}
-          icon="task_alt"
-          chartColor="#a855f7"
-          chartPath="M0 20 L 15 25 L 30 15 L 45 28 L 60 10 L 75 20 L 90 15 L 100 5"
-        />
-        <StatCard
-          title="In Progress Epics"
-          value={stats?.inProgressEpics?.toString() ?? '...'}
-          change={`${stats?.totalEpics ?? 0} total`}
-          changeType="neutral"
-          icon="rocket_launch"
-          chartColor="#3c83f6"
-          chartPath="M0 30 H 20 V 20 H 50 V 10 H 80 V 5 H 100"
-        />
-        <StatCard
-          title="Completed Tasks"
-          value={stats?.completedTasks?.toString() ?? '...'}
-          change={stats?.totalTasks ? `${Math.round((stats.completedTasks / stats.totalTasks) * 100)}%` : '0%'}
-          changeType="positive"
-          icon="check_circle"
-          chartColor="#22c55e"
-          chartPath="M0 35 C 20 35, 20 10, 40 15 C 60 20, 70 5, 100 10"
-        />
-      </div>
+      {/* Main Layout */}
+      <div className="flex-1 overflow-hidden flex">
+        {/* Left content area */}
+        <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-5">
+          {/* Quint Status + Stats Cards */}
+          <div className="flex gap-5 items-start">
+            <div className="flex-1">
+              <StatsCards stats={stats} />
+            </div>
+            <div className="hidden xl:block shrink-0 w-[180px]">
+              <QuintStatusWidget size="lg" />
+            </div>
+          </div>
 
-      {/* Recent Activity */}
-      <ActivityList />
+          {/* Task Board */}
+          <TaskBoard tasks={stats?.boardTasks || []} />
+
+          {/* Active Sessions */}
+          <ActiveSessions sessions={stats?.sessionsData || []} />
+
+          {/* Recent Deploys */}
+          <RecentDeploys deploys={deploys} />
+        </div>
+
+        {/* Right sidebar — Activity Feed */}
+        <div className="hidden lg:flex w-[320px] xl:w-[360px] shrink-0 border-l border-white/[0.06] bg-white/[0.01] backdrop-blur-xl flex-col overflow-hidden">
+          <ActivityFeed activities={activities} loading={activitiesLoading} />
+        </div>
+      </div>
     </div>
   )
 }

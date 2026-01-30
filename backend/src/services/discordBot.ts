@@ -4,6 +4,7 @@ import { bugReports, users } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 import { processAttachments } from '../utils/attachmentStorage.js'
 import { sendToQuint, processResponseActions } from '../routes/chat.js'
+import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 
 const BASE_URL = process.env.BASE_URL || 'https://api.codevier.com'
 
@@ -370,6 +371,15 @@ class DiscordBot {
       // Show typing indicator
       await this.triggerTyping(message.channel_id)
 
+      // Track Quint status: thinking
+      const username = user ? ((user as any).name || (user as any).email) : `Discord user ${userId}`
+      setQuintStatus({
+        status: 'thinking',
+        platform: 'discord',
+        activity: 'Denkt na...',
+        user: username,
+      })
+
       // Send to Quint
       const rawResponse = await sendToQuint(contextPrefix + content, sessionKey)
       const response = await processResponseActions(rawResponse)
@@ -381,6 +391,14 @@ class DiscordBot {
           await this.sendChannelMessage(message.channel_id, chunk)
         }
       }
+
+      // Track Quint status: chatting, then auto-reset
+      setQuintStatusWithReset({
+        status: 'chatting',
+        platform: 'discord',
+        activity: 'Chat met ' + username,
+        user: username,
+      }, 10_000)
 
       console.log(`[DiscordBot] DM response sent to ${userId}`)
     } catch (error: any) {

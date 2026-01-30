@@ -25,8 +25,47 @@ import { verifyToken } from '../middleware/auth.js'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
+import { eventBus } from '../services/eventBus.js'
+import { getQuintStatus, onQuintStatusChange } from '../services/quintStatus.js'
 
 export const quintRouter = Router()
+
+// ============================================
+// Quint Live Status (no auth — public)
+// ============================================
+
+// GET /api/quint/status — Current Quint state
+quintRouter.get('/status', (_req, res) => {
+  res.json(getQuintStatus())
+})
+
+// GET /api/quint/status/stream — SSE stream of state changes
+quintRouter.get('/status/stream', (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+  })
+
+  // Send current state immediately
+  res.write(`data: ${JSON.stringify(getQuintStatus())}\n\n`)
+
+  // Push updates
+  const unsubscribe = onQuintStatusChange((state) => {
+    res.write(`data: ${JSON.stringify(state)}\n\n`)
+  })
+
+  // Keep-alive every 30s
+  const keepAlive = setInterval(() => {
+    res.write(': keep-alive\n\n')
+  }, 30_000)
+
+  req.on('close', () => {
+    unsubscribe()
+    clearInterval(keepAlive)
+  })
+})
 
 // ============================================
 // Helper: JWT auth guard (for key management endpoints)
@@ -983,6 +1022,9 @@ quintRouter.post('/activity', async (req, res) => {
       } as any)
       .returning()
 
+    // Emit to live dashboard
+    eventBus.emit('activity', { activity: entry })
+
     res.status(201).json(entry)
   } catch (error) {
     console.error('Error logging activity:', error)
@@ -1452,6 +1494,9 @@ quintRouter.post('/task-assignments', async (req, res) => {
       } as any)
       .returning()
 
+    // Emit to live dashboard
+    eventBus.emit('sessions', { assignment: { ...created, targetUserName: targetUser.name } })
+
     // Log activity
     db.insert(activityLog)
       .values({
@@ -1548,6 +1593,9 @@ quintRouter.patch('/task-assignments/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Assignment not found or not yours' })
     }
+
+    // Emit to live dashboard
+    eventBus.emit('sessions', { assignment: updated })
 
     // Log activity
     db.insert(activityLog)

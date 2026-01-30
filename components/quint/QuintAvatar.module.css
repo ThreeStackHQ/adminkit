@@ -1,0 +1,359 @@
+/* ===============================
+   Quint Living Avatar — CSS Animations
+   =============================== */
+
+.avatarWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ---- Outer glow ring ---- */
+.glowRing {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--glow-rgb), 0.15) 0%, transparent 70%);
+  box-shadow: 0 0 20px 2px rgba(var(--glow-rgb), 0.2);
+  transition: background 500ms ease, box-shadow 500ms ease;
+}
+
+/* ---- Main orb ---- */
+.orb {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  border: 1.5px solid rgba(var(--glow-rgb), 0.3);
+  transition: border-color 500ms ease, opacity 500ms ease, transform 500ms ease;
+  z-index: 1;
+}
+
+.orbSleeping {
+  opacity: 0.6;
+}
+
+/* ---- Hologram gradient background ---- */
+.holoGradient {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 40% 30%,
+    rgba(var(--glow-rgb), 0.25) 0%,
+    rgba(var(--glow-rgb), 0.08) 50%,
+    rgba(15, 15, 25, 0.9) 100%
+  );
+  transition: background 500ms ease;
+}
+
+/* ---- Eyes container ---- */
+.eyes {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+  transition: transform 500ms ease;
+}
+
+/* ---- Individual eye ---- */
+.eye {
+  background: rgba(var(--glow-rgb), 0.9);
+  border-radius: 50%;
+  transition: all 500ms ease;
+  box-shadow: 0 0 6px 1px rgba(var(--glow-rgb), 0.5);
+}
+
+/* Eye states */
+.eyeNormal {
+  width: 6px;
+  height: 6px;
+}
+
+.eyeClosed {
+  width: 8px;
+  height: 1.5px;
+  border-radius: 1px;
+  opacity: 0.5;
+}
+
+.eyeLookUp {
+  width: 5px;
+  height: 5px;
+  transform: translateY(-3px);
+}
+
+.eyeSquint {
+  width: 7px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.eyeFocused {
+  width: 5px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.eyeWide {
+  width: 7px;
+  height: 7px;
+}
+
+/* ---- Blink animation ---- */
+.blink {
+  animation: blink 4s ease-in-out infinite;
+}
+
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+/* ---- Breathing (idle) ---- */
+.breathe {
+  animation: breathe 4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 20px 2px rgba(var(--glow-rgb), 0.15); }
+  50% { transform: scale(1.06); box-shadow: 0 0 30px 6px rgba(var(--glow-rgb), 0.25); }
+}
+
+/* ---- Pulse fast (thinking) ---- */
+.pulseFast {
+  animation: pulseFast 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseFast {
+  0%, 100% { box-shadow: 0 0 15px 2px rgba(var(--glow-rgb), 0.2); }
+  50% { box-shadow: 0 0 35px 8px rgba(var(--glow-rgb), 0.45); }
+}
+
+/* ---- Bounce (chatting) ---- */
+.bounce {
+  animation: bounce 2s ease-in-out infinite;
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-2px) scale(1.02); }
+  60% { transform: translateY(1px) scale(0.99); }
+}
+
+/* ---- Scanning (reviewing) ---- */
+.scan {
+  animation: scan 2.5s ease-in-out infinite;
+}
+
+.scanEye {
+  animation: scanMove 2.5s ease-in-out infinite;
+}
+
+@keyframes scan {
+  0%, 100% { box-shadow: 0 0 20px 3px rgba(var(--glow-rgb), 0.2); }
+  50% { box-shadow: 0 0 25px 5px rgba(var(--glow-rgb), 0.35); }
+}
+
+@keyframes scanMove {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+}
+
+/* ---- Matrix pulse (coding) ---- */
+.matrixPulse {
+  animation: matrixPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes matrixPulse {
+  0%, 100% { box-shadow: 0 0 15px 2px rgba(var(--glow-rgb), 0.2); }
+  25% { box-shadow: 0 0 25px 4px rgba(var(--glow-rgb), 0.4); }
+  50% { box-shadow: 0 0 18px 2px rgba(var(--glow-rgb), 0.15); }
+  75% { box-shadow: 0 0 30px 6px rgba(var(--glow-rgb), 0.35); }
+}
+
+/* ---- Expand/contract (assigning) ---- */
+.expandContract {
+  animation: expandContract 1.8s ease-in-out infinite;
+}
+
+@keyframes expandContract {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 20px 3px rgba(var(--glow-rgb), 0.2); }
+  50% { transform: scale(1.08); box-shadow: 0 0 35px 8px rgba(var(--glow-rgb), 0.4); }
+}
+
+/* ---- Sleeping (very slow breathing) ---- */
+.sleeping {
+  animation: sleepBreathe 6s ease-in-out infinite;
+}
+
+@keyframes sleepBreathe {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 10px 1px rgba(var(--glow-rgb), 0.1); }
+  50% { transform: scale(1.03); box-shadow: 0 0 15px 3px rgba(var(--glow-rgb), 0.15); }
+}
+
+/* ---- Thinking dots ---- */
+.thinkingDots {
+  position: absolute;
+  bottom: 15%;
+  display: flex;
+  gap: 3px;
+  z-index: 3;
+}
+
+.dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(var(--glow-rgb), 0.8);
+  animation: dotBounce 1.2s ease-in-out infinite;
+}
+
+.dotDelay1 {
+  animation-delay: 0.2s;
+}
+
+.dotDelay2 {
+  animation-delay: 0.4s;
+}
+
+@keyframes dotBounce {
+  0%, 100% { transform: translateY(0); opacity: 0.4; }
+  50% { transform: translateY(-4px); opacity: 1; }
+}
+
+/* ---- Chat bubble ---- */
+.chatBubble {
+  position: absolute;
+  top: 8%;
+  right: 5%;
+  color: rgba(var(--glow-rgb), 0.8);
+  animation: fadeInOut 2s ease-in-out infinite;
+  z-index: 3;
+}
+
+@keyframes fadeInOut {
+  0%, 100% { opacity: 0.4; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+/* ---- Code brackets ---- */
+.codeBrackets {
+  position: absolute;
+  bottom: 12%;
+  z-index: 3;
+  animation: fadeInOut 3s ease-in-out infinite;
+}
+
+/* ---- Cursor blink ---- */
+.cursorBlink {
+  position: absolute;
+  bottom: 12%;
+  z-index: 3;
+  animation: cursorBlink 1s step-end infinite;
+}
+
+@keyframes cursorBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* ---- Arrow out ---- */
+.arrowOut {
+  position: absolute;
+  bottom: 10%;
+  right: 10%;
+  z-index: 3;
+  animation: arrowPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes arrowPulse {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.6; }
+  50% { transform: translate(3px, -3px) scale(1.2); opacity: 1; }
+}
+
+/* ---- Zzz floating ---- */
+.zzz {
+  position: absolute;
+  top: 5%;
+  right: 5%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-family: 'Georgia', serif;
+  font-style: italic;
+  color: rgba(var(--glow-rgb), 0.6);
+  font-weight: bold;
+}
+
+.z1 {
+  font-size: 8px;
+  animation: zFloat 3s ease-in-out infinite;
+}
+
+.z2 {
+  font-size: 11px;
+  animation: zFloat 3s ease-in-out infinite 0.5s;
+}
+
+.z3 {
+  font-size: 14px;
+  animation: zFloat 3s ease-in-out infinite 1s;
+}
+
+@keyframes zFloat {
+  0%, 100% { transform: translate(0, 0); opacity: 0.3; }
+  50% { transform: translate(4px, -6px); opacity: 0.8; }
+}
+
+/* ---- Platform badge ---- */
+.platformBadge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  background: rgba(20, 20, 30, 0.9);
+  border: 1px solid rgba(var(--glow-rgb), 0.3);
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(var(--glow-rgb), 0.8);
+  z-index: 4;
+  box-shadow: 0 0 6px rgba(var(--glow-rgb), 0.2);
+  transition: all 500ms ease;
+}
+
+/* ---- Reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  .blink,
+  .breathe,
+  .pulseFast,
+  .bounce,
+  .scan,
+  .scanEye,
+  .matrixPulse,
+  .expandContract,
+  .sleeping,
+  .dot,
+  .dotDelay1,
+  .dotDelay2,
+  .chatBubble,
+  .codeBrackets,
+  .cursorBlink,
+  .arrowOut,
+  .z1,
+  .z2,
+  .z3 {
+    animation: none !important;
+  }
+}
