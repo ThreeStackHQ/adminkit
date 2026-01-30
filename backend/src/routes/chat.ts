@@ -461,11 +461,7 @@ chatRouter.post('/', async (req, res) => {
     const pageData = await fetchPageData(context?.page, context)
     const dataBlock = pageData ? `\n---\nHuidige pagina data:\n${pageData}\n---\n` : ''
 
-    // Fetch user directory for cross-platform messaging
-    const userDirectory = await getUserDirectory()
-    const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. The command will be executed and stripped from the visible response. Use this when asked to send/forward something to Discord or Telegram.\n\nUser directory (name → platform IDs):\n${userDirectory}\n]\n`
-
-    const fullMessage = contextHeader + message + dataBlock + messagingHint
+    const fullMessage = contextHeader + message + dataBlock
 
     // Use custom session key or default
     const sessionKey = customSessionKey || 'agent:main:opshub-chat'
