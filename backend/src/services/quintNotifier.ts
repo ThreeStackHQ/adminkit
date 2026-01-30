@@ -24,16 +24,16 @@ interface GitHubEvent {
   details?: Record<string, any>
 }
 
-const QUINT_GATEWAY_URL = process.env.QUINT_GATEWAY_URL || ''  // e.g. http://172.17.0.1:18789
-const QUINT_GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN || ''
+const QUINT_TELEGRAM_BOT_TOKEN = process.env.QUINT_TELEGRAM_BOT_TOKEN || ''
+const QUINT_TELEGRAM_CHAT_ID = process.env.QUINT_TELEGRAM_CHAT_ID || ''
 
 /**
- * Notify Quint about a GitHub event.
+ * Notify Quint about a GitHub event via Telegram.
  * Non-blocking — errors are logged but don't affect webhook processing.
  */
 export async function notifyQuint(event: GitHubEvent): Promise<void> {
-  if (!QUINT_GATEWAY_URL || !QUINT_GATEWAY_TOKEN) {
-    console.log('[QuintNotifier] Skipping — gateway URL or token not configured')
+  if (!QUINT_TELEGRAM_BOT_TOKEN || !QUINT_TELEGRAM_CHAT_ID) {
+    console.log('[QuintNotifier] Skipping — Telegram bot token or chat ID not configured')
     return
   }
 
@@ -41,21 +41,20 @@ export async function notifyQuint(event: GitHubEvent): Promise<void> {
     const message = formatEventMessage(event)
     if (!message) return
 
-    const response = await fetch(`${QUINT_GATEWAY_URL}/api/sessions/main/message`, {
+    const response = await fetch(`https://api.telegram.org/bot${QUINT_TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${QUINT_GATEWAY_TOKEN}`,
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        role: 'system',
-        content: `[GitHub Event] ${message}`,
+        chat_id: QUINT_TELEGRAM_CHAT_ID,
+        text: `[GitHub] ${message}`,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
       }),
       signal: AbortSignal.timeout(5000),
     })
 
     if (!response.ok) {
-      console.error(`[QuintNotifier] Gateway returned ${response.status}: ${await response.text()}`)
+      console.error(`[QuintNotifier] Telegram returned ${response.status}: ${await response.text()}`)
     } else {
       console.log(`[QuintNotifier] Sent ${event.type} event for ${event.repo}`)
     }
