@@ -1,18 +1,134 @@
 import { Router } from 'express'
 import { verifyKey } from 'discord-interactions'
 import { db } from '../db/index.js'
-import { bugReports, projects, users } from '../db/schema.js'
+import { bugReports, projects, users, supportCodes } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 
 const router = Router()
 
-// Environment variables
-const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
 const DISCORD_PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY || ''
-const DISCORD_APP_ID = process.env.DISCORD_APP_ID || ''
 const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
 
-// Discord interactions endpoint
+// ============================================
+// Modal definitions
+// ============================================
+
+function buildModal(type: 'bug' | 'feature') {
+  const isBug = type === 'bug'
+  return {
+    type: 9, // MODAL
+    data: {
+      custom_id: `${type}_report_modal`,
+      title: isBug ? '🐛 Bug Report' : '💡 Feature Request',
+      components: [
+        {
+          type: 1,
+          components: [{
+            type: 4,
+            custom_id: 'project',
+            label: 'Project',
+            style: 1,
+            placeholder: 'bijv. Schedular, OpsHub, PlaylistVault',
+            required: true,
+            max_length: 100,
+          }]
+        },
+        {
+          type: 1,
+          components: [{
+            type: 4,
+            custom_id: 'email',
+            label: 'E-mailadres',
+            style: 1,
+            placeholder: 'jouw@email.nl',
+            required: true,
+            max_length: 200,
+          }]
+        },
+        {
+          type: 1,
+          components: [{
+            type: 4,
+            custom_id: 'description',
+            label: isBug ? 'Beschrijving' : 'Wat wil je graag zien?',
+            style: 2,
+            placeholder: isBug ? 'Wat ging er mis?' : 'Beschrijf de gewenste feature...',
+            required: true,
+            max_length: 2000,
+          }]
+        },
+        {
+          type: 1,
+          components: [{
+            type: 4,
+            custom_id: 'steps',
+            label: isBug ? 'Stappen om te reproduceren (optioneel)' : 'Use case (optioneel)',
+            style: 2,
+            placeholder: isBug
+              ? '1. Ga naar...\n2. Klik op...\n3. Zie fout...'
+              : 'Waarom heb je deze feature nodig?',
+            required: false,
+            max_length: 2000,
+          }]
+        },
+        {
+          type: 1,
+          components: [{
+            type: 4,
+            custom_id: 'support_code',
+            label: 'Support Code (optioneel)',
+            style: 1,
+            placeholder: 'bijv. SCH-A7B3X9',
+            required: false,
+            max_length: 20,
+          }]
+        },
+      ]
+    }
+  }
+}
+
+// ============================================
+// Support code verification
+// ============================================
+
+async function verifySupportCode(code: string): Promise<{
+  valid: boolean
+  projectId?: string
+  projectName?: string
+  email?: string
+  userName?: string
+  reason?: string
+}> {
+  if (!code) return { valid: false }
+
+  const found = await db.query.supportCodes.findFirst({
+    where: eq(supportCodes.code, code.toUpperCase().trim()),
+    with: { project: true },
+  })
+
+  if (!found) return { valid: false, reason: 'Code niet gevonden' }
+  if (new Date() > new Date(found.expiresAt)) return { valid: false, reason: 'Code verlopen' }
+  if (!found.isMultiUse && found.usedAt) return { valid: false, reason: 'Code al gebruikt' }
+
+  // Mark as used (single-use)
+  if (!found.isMultiUse) {
+    await (db.update(supportCodes) as any).set({ usedAt: new Date() }).where(eq(supportCodes.id, found.id))
+  }
+
+  return {
+    valid: true,
+    projectId: found.projectId,
+    projectName: (found as any).project?.name || null,
+    email: found.userEmail,
+    userName: found.userName || undefined,
+  }
+}
+
+// ============================================
+// Interactions endpoint
+// ============================================
+
 router.post('/interactions', async (req, res) => {
   try {
     // Verify Discord signature
@@ -22,176 +138,147 @@ router.post('/interactions', async (req, res) => {
 
     if (DISCORD_PUBLIC_KEY && rawBody) {
       const isValid = verifyKey(rawBody, signature, timestamp, DISCORD_PUBLIC_KEY)
-      if (!isValid) {
-        return res.status(401).send('Invalid signature')
-      }
+      if (!isValid) return res.status(401).send('Invalid signature')
     }
 
     const interaction = req.body
 
-    // Type 1: PING (Discord verification)
-    if (interaction.type === 1) {
-      return res.json({ type: 1 })
-    }
+    // Type 1: PING
+    if (interaction.type === 1) return res.json({ type: 1 })
 
-    // Type 2: APPLICATION_COMMAND (slash command invoked)
-    if (interaction.type === 2 && interaction.data?.name === 'bug') {
-      // Show modal form
-      return res.json({
-        type: 9, // MODAL
-        data: {
-          custom_id: 'bug_report_modal',
-          title: '🐛 Bug Report',
-          components: [
-            {
-              type: 1, // Action Row
-              components: [{
-                type: 4, // TextInput
-                custom_id: 'project',
-                label: 'Project',
-                style: 1, // Short
-                placeholder: 'bijv. Schedular, OpsHub, PlaylistVault',
-                required: true,
-                max_length: 100,
-              }]
-            },
-            {
-              type: 1,
-              components: [{
-                type: 4,
-                custom_id: 'email',
-                label: 'E-mailadres',
-                style: 1,
-                placeholder: 'jouw@email.nl',
-                required: true,
-                max_length: 200,
-              }]
-            },
-            {
-              type: 1,
-              components: [{
-                type: 4,
-                custom_id: 'description',
-                label: 'Beschrijving',
-                style: 2, // Paragraph
-                placeholder: 'Wat ging er mis?',
-                required: true,
-                max_length: 2000,
-              }]
-            },
-            {
-              type: 1,
-              components: [{
-                type: 4,
-                custom_id: 'steps',
-                label: 'Stappen om te reproduceren (optioneel)',
-                style: 2,
-                placeholder: '1. Ga naar...\n2. Klik op...\n3. Zie fout...',
-                required: false,
-                max_length: 2000,
-              }]
-            },
-          ]
-        }
-      })
+    // Type 2: APPLICATION_COMMAND — show modal
+    if (interaction.type === 2) {
+      const name = interaction.data?.name
+      if (name === 'bug') return res.json(buildModal('bug'))
+      if (name === 'feature') return res.json(buildModal('feature'))
     }
 
     // Type 5: MODAL_SUBMIT
-    if (interaction.type === 5 && interaction.data?.custom_id === 'bug_report_modal') {
-      // Parse form fields
-      const fields = interaction.data.components.reduce((acc: any, row: any) => {
-        const comp = row.components[0]
-        acc[comp.custom_id] = comp.value
-        return acc
-      }, {})
+    if (interaction.type === 5) {
+      const customId = interaction.data?.custom_id
+      const isBug = customId === 'bug_report_modal'
+      const isFeature = customId === 'feature_report_modal'
 
-      const discordUserId = interaction.member?.user?.id || interaction.user?.id
-      const discordUserName = interaction.member?.user?.username || interaction.user?.username
+      if (isBug || isFeature) {
+        const type = isBug ? 'bug' : 'feature'
+        const emoji = isBug ? '🐛' : '💡'
+        const label = isBug ? 'Bug Report' : 'Feature Request'
 
-      // Find matching project (fuzzy match)
-      const projectInput = String(fields.project || '')
-      const allProjects = await db.query.projects.findMany()
-      const matchedProject = allProjects.find(p => 
-        String(p.name).toLowerCase().includes(projectInput.toLowerCase()) ||
-        projectInput.toLowerCase().includes(String(p.name).toLowerCase())
-      )
+        // Parse fields
+        const fields: Record<string, string> = {}
+        for (const row of interaction.data.components) {
+          const comp = row.components[0]
+          fields[comp.custom_id] = comp.value || ''
+        }
 
-      // Check if user is a CodeVier team member
-      const teamMember = await db.query.users.findFirst({
-        where: eq(users.discordId, discordUserId)
-      })
+        const discordUserId = interaction.member?.user?.id || interaction.user?.id
+        const discordUserName = interaction.member?.user?.username || interaction.user?.username
+        const projectInput = String(fields.project || '')
 
-      const isMember = !!teamMember
-      const status = isMember ? 'approved' : 'pending_approval'
-
-      // Create bug report
-      const [report] = await db.insert(bugReports).values({
-        projectId: matchedProject?.id || null,
-        reporterDiscordId: discordUserId,
-        reporterDiscordName: discordUserName,
-        reporterEmail: fields.email as string,
-        description: fields.description as string,
-        stepsToReproduce: (fields.steps as string) || null,
-        status: status as any,
-      } as any).returning()
-
-      if (isMember) {
-        // Auto-approved for team members — notify Quint for triage
-        await notifyQuintBugReport(report, matchedProject, fields)
-        
-        return res.json({
-          type: 4, // CHANNEL_MESSAGE_WITH_SOURCE
-          data: {
-            embeds: [{
-              title: `🐛 Bug Report #${report.id}`,
-              description: fields.description,
-              color: 0x238636, // green = approved
-              fields: [
-                { name: 'Project', value: matchedProject?.name || fields.project, inline: true },
-                { name: 'Status', value: '✅ Goedgekeurd (team member)', inline: true },
-                { name: 'Melder', value: `<@${discordUserId}>`, inline: true },
-              ],
-              footer: { text: `Bug #${report.id} — wordt getriaged door Quint` },
-              timestamp: new Date().toISOString(),
-            }],
-          }
+        // Three-tier verification
+        // 1. Team member?
+        const teamMember = await db.query.users.findFirst({
+          where: eq(users.discordId, discordUserId)
         })
-      } else {
-        // Non-member — needs approval
-        return res.json({
-          type: 4,
-          data: {
-            embeds: [{
-              title: `🐛 Bug Report #${report.id} — Approval Required`,
-              description: fields.description,
-              color: 0xf0883e, // orange = pending
-              fields: [
-                { name: 'Project', value: matchedProject?.name || fields.project, inline: true },
-                { name: 'Email', value: fields.email, inline: true },
-                { name: 'Melder', value: `${discordUserName} (extern)`, inline: true },
-              ],
-              footer: { text: `Bug #${report.id} — wacht op goedkeuring` },
-              timestamp: new Date().toISOString(),
-            }],
-            components: [{
-              type: 1, // Action Row
-              components: [
-                {
-                  type: 2, // Button
-                  style: 3, // SUCCESS (green)
-                  label: 'Approve ✅',
-                  custom_id: `bug_approve_${report.id}`,
-                },
-                {
-                  type: 2,
-                  style: 4, // DANGER (red)
-                  label: 'Reject ❌',
-                  custom_id: `bug_reject_${report.id}`,
-                }
-              ]
-            }]
-          }
-        })
+        const isMember = !!teamMember
+
+        // 2. Valid support code?
+        let supportCodeResult = { valid: false } as Awaited<ReturnType<typeof verifySupportCode>>
+        if (!isMember && fields.support_code) {
+          supportCodeResult = await verifySupportCode(fields.support_code)
+        }
+
+        const isVerified = isMember || supportCodeResult.valid
+        const status = isVerified ? 'approved' : 'pending_approval'
+
+        // Resolve project (support code project takes priority)
+        let matchedProject: any = null
+        if (supportCodeResult.valid && supportCodeResult.projectId) {
+          matchedProject = await db.query.projects.findFirst({
+            where: eq(projects.id, supportCodeResult.projectId),
+          })
+        }
+        if (!matchedProject) {
+          const allProjects = await db.query.projects.findMany()
+          matchedProject = allProjects.find(p =>
+            String(p.name).toLowerCase().includes(projectInput.toLowerCase()) ||
+            projectInput.toLowerCase().includes(String(p.name).toLowerCase())
+          )
+        }
+
+        // Create report
+        const [report] = await db.insert(bugReports).values({
+          type: type as any,
+          projectId: matchedProject?.id || null,
+          reporterDiscordId: discordUserId,
+          reporterDiscordName: discordUserName,
+          reporterEmail: fields.email,
+          description: fields.description,
+          stepsToReproduce: fields.steps || null,
+          supportCode: fields.support_code || null,
+          status: status as any,
+        } as any).returning()
+
+        // Build embed
+        const color = isVerified ? 0x238636 : 0xf0883e
+        const statusText = isMember
+          ? '✅ Goedgekeurd (team member)'
+          : supportCodeResult.valid
+          ? `✅ Geverifieerd (support code: ${fields.support_code})`
+          : '⏳ Wacht op goedkeuring'
+
+        const embedFields: any[] = [
+          { name: 'Project', value: matchedProject?.name || projectInput, inline: true },
+          { name: 'Status', value: statusText, inline: true },
+          { name: 'Melder', value: isMember ? `<@${discordUserId}>` : `${discordUserName} (${fields.email})`, inline: true },
+        ]
+
+        // Invalid support code warning
+        if (fields.support_code && !supportCodeResult.valid && !isMember) {
+          embedFields.push({
+            name: '⚠️ Support Code',
+            value: supportCodeResult.reason || 'Ongeldig',
+            inline: true,
+          })
+        }
+
+        if (fields.steps) {
+          embedFields.push({
+            name: isBug ? 'Stappen' : 'Use Case',
+            value: fields.steps.substring(0, 500),
+            inline: false,
+          })
+        }
+
+        const embed: any = {
+          title: `${emoji} ${label} #${report.id?.substring(0, 8)}`,
+          description: fields.description.substring(0, 500),
+          color,
+          fields: embedFields,
+          footer: { text: isVerified
+            ? `${label} — wordt getriaged door Quint`
+            : `${label} — wacht op goedkeuring` },
+          timestamp: new Date().toISOString(),
+        }
+
+        // Notify Quint if approved
+        if (isVerified) {
+          await notifyQuintReport(report, matchedProject, fields, type)
+        }
+
+        // Response
+        const responseData: any = { embeds: [embed] }
+        if (!isVerified) {
+          responseData.components = [{
+            type: 1,
+            components: [
+              { type: 2, style: 3, label: 'Approve ✅', custom_id: `report_approve_${report.id}` },
+              { type: 2, style: 4, label: 'Reject ❌', custom_id: `report_reject_${report.id}` },
+            ]
+          }]
+        }
+
+        return res.json({ type: 4, data: responseData })
       }
     }
 
@@ -199,98 +286,59 @@ router.post('/interactions', async (req, res) => {
     if (interaction.type === 3) {
       const customId = interaction.data?.custom_id
       const clickerUserId = interaction.member?.user?.id || interaction.user?.id
-      
-      if (customId?.startsWith('bug_approve_')) {
-        const reportId = customId.replace('bug_approve_', '')
-        
-        // Check if clicker is a team member
+
+      const isApprove = customId?.startsWith('report_approve_')
+      const isReject = customId?.startsWith('report_reject_')
+
+      if (isApprove || isReject) {
+        const reportId = customId.replace('report_approve_', '').replace('report_reject_', '')
+
+        // Check if clicker is team member
         const clicker = await db.query.users.findFirst({
           where: eq(users.discordId, clickerUserId)
         })
-        
         if (!clicker) {
           return res.json({
             type: 4,
-            data: { content: '❌ Alleen team members kunnen bug reports goedkeuren.', flags: 64 }
+            data: { content: '❌ Alleen team members kunnen reports beoordelen.', flags: 64 }
           })
         }
-        
-        // Update bug report to approved
+
+        const newStatus = isApprove ? 'approved' : 'rejected'
         const [updated] = await db.update(bugReports)
-          .set({ 
-            status: 'approved' as any, 
-            approvedBy: clickerUserId, 
-            updatedAt: new Date() 
-          } as any)
+          .set({ status: newStatus as any, approvedBy: clickerUserId, updatedAt: new Date() } as any)
           .where(eq(bugReports.id, reportId))
           .returning()
-        
-        if (updated) {
-          const project = updated.projectId 
-            ? await db.query.projects.findFirst({ 
-                where: eq(projects.id, updated.projectId) 
-              })
+
+        if (isApprove && updated) {
+          const project = updated.projectId
+            ? await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
             : null
-            
-          await notifyQuintBugReport(updated, project, {
+          await notifyQuintReport(updated, project, {
             description: updated.description,
-            steps: updated.stepsToReproduce,
+            steps: updated.stepsToReproduce || '',
             email: updated.reporterEmail,
             project: project?.name || 'Unknown',
-          })
+          }, (updated as any).type || 'bug')
         }
-        
-        // Update the original message (remove buttons, update color)
+
+        const statusField = isApprove
+          ? `✅ Goedgekeurd door <@${clickerUserId}>`
+          : `❌ Afgewezen door <@${clickerUserId}>`
+        const color = isApprove ? 0x238636 : 0xda3633
+        const footerText = isApprove ? 'Wordt getriaged door Quint' : 'Afgewezen'
+
         return res.json({
           type: 7, // UPDATE_MESSAGE
           data: {
             embeds: [{
               ...interaction.message.embeds[0],
-              color: 0x238636, // green
+              color,
               fields: [
                 ...(interaction.message.embeds[0]?.fields || []).filter((f: any) => f.name !== 'Status'),
-                { name: 'Status', value: `✅ Goedgekeurd door <@${clickerUserId}>`, inline: true },
+                { name: 'Status', value: statusField, inline: true },
               ],
-              footer: { text: `Bug #${reportId} — wordt getriaged door Quint` },
-            }],
-            components: [], // Remove buttons
-          }
-        })
-      }
-      
-      if (customId?.startsWith('bug_reject_')) {
-        const reportId = customId.replace('bug_reject_', '')
-        
-        const clicker = await db.query.users.findFirst({
-          where: eq(users.discordId, clickerUserId)
-        })
-        
-        if (!clicker) {
-          return res.json({
-            type: 4,
-            data: { content: '❌ Alleen team members kunnen bug reports afwijzen.', flags: 64 }
-          })
-        }
-        
-        await db.update(bugReports)
-          .set({ 
-            status: 'rejected' as any, 
-            approvedBy: clickerUserId, 
-            updatedAt: new Date() 
-          } as any)
-          .where(eq(bugReports.id, reportId))
-        
-        return res.json({
-          type: 7,
-          data: {
-            embeds: [{
-              ...interaction.message.embeds[0],
-              color: 0xda3633, // red
-              fields: [
-                ...(interaction.message.embeds[0]?.fields || []).filter((f: any) => f.name !== 'Status'),
-                { name: 'Status', value: `❌ Afgewezen door <@${clickerUserId}>`, inline: true },
-              ],
-              footer: { text: `Bug #${reportId} — afgewezen` },
+              footer: { text: footerText },
             }],
             components: [],
           }
@@ -298,7 +346,6 @@ router.post('/interactions', async (req, res) => {
       }
     }
 
-    // Default response for unhandled interactions
     return res.json({ type: 1 })
 
   } catch (error) {
@@ -307,32 +354,28 @@ router.post('/interactions', async (req, res) => {
   }
 })
 
-// Notify Quint about approved bug report
-async function notifyQuintBugReport(report: any, project: any, fields: any) {
-  if (!QUINT_WEBHOOK_URL) {
-    console.log('[Discord] No Quint webhook URL configured, skipping notification')
-    return
-  }
+// ============================================
+// Notify Quint
+// ============================================
 
+async function notifyQuintReport(report: any, project: any, fields: any, type: string) {
+  if (!QUINT_WEBHOOK_URL) return
   try {
     await fetch(QUINT_WEBHOOK_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        type: 'bug_report',
-        bugId: report.id,
+        type: type === 'feature' ? 'feature_request' : 'bug_report',
+        reportId: report.id,
         project: project?.name || fields.project,
         projectId: project?.id,
         description: fields.description || report.description,
         stepsToReproduce: fields.steps || report.stepsToReproduce,
         reporterEmail: fields.email || report.reporterEmail,
         reporterDiscord: report.reporterDiscordName,
-        isMember: report.status === 'approved',
       }),
       signal: AbortSignal.timeout(5000),
     })
-    
-    console.log(`[Discord] Notified Quint about bug report #${report.id}`)
   } catch (e: any) {
     console.error('[Discord] Failed to notify Quint:', e.message)
   }

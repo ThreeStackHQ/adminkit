@@ -19,6 +19,7 @@ import { credentialsRouter } from './routes/credentials.js'
 import { projectVariablesRouter } from './routes/projectVariables.js'
 import { platformLinksRouter } from './routes/platformLinks.js'
 import { discordRouter } from './routes/discord.js'
+import { supportCodesRouter } from './routes/supportCodes.js'
 import { optionalAuth } from './middleware/auth.js'
 
 const app = express()
@@ -62,6 +63,7 @@ app.use('/api/projects/:id/variables', projectVariablesRouter)
 app.use('/api/platform-link', platformLinksRouter)
 app.use('/api/quint', quintRouter)
 app.use('/api/discord', discordRouter)
+app.use('/api/support-codes', supportCodesRouter)
 
 // 404 handler
 app.use((req, res) => {

@@ -388,6 +388,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   variables: many(projectVariables),
   activities: many(activityLog),
   bugReports: many(bugReports),
+  supportCodes: many(supportCodes),
 }))
 
 export const epicsRelations = relations(epics, ({ one, many }) => ({
@@ -510,8 +511,11 @@ export const bugReportStatusEnum = pgEnum('bug_report_status', [
   'triaged',
 ])
 
+export const bugReportTypeEnum = pgEnum('bug_report_type', ['bug', 'feature'])
+
 export const bugReports = pgTable('bug_reports', {
   id: uuid('id').primaryKey().defaultRandom(),
+  type: bugReportTypeEnum('type').default('bug').notNull(),
   projectId: uuid('project_id').references(() => projects.id),
   reporterDiscordId: text('reporter_discord_id').notNull(),
   reporterDiscordName: text('reporter_discord_name'),
@@ -519,6 +523,7 @@ export const bugReports = pgTable('bug_reports', {
   description: text('description').notNull(),
   stepsToReproduce: text('steps_to_reproduce'),
   status: bugReportStatusEnum('status').default('pending_approval').notNull(),
+  supportCode: text('support_code'),
   taskId: uuid('task_id').references(() => tasks.id),
   approvedBy: text('approved_by'),
   discordMessageId: text('discord_message_id'),
@@ -526,6 +531,7 @@ export const bugReports = pgTable('bug_reports', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+// ============================================
 // ============================================
 // Table: org_credentials
 // General-purpose credential vault for org-wide API keys and secrets
@@ -565,6 +571,29 @@ export const projectVariables = pgTable('project_variables', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
+// ============================================
+// Table: support_codes
+// Verification codes for external bug/feature reporters
+// ============================================
+export const supportCodes = pgTable('support_codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').references(() => projects.id).notNull(),
+  code: text('code').notNull().unique(),
+  userEmail: text('user_email').notNull(),
+  userName: text('user_name'),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  isMultiUse: boolean('is_multi_use').default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+export const supportCodesRelations = relations(supportCodes, ({ one }) => ({
+  project: one(projects, {
+    fields: [supportCodes.projectId],
+    references: [projects.id],
+  }),
+}))
 
 export const bugReportsRelations = relations(bugReports, ({ one }) => ({
   project: one(projects, {
@@ -618,6 +647,8 @@ export type QuintTeamStatus = typeof quintTeamStatus.$inferSelect
 export type NewQuintTeamStatus = typeof quintTeamStatus.$inferInsert
 export type BugReport = typeof bugReports.$inferSelect
 export type NewBugReport = typeof bugReports.$inferInsert
+export type SupportCode = typeof supportCodes.$inferSelect
+export type NewSupportCode = typeof supportCodes.$inferInsert
 export type OrgCredential = typeof orgCredentials.$inferSelect
 export type NewOrgCredential = typeof orgCredentials.$inferInsert
 export type ProjectVariable = typeof projectVariables.$inferSelect
