@@ -1,8 +1,133 @@
 import { Router } from 'express'
 import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
+import pool from '../db.js'
 
 export const chatRouter = Router()
+
+/**
+ * Fetch live data for the current page to give Quint full context.
+ * Returns a concise text summary of what's visible on the page.
+ */
+async function fetchPageData(page?: string, context?: Record<string, string>): Promise<string | null> {
+  if (!page) return null
+
+  try {
+    if (page === '/reports' || page.startsWith('/reports')) {
+      const { rows } = await pool.query(`
+        SELECT br.report_number, br.type, br.status, br.description, br.reporter_discord_name,
+               br.is_verified, br.created_at, br.display_id,
+               p.name as project_name,
+               t.title as task_title, t.status as task_status
+        FROM bug_reports br
+        LEFT JOIN projects p ON br.project_id = p.id
+        LEFT JOIN tasks t ON br.task_id = t.id
+        ORDER BY br.created_at DESC LIMIT 20
+      `)
+      if (!rows.length) return 'Geen reports gevonden.'
+      return rows.map(r => 
+        `${r.display_id || `#${r.report_number}`} [${r.type}] ${r.status} — "${r.description?.substring(0, 80)}" (${r.project_name || '?'}, by ${r.reporter_discord_name || '?'}${r.task_title ? `, taak: ${r.task_title} [${r.task_status}]` : ''})`
+      ).join('\n')
+    }
+
+    if (page === '/tasks' || page.startsWith('/tasks')) {
+      const selectedTaskId = context?.selectedTaskId || context?.param_task
+      if (selectedTaskId) {
+        const { rows } = await pool.query(`
+          SELECT t.display_id, t.title, t.description, t.status, t.priority, t.is_code_task,
+                 p.name as project_name, e.title as epic_title,
+                 u.name as assignee_name
+          FROM tasks t
+          LEFT JOIN projects p ON t.project_id = p.id
+          LEFT JOIN epics e ON t.epic_id = e.id
+          LEFT JOIN users u ON t.assignee_id = u.id
+          WHERE t.id = $1
+        `, [selectedTaskId])
+        if (rows[0]) {
+          const t = rows[0]
+          return `Geselecteerde taak: ${t.display_id || ''} ${t.title}\nStatus: ${t.status} | Prioriteit: ${t.priority} | Code: ${t.is_code_task ? 'ja' : 'nee'}\nProject: ${t.project_name || '?'} | Epic: ${t.epic_title || 'geen'} | Assignee: ${t.assignee_name || 'niemand'}\nBeschrijving: ${t.description || 'geen'}`
+        }
+      }
+      // No specific task selected — show summary by status
+      const { rows } = await pool.query(`
+        SELECT t.status, COUNT(*)::int as count FROM tasks t GROUP BY t.status ORDER BY count DESC
+      `)
+      const { rows: recent } = await pool.query(`
+        SELECT t.display_id, t.title, t.status, t.priority, p.name as project_name
+        FROM tasks t LEFT JOIN projects p ON t.project_id = p.id
+        WHERE t.status NOT IN ('done', 'cancelled')
+        ORDER BY t.created_at DESC LIMIT 10
+      `)
+      let out = 'Taken overzicht:\n'
+      out += rows.map(r => `  ${r.status}: ${r.count}`).join('\n')
+      if (recent.length) {
+        out += '\n\nRecente open taken:\n'
+        out += recent.map(r => `  ${r.display_id || '?'} [${r.status}/${r.priority}] ${r.title} (${r.project_name || '?'})`).join('\n')
+      }
+      return out
+    }
+
+    if (page.startsWith('/projects/') && page.split('/').length >= 3) {
+      const projectId = context?.selectedProjectId
+      if (projectId) {
+        const { rows: tasks } = await pool.query(`
+          SELECT t.display_id, t.title, t.status, t.priority, u.name as assignee
+          FROM tasks t LEFT JOIN users u ON t.assignee_id = u.id
+          WHERE t.project_id = $1 ORDER BY t.created_at DESC LIMIT 15
+        `, [projectId])
+        const { rows: epics } = await pool.query(`
+          SELECT e.display_id, e.title, e.status FROM epics e WHERE e.project_id = $1
+        `, [projectId])
+        let out = ''
+        if (epics.length) {
+          out += 'Epics:\n' + epics.map(e => `  ${e.display_id || '?'} [${e.status}] ${e.title}`).join('\n') + '\n\n'
+        }
+        if (tasks.length) {
+          out += 'Taken:\n' + tasks.map(t => `  ${t.display_id || '?'} [${t.status}/${t.priority}] ${t.title}${t.assignee ? ` → ${t.assignee}` : ''}`).join('\n')
+        }
+        return out || null
+      }
+    }
+
+    if (page === '/projects') {
+      const { rows } = await pool.query(`
+        SELECT p.display_id, p.name, p.status, bu.name as bu_name,
+               (SELECT COUNT(*)::int FROM tasks t WHERE t.project_id = p.id AND t.status NOT IN ('done','cancelled')) as open_tasks
+        FROM projects p LEFT JOIN business_units bu ON p.business_unit_id = bu.id
+        WHERE p.status = 'active' ORDER BY p.name
+      `)
+      return rows.map(p => `${p.display_id || '?'} [${p.bu_name || '?'}] ${p.name} — ${p.open_tasks} open taken`).join('\n')
+    }
+
+    if (page === '/epics' || page.startsWith('/epics')) {
+      const { rows } = await pool.query(`
+        SELECT e.display_id, e.title, e.status, p.name as project_name,
+               (SELECT COUNT(*)::int FROM tasks t WHERE t.epic_id = e.id) as total_tasks,
+               (SELECT COUNT(*)::int FROM tasks t WHERE t.epic_id = e.id AND t.status = 'done') as done_tasks
+        FROM epics e LEFT JOIN projects p ON e.project_id = p.id
+        ORDER BY e.created_at DESC LIMIT 15
+      `)
+      return rows.map(e => `${e.display_id || '?'} [${e.status}] ${e.title} (${e.project_name || '?'}) — ${e.done_tasks}/${e.total_tasks} taken done`).join('\n')
+    }
+
+    if (page === '/') {
+      const { rows: stats } = await pool.query(`
+        SELECT 
+          (SELECT COUNT(*)::int FROM projects WHERE status = 'active') as active_projects,
+          (SELECT COUNT(*)::int FROM tasks WHERE status NOT IN ('done','cancelled')) as open_tasks,
+          (SELECT COUNT(*)::int FROM tasks WHERE priority = 'critical' AND status NOT IN ('done','cancelled')) as critical_tasks,
+          (SELECT COUNT(*)::int FROM bug_reports WHERE status = 'pending_approval') as pending_reports
+      `)
+      const s = stats[0]
+      return `Dashboard: ${s.active_projects} actieve projecten, ${s.open_tasks} open taken (${s.critical_tasks} critical), ${s.pending_reports} pending reports`
+    }
+
+    return null
+  } catch (error: any) {
+    console.error('[Chat] Failed to fetch page data:', error.message)
+    return null
+  }
+}
 
 // Convert HTTP URL to WS URL if needed (Coolify env provides http:// but we need ws://)
 function toWsUrl(url: string): string {
@@ -213,7 +338,7 @@ chatRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Message is required' })
     }
 
-    // Build context-aware prompt with user identity + all page context
+    // Build context-aware prompt with user identity + page context + live data
     const contextParts: string[] = []
     if (req.user) {
       contextParts.push(`User: ${req.user.name || req.user.email} (${req.user.email})`)
@@ -226,11 +351,15 @@ chatRouter.post('/', async (req, res) => {
       }
     }
 
-    const contextPrefix = contextParts.length > 0
+    const contextHeader = contextParts.length > 0
       ? `[${contextParts.join(' | ')}]\n`
       : ''
 
-    const fullMessage = contextPrefix + message
+    // Fetch live page data based on current page
+    const pageData = await fetchPageData(context?.page, context)
+    const dataBlock = pageData ? `\n---\nHuidige pagina data:\n${pageData}\n---\n` : ''
+
+    const fullMessage = contextHeader + message + dataBlock
 
     // Use custom session key or default
     const sessionKey = customSessionKey || 'agent:main:opshub-chat'
