@@ -19,6 +19,7 @@ import {
 import { decrypt } from '../utils/encryption.js'
 import { quintAuth } from '../middleware/quint-auth.js'
 import { verifyToken } from '../middleware/auth.js'
+import * as githubSync from '../services/githubSync.js'
 
 export const quintRouter = Router()
 
@@ -493,6 +494,9 @@ quintRouter.post('/epics', async (req, res) => {
       } as any)
       .catch(() => {})
 
+    // Sync to GitHub milestone
+    githubSync.syncEpicCreated(created.id).catch(() => {})
+
     res.status(201).json(created)
   } catch (error) {
     console.error('Error creating epic:', error)
@@ -530,6 +534,9 @@ quintRouter.patch('/epics/:id', async (req, res) => {
         details: { epicId: id, changes: validation.data },
       } as any)
       .catch(() => {})
+
+    // Sync to GitHub milestone
+    githubSync.syncEpicUpdated(id, validation.data).catch(() => {})
 
     res.json(updated)
   } catch (error) {
@@ -749,6 +756,9 @@ quintRouter.post('/tasks', async (req, res) => {
       .then(() => {})
       .catch(() => {})
 
+    // Sync to GitHub issue
+    githubSync.syncTaskCreated(newTask.id).catch(() => {})
+
     res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
@@ -789,6 +799,9 @@ quintRouter.patch('/tasks/:id', async (req, res) => {
       } as any)
       .then(() => {})
       .catch(() => {})
+
+    // Sync to GitHub issue
+    githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
 
     res.json(updated)
   } catch (error) {
