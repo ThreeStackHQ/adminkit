@@ -173,9 +173,23 @@ router.post('/interactions', async (req, res) => {
       }
     }
 
-    // Type 2: APPLICATION_COMMAND — show modal
+    // Type 2: APPLICATION_COMMAND — only handle /bug and /feature
     if (interaction.type === 2) {
       const name = interaction.data?.name
+      
+      // Only handle our custom commands — pass through native Clawdbot commands
+      if (name !== 'bug' && name !== 'feature') {
+        // These are native Clawdbot commands handled via the Discord gateway
+        // We must respond with a valid type 4 since Discord routed it here
+        return res.json({
+          type: 4,
+          data: { 
+            content: `Typ \`/${name}\` als een normaal bericht — slash commands worden via chat afgehandeld.`, 
+            flags: 64 
+          }
+        })
+      }
+      
       const projectOption = interaction.data?.options?.find((o: any) => o.name === 'project')
       const projectId = projectOption?.value
       
