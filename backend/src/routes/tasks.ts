@@ -105,9 +105,10 @@ tasksRouter.post('/', async (req, res) => {
 
     const { projectId, epicId, title, description, priority, isCodeTask } = validation.data
 
-    // Verify project exists
+    // Verify project exists — load with business unit for Discord channel routing
     const project = await db.query.projects.findFirst({
       where: eq(projects.id, projectId),
+      with: { businessUnit: true },
     })
 
     if (!project) {
@@ -196,7 +197,7 @@ tasksRouter.patch('/:id', async (req, res) => {
     githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
 
     // Send Discord notification
-    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId), with: { businessUnit: true } })
     const discordMsgId = await discordNotifier.notifyTaskUpdated(updated, project, validation.data)
     // If this is the first Discord message for this task, save it
     if (discordMsgId && !updated.discordMessageId) {
@@ -273,7 +274,7 @@ tasksRouter.patch('/:id/status', async (req, res) => {
     githubSync.syncTaskUpdated(id, { status }).catch(() => {})
 
     // Send Discord notification
-    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId), with: { businessUnit: true } })
     const discordMsgId = await discordNotifier.notifyTaskUpdated(updated, project, { status })
     // If this is the first Discord message for this task, save it
     if (discordMsgId && !updated.discordMessageId) {

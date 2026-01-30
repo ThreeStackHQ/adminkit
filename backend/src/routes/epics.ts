@@ -76,9 +76,10 @@ epicsRouter.post('/', async (req, res) => {
 
     const { projectId, title, description } = validation.data
 
-    // Verify project exists
+    // Verify project exists — load with business unit for Discord routing
     const project = await db.query.projects.findFirst({
       where: eq(projects.id, projectId),
+      with: { businessUnit: true },
     })
 
     if (!project) {
@@ -147,7 +148,7 @@ epicsRouter.patch('/:id', async (req, res) => {
     githubSync.syncEpicUpdated(id, validation.data).catch(() => {})
 
     // Send Discord notification
-    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId), with: { businessUnit: true } })
     const discordMsgId = await discordNotifier.notifyEpicUpdated(updated, project, validation.data)
     // If this is the first Discord message for this epic, save it
     if (discordMsgId && !updated.discordMessageId) {

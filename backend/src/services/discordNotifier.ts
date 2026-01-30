@@ -91,17 +91,23 @@ async function postEmbed(channelId: string, embed: EmbedOptions): Promise<string
 
 // Get the right channel for a project — auto-provisions if missing
 async function getProjectChannelAsync(project: any, channelType: keyof DiscordChannelIds): Promise<string> {
-  const channels = project?.discordChannelIds as DiscordChannelIds | null
+  // Drizzle uses camelCase (discordChannelIds), raw SQL uses snake_case (discord_channel_ids)
+  const channels = (project?.discordChannelIds || project?.discord_channel_ids) as DiscordChannelIds | null
   if (channels && channels[channelType]) {
     return channels[channelType]!
   }
 
   // No channels yet — try to auto-provision
   if (project?.id && !provisioningInProgress.has(project.id)) {
-    const newChannels = await provisionProjectChannels(project)
+    // Re-fetch project from DB to ensure we have fresh data (might have been provisioned by another call)
+    const freshProject = await refreshProjectChannels(project.id)
+    const freshChannels = (freshProject?.discordChannelIds || freshProject?.discord_channel_ids) as DiscordChannelIds | null
+    if (freshChannels && freshChannels[channelType]) {
+      return freshChannels[channelType]!
+    }
+
+    const newChannels = await provisionProjectChannels(freshProject || project)
     if (newChannels && newChannels[channelType]) {
-      // Update the project object in-memory too
-      project.discordChannelIds = newChannels
       return newChannels[channelType]!
     }
   }
@@ -109,13 +115,18 @@ async function getProjectChannelAsync(project: any, channelType: keyof DiscordCh
   return GENERAL_CHANNEL
 }
 
-// Synchronous fallback for existing code
-function getProjectChannel(project: any, channelType: keyof DiscordChannelIds): string {
-  const channels = project?.discordChannelIds as DiscordChannelIds | null
-  if (channels && channels[channelType]) {
-    return channels[channelType]!
+async function refreshProjectChannels(projectId: string): Promise<any> {
+  try {
+    const { rows } = await pool.query(
+      `SELECT p.*, bu.name as business_unit_name, bu.slug as business_unit_slug 
+       FROM projects p LEFT JOIN business_units bu ON p.business_unit_id = bu.id 
+       WHERE p.id = $1`,
+      [projectId]
+    )
+    return rows[0] || null
+  } catch {
+    return null
   }
-  return GENERAL_CHANNEL
 }
 
 /**
@@ -129,7 +140,8 @@ async function provisionProjectChannels(project: any): Promise<DiscordChannelIds
   provisioningInProgress.add(projectId)
   try {
     const buPrefix = getBuPrefix(project)
-    const categoryName = `[${buPrefix}] ${project.name}`
+    const projectName = project?.name || 'Unknown'
+    const categoryName = `[${buPrefix}] ${projectName}`
 
     console.log(`[DiscordNotifier] Auto-provisioning channels for: ${categoryName}`)
 
@@ -197,9 +209,16 @@ function getProjectName(project: any): string {
 }
 
 function getBuPrefix(project: any): string {
-  const bu = project?.businessUnit || 'codevier'
+  // Support: drizzle relations (businessUnit.name), raw SQL (business_unit_name/business_unit_slug), or direct string
+  const bu = project?.businessUnit?.name 
+    || project?.businessUnit?.slug 
+    || project?.business_unit_name 
+    || project?.business_unit_slug 
+    || project?.businessUnit 
+    || 'codevier'
+  const buLower = bu.toLowerCase()
   const map: Record<string, string> = { codevier: 'CV', solvematiq: 'SQ', servematiq: 'SM' }
-  return map[bu] || bu.toUpperCase()
+  return map[buLower] || bu.substring(0, 2).toUpperCase()
 }
 
 // ---- Public API ----
