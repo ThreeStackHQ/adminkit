@@ -6,7 +6,7 @@ import { getAuthToken } from './auth'
 const WS_BASE =
   process.env.NEXT_PUBLIC_BACKEND_WS_URL ||
   (typeof window !== 'undefined'
-    ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.hostname}:3001`
+    ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://api.${window.location.hostname}`
     : 'ws://localhost:3001')
 
 interface WSMessage {
