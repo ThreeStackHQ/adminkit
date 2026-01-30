@@ -9,6 +9,10 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata: Metadata = {
   title: 'CodeVier Operations Hub',
   description: 'Internal product development orchestration platform',
+  icons: {
+    icon: '/codevier-logo.png',
+    apple: '/codevier-logo.png',
+  },
 }
 
 export default function RootLayout({

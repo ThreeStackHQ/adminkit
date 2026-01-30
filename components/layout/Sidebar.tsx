@@ -52,11 +52,7 @@ export function Sidebar() {
       {/* Logo */}
       <div className="h-16 flex items-center px-6 border-b border-white/[0.08]">
         <div className="flex items-center gap-3">
-          <div className="bg-primary/20 p-1.5 rounded-lg border border-primary/20 shadow-[0_0_10px_rgba(60,131,246,0.2)]">
-            <span className="material-symbols-outlined text-primary" style={{ fontSize: 24 }}>
-              terminal
-            </span>
-          </div>
+          <img src="/codevier-logo.png" alt="CodeVier" className="size-9 rounded-lg shadow-[0_0_10px_rgba(60,131,246,0.2)]" />
           <div className="flex flex-col">
             <h1 className="text-white text-base font-bold leading-none tracking-tight">
               CodeVier
