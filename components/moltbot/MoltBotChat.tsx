@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
@@ -9,19 +9,40 @@ interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
-  timestamp: Date
+  timestamp: string // ISO string for serialization
+}
+
+const STORAGE_KEY = 'quint-chat-messages'
+const WELCOME_MESSAGE: Message = {
+  id: '1',
+  role: 'assistant',
+  content: 'Hey! Ik ben Quint, jullie team AI. Vraag me iets over projecten, taken, of geef me een opdracht.',
+  timestamp: new Date().toISOString(),
+}
+
+function loadMessages(): Message[] {
+  if (typeof window === 'undefined') return [WELCOME_MESSAGE]
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored) {
+      const parsed = JSON.parse(stored) as Message[]
+      return parsed.length > 0 ? parsed : [WELCOME_MESSAGE]
+    }
+  } catch {}
+  return [WELCOME_MESSAGE]
+}
+
+function saveMessages(messages: Message[]) {
+  try {
+    // Keep last 100 messages to avoid localStorage bloat
+    const toSave = messages.slice(-100)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave))
+  } catch {}
 }
 
 export function MoltBotChat() {
   const [collapsed, setCollapsed] = useState(false)
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      role: 'assistant',
-      content: 'Hey! Ik ben Quint, jullie team AI. Vraag me iets over projecten, taken, of geef me een opdracht.',
-      timestamp: new Date(),
-    },
-  ])
+  const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -33,10 +54,11 @@ export function MoltBotChat() {
 
   useEffect(() => {
     scrollToBottom()
+    saveMessages(messages)
   }, [messages])
 
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString('nl-NL', {
+  const formatTime = (iso: string) => {
+    return new Date(iso).toLocaleTimeString('nl-NL', {
       hour: '2-digit',
       minute: '2-digit',
     })
@@ -50,7 +72,7 @@ export function MoltBotChat() {
       id: Date.now().toString(),
       role: 'user',
       content: input,
-      timestamp: new Date(),
+      timestamp: new Date().toISOString(),
     }
 
     setMessages((prev) => [...prev, userMessage])
@@ -71,7 +93,7 @@ export function MoltBotChat() {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
         content: data.response || data.error || 'Geen response ontvangen',
-        timestamp: new Date(),
+        timestamp: new Date().toISOString(),
       }
       setMessages((prev) => [...prev, botResponse])
     } catch (err: any) {
@@ -81,7 +103,7 @@ export function MoltBotChat() {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
           content: `⚠️ Fout: ${err.message}`,
-          timestamp: new Date(),
+          timestamp: new Date().toISOString(),
         },
       ])
     } finally {
