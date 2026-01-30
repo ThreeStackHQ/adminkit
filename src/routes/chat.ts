@@ -213,7 +213,6 @@ async function fetchPageData(page?: string, context?: Record<string, string>): P
 
 
     if (page === '/reviews' || page.startsWith('/reviews')) {
-      // Recent reviews with stats
       const { rows: stats } = await pool.query(`
         SELECT 
           COUNT(*)::int as total,
@@ -231,11 +230,11 @@ async function fetchPageData(page?: string, context?: Record<string, string>): P
         LEFT JOIN projects p ON pr.project_id = p.id
         ORDER BY pr.created_at DESC LIMIT 10
       `)
-      let out = `Reviews overzicht: ${s.total} totaal (✅ ${s.good} goed, ⚠️ ${s.suggestions} suggesties, ❌ ${s.issues} issues)\n\n`
+      let out = `Reviews overzicht: ${s.total} totaal (good: ${s.good}, suggestions: ${s.suggestions}, issues: ${s.issues})\n\n`
       if (reviews.length) {
         out += 'Recente reviews:\n'
         out += reviews.map((r: any) => 
-          `  PR #${r.pr_number} "${r.pr_title}" (${r.repo_full_name}) — ${r.rating === 'looks_good' ? '✅' : r.rating === 'suggestions' ? '⚠️' : '❌'} ${r.rating} by ${r.pr_author || '?'} (${r.project_name || '?'})\n  Review: ${r.review_text?.substring(0, 150)}...`
+          `  PR #${r.pr_number} "${r.pr_title}" (${r.repo_full_name}) - ${r.rating} by ${r.pr_author || '?'} (${r.project_name || '?'})\n  Preview: ${r.review_text?.substring(0, 150)}...`
         ).join('\n\n')
       }
       return out
