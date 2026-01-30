@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh } from '@/lib/useAutoRefresh'
 
 interface Project {
   id: string
@@ -51,12 +52,15 @@ export default function ProjectsPage() {
     extra: { totalProjects: String(projects.length) },
   }, [activeTab, projects.length])
 
-  useEffect(() => {
+  const loadProjects = useCallback(() => {
     apiFetch<Project[]>('/api/projects')
       .then(setProjects)
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => { loadProjects() }, [loadProjects])
+  useAutoRefresh(loadProjects)
 
   const filteredProjects =
     activeTab === 'All'

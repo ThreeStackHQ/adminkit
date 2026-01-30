@@ -11,6 +11,7 @@ const tabs = ['General', 'Credentials', 'Integrations', 'Business Units']
 
 import { TelegramIcon, DiscordIcon, GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh } from '@/lib/useAutoRefresh'
 
 interface SettingField {
   key: string

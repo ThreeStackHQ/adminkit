@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { StatCard } from '@/components/dashboard/StatCard'
 import { ActivityList } from '@/components/dashboard/ActivityList'
 import { apiFetch } from '@/lib/api'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh } from '@/lib/useAutoRefresh'
 import Link from 'next/link'
 
 interface Stats {
@@ -30,9 +31,12 @@ export default function DashboardPage() {
     } : undefined,
   }, [stats])
 
-  useEffect(() => {
+  const loadStats = useCallback(() => {
     apiFetch<Stats>('/api/stats').then(setStats).catch(console.error)
   }, [])
+
+  useEffect(() => { loadStats() }, [loadStats])
+  useAutoRefresh(loadStats)
 
   return (
     <div className="max-w-[1200px] mx-auto flex flex-col gap-6">

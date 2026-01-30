@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/api'
 import ProjectVariables from '@/components/ProjectVariables'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh } from '@/lib/useAutoRefresh'
 
 interface Task {
   id: string
@@ -87,9 +88,8 @@ export default function ProjectDetailPage() {
   const [activity, setActivity] = useState<ActivityEntry[]>([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
+  const loadProject = useCallback(() => {
     if (!params.id) return
-
     Promise.all([
       apiFetch<Project>(`/api/projects/${params.id}`),
       apiFetch<ActivityEntry[]>(`/api/activity?projectId=${params.id}&limit=6`),
@@ -101,6 +101,9 @@ export default function ProjectDetailPage() {
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [params.id])
+
+  useEffect(() => { loadProject() }, [loadProject])
+  useAutoRefresh(loadProject)
 
   usePageContext({
     selectedProjectId: project?.id,

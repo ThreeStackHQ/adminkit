@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh, triggerRefresh } from '@/lib/useAutoRefresh'
 import { formatDistanceToNow } from 'date-fns'
 
 interface Report {
@@ -266,6 +267,7 @@ export default function ReportsPage() {
   useEffect(() => {
     loadData()
   }, [loadData])
+  useAutoRefresh(loadData)
 
   // Filter reports
   const filteredReports = reports.filter(report => {
@@ -297,7 +299,7 @@ export default function ReportsPage() {
       // TODO: Add toast notification
       
       // Reload data to reflect changes
-      await loadData()
+      await loadData(); triggerRefresh()
     } catch (error) {
       console.error('Failed to approve report:', error)
       // TODO: Add error toast
@@ -326,7 +328,7 @@ export default function ReportsPage() {
       // TODO: Add toast notification
       
       // Reload data to reflect changes
-      await loadData()
+      await loadData(); triggerRefresh()
     } catch (error) {
       console.error('Failed to reject report:', error)
       // TODO: Add error toast

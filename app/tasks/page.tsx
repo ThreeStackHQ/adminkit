@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api'
 import { TaskDialog } from '@/components/tasks/TaskDialog'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh, triggerRefresh } from '@/lib/useAutoRefresh'
 import {
   DndContext,
   DragEndEvent,
@@ -227,6 +228,7 @@ function TasksContent() {
   )
 
   useEffect(() => { loadData() }, [loadData])
+  useAutoRefresh(loadData)
 
   // Sync detail panel ID to URL
   useEffect(() => {
@@ -294,6 +296,7 @@ function TasksContent() {
         method: 'PATCH',
         body: JSON.stringify({ status: newStatus }),
       })
+      triggerRefresh()
     } catch (err) {
       console.error('Failed to update task status:', err)
       // Revert on failure
@@ -469,7 +472,7 @@ function TasksContent() {
       <TaskDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        onSaved={() => { loadData(); setDetailTaskId(null) }}
+        onSaved={() => { loadData(); setDetailTaskId(null); triggerRefresh() }}
         task={editingTask}
       />
 

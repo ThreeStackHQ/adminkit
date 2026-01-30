@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { EpicDialog } from '@/components/epics/EpicDialog'
 import { usePageContext } from '@/lib/usePageContext'
+import { useAutoRefresh, triggerRefresh } from '@/lib/useAutoRefresh'
 
 interface EpicTask {
   id: string
@@ -90,6 +91,7 @@ function EpicsContent() {
   }, [])
 
   useEffect(() => { loadData() }, [loadData])
+  useAutoRefresh(loadData)
 
   const buMap = Object.fromEntries(businessUnits.map((b) => [b.id, b.name]))
   const tabs = ['All', ...businessUnits.map((b) => b.name)]
@@ -258,7 +260,7 @@ function EpicsContent() {
       <EpicDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
-        onSaved={loadData}
+        onSaved={() => { loadData(); triggerRefresh() }}
         epic={editingEpic}
       />
     </div>
