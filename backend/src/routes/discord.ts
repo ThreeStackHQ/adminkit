@@ -238,8 +238,9 @@ router.post('/interactions', async (req, res) => {
           supportCodeResult = await verifySupportCode(fields.support_code)
         }
 
-        const isVerified = isMember || supportCodeResult.valid
-        const status = isVerified ? 'approved' : 'pending_approval'
+        // Support code only verifies the user is real — approval is always manual
+        const isVerified = supportCodeResult.valid || isMember
+        const status = 'pending_approval'
 
         // Resolve project (support code project takes priority, then selected project)
         let matchedProject: any = null
@@ -269,14 +270,11 @@ router.post('/interactions', async (req, res) => {
 
         // Build PUBLIC embed (no email, no support code — privacy)
         const reportRef = formatReportNumber(type, report.reportNumber!)
-        const color = isVerified 
-          ? (isBug ? 0x238636 : 0x3498db)
-          : 0xf0883e
-        const statusText = isMember
-          ? '✅ Goedgekeurd (team member)'
-          : supportCodeResult.valid
-          ? '✅ Geverifieerd'
-          : '⏳ Wacht op goedkeuring'
+        // All reports are pending — color indicates verification level
+        const color = isVerified ? 0x3498db : 0xf0883e  // blue = verified user, orange = unverified
+        const statusText = isVerified
+          ? '🟢 Geverifieerd — wacht op review'
+          : '🟠 Niet geverifieerd — wacht op review'
 
         const publicFields: any[] = [
           { name: 'Project', value: matchedProject?.name || 'Unknown', inline: true },
@@ -297,9 +295,7 @@ router.post('/interactions', async (req, res) => {
           description: fields.description.substring(0, 500),
           color,
           fields: publicFields,
-          footer: { text: isVerified
-            ? `${label} — wordt getriaged door Quint`
-            : `${label} — wacht op goedkeuring` },
+          footer: { text: `${label} — wacht op review` },
           timestamp: new Date().toISOString(),
         }
 
@@ -326,13 +322,8 @@ router.post('/interactions', async (req, res) => {
           })
         }
 
-        // Notify Quint if approved
-        if (isVerified) {
-          await notifyQuintReport(report, matchedProject, {
-            ...fields,
-            project: matchedProject?.name || 'Unknown'
-          }, type)
-        }
+        // Quint notification happens on APPROVE, not on submit
+        // All reports wait for manual review first
 
         // Send ephemeral confirmation to the user
         // Then post public embed via follow-up
@@ -346,15 +337,14 @@ router.post('/interactions', async (req, res) => {
             const components = []
             
             // Add approve/reject buttons for pending reports
-            if (!isVerified) {
-              components.push({
-                type: 1,
-                components: [
-                  { type: 2, style: 3, label: 'Approve ✅', custom_id: `report_approve_${report.id}` },
-                  { type: 2, style: 4, label: 'Reject ❌', custom_id: `report_reject_${report.id}` },
-                ]
-              })
-            }
+            // All reports need manual approval
+            components.push({
+              type: 1,
+              components: [
+                { type: 2, style: 3, label: 'Approve ✅', custom_id: `report_approve_${report.id}` },
+                { type: 2, style: 4, label: 'Reject ❌', custom_id: `report_reject_${report.id}` },
+              ]
+            })
             
             // Add attachment button for all reports
             components.push({
