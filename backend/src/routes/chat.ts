@@ -16,6 +16,33 @@ const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
  * 
  * Returns the cleaned response (commands stripped) and executes the sends.
  */
+/**
+ * Get a compact user directory with platform IDs for cross-platform messaging.
+ * Cached for 60 seconds to avoid hitting DB on every message.
+ */
+let userDirCache: { data: string; ts: number } | null = null
+async function getUserDirectory(): Promise<string> {
+  if (userDirCache && Date.now() - userDirCache.ts < 60000) return userDirCache.data
+  try {
+    const { rows } = await pool.query(`
+      SELECT name, email, discord_id, telegram_id FROM users 
+      WHERE discord_id IS NOT NULL OR telegram_id IS NOT NULL
+      ORDER BY name
+    `)
+    const lines = rows.map(u => {
+      const ids: string[] = []
+      if (u.discord_id) ids.push(`discord:${u.discord_id}`)
+      if (u.telegram_id) ids.push(`telegram:${u.telegram_id}`)
+      return `- ${u.name || u.email}: ${ids.join(', ')}`
+    })
+    const data = lines.length > 0 ? lines.join('\n') : 'No users with platform IDs found'
+    userDirCache = { data, ts: Date.now() }
+    return data
+  } catch {
+    return 'User directory unavailable'
+  }
+}
+
 export async function processResponseActions(response: string): Promise<string> {
   const sendPattern = /\[\[SEND:(discord|telegram):(\d+):([\s\S]*?)\]\]/g
   let match
@@ -242,6 +269,8 @@ interface GatewayFrame {
  * 6. Receive chat events (delta/final/error)
  * 7. Return final response text
  */
+export { getUserDirectory }
+
 export async function sendToQuint(message: string, sessionKey: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(GATEWAY_URL, { maxPayload: 25 * 1024 * 1024 })
@@ -432,8 +461,9 @@ chatRouter.post('/', async (req, res) => {
     const pageData = await fetchPageData(context?.page, context)
     const dataBlock = pageData ? `\n---\nHuidige pagina data:\n${pageData}\n---\n` : ''
 
-    // Cross-platform messaging capability instruction
-    const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. Examples: [[SEND:discord:123456789:Je taak is goedgekeurd!]] or [[SEND:telegram:345735817:Hier is je update]]. The command will be executed and stripped from the visible response. Use this when a user asks you to send/forward something to Discord or Telegram.]\n`
+    // Fetch user directory for cross-platform messaging
+    const userDirectory = await getUserDirectory()
+    const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. The command will be executed and stripped from the visible response. Use this when asked to send/forward something to Discord or Telegram.\n\nUser directory (name → platform IDs):\n${userDirectory}\n]\n`
 
     const fullMessage = contextHeader + message + dataBlock + messagingHint
 

@@ -1,7 +1,7 @@
 import { db } from '../db/index.js'
 import { users } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
-import { sendToQuint, processResponseActions } from '../routes/chat.js'
+import { sendToQuint, processResponseActions, getUserDirectory } from '../routes/chat.js'
 
 const BOT_TOKEN = process.env.QUINT_TELEGRAM_BOT_TOKEN || ''
 const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`
@@ -86,8 +86,9 @@ async function handleMessage(msg: any): Promise<void> {
     // Per-user session key
     const sessionKey = `agent:main:telegram-dm-${fromId}`
 
-    // Cross-platform capability
-    const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. The command will be executed and stripped. Current user Telegram ID: ${fromId}]\n`
+    // Cross-platform capability with user directory
+    const userDir = await getUserDirectory()
+    const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. The command will be executed and stripped. Current user Telegram ID: ${fromId}\n\nUser directory:\n${userDir}\n]\n`
 
     // Show typing
     await sendTypingAction(chatId)
