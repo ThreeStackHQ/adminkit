@@ -107,17 +107,17 @@ function formatDutchTime(dateStr: string): string {
 // ---------- Configs ----------
 
 const ratingConfig: Record<string, { emoji: string; label: string; bg: string; border: string; text: string }> = {
-  looks_good: { emoji: '???', label: 'Looks good', bg: 'bg-green-500/10', border: 'border-green-500/20', text: 'text-green-400' },
-  suggestions: { emoji: '??????', label: 'Suggestions', bg: 'bg-orange-500/10', border: 'border-orange-500/20', text: 'text-orange-400' },
-  issues_found: { emoji: '???', label: 'Issues found', bg: 'bg-red-500/10', border: 'border-red-500/20', text: 'text-red-400' },
-  unknown: { emoji: '???', label: 'Unknown', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400' },
+  looks_good: { emoji: '✅', label: 'Looks good', bg: 'bg-green-500/10', border: 'border-green-500/20', text: 'text-green-400' },
+  suggestions: { emoji: '⚠️', label: 'Suggestions', bg: 'bg-orange-500/10', border: 'border-orange-500/20', text: 'text-orange-400' },
+  issues_found: { emoji: '❌', label: 'Issues found', bg: 'bg-red-500/10', border: 'border-red-500/20', text: 'text-red-400' },
+  unknown: { emoji: '❓', label: 'Unknown', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400' },
 }
 
 const ratingFilters = [
   { id: 'all', label: 'All', emoji: '' },
-  { id: 'looks_good', label: 'Looks good', emoji: '???' },
-  { id: 'suggestions', label: 'Suggestions', emoji: '??????' },
-  { id: 'issues_found', label: 'Issues found', emoji: '???' },
+  { id: 'looks_good', label: 'Looks good', emoji: '✅' },
+  { id: 'suggestions', label: 'Suggestions', emoji: '⚠️' },
+  { id: 'issues_found', label: 'Issues found', emoji: '✅' },
 ]
 
 // ---------- Shared Markdown Components ----------
@@ -160,7 +160,7 @@ const markdownComponents = {
     <ol className="my-3 ml-1 space-y-1.5 list-decimal list-inside marker:text-slate-500 marker:font-mono">{children}</ol>
   ),
   li: ({ children }: any) => (
-    <li className="text-slate-300 pl-2 leading-relaxed [&>ul]:mt-1.5 [&>ol]:mt-1.5 before:content-['???'] before:text-primary/60 before:mr-2 before:text-xs">{children}</li>
+    <li className="text-slate-300 pl-2 leading-relaxed [&>ul]:mt-1.5 [&>ol]:mt-1.5 before:content-['•'] before:text-primary/60 before:mr-2 before:text-xs">{children}</li>
   ),
   code: ({ className, children, ...props }: any) => {
     const match = /language-(\w+)/.exec(className || '')
@@ -442,7 +442,7 @@ function HistoryItem({
           chevron_right
         </span>
         <span className="text-xs text-slate-400 font-medium">
-          Eerdere review (v{versionNumber} ??? {formatDutchTime(review.createdAt)})
+          Eerdere review (v{versionNumber} — {formatDutchTime(review.createdAt)})
         </span>
         <RatingBadge rating={review.rating} />
       </button>
@@ -513,7 +513,7 @@ function GroupedReviewCard({
       'bg-[#141414] border rounded-xl transition-all',
       isExpanded ? 'border-white/[0.15] shadow-lg shadow-black/20' : 'border-white/[0.08] hover:border-white/[0.12]'
     )}>
-      {/* Card header ??? click to expand */}
+      {/* Card header — click to expand */}
       <button
         onClick={onToggle}
         className="w-full text-left px-5 py-4 flex items-center gap-4"
@@ -579,7 +579,7 @@ function GroupedReviewCard({
           {totalReviews > 1 && (
             <div className="px-5 pt-3 pb-1">
               <span className="text-xs font-medium text-primary/80">
-                ??? Laatste review (v{latestVersion} ??? {formatDutchTime(latest.createdAt)})
+                📋 Laatste review (v{latestVersion} — {formatDutchTime(latest.createdAt)})
               </span>
             </div>
           )}
@@ -881,7 +881,7 @@ export default function ReviewsPage() {
             disabled={page === 1}
             className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            ??? Previous
+            ← Previous
           </button>
           <span className="text-sm text-slate-400 px-4">
             Page {page} of {totalPages}
@@ -891,7 +891,7 @@ export default function ReviewsPage() {
             disabled={page === totalPages}
             className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            Next ???
+            Next →
           </button>
         </div>
       )}
