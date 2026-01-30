@@ -6,7 +6,6 @@ import { epicsRouter } from './routes/epics.js'
 import { tasksRouter } from './routes/tasks.js'
 import { githubRouter } from './routes/github.js'
 import { moltbotWebhooksRouter } from './routes/moltbot-webhooks.js'
-import { provisioningRouter } from './routes/provisioning.js'
 import { businessUnitsRouter } from './routes/businessUnits.js'
 import { activityRouter } from './routes/activity.js'
 import { moltbotRouter } from './routes/moltbot.js'
@@ -43,7 +42,6 @@ app.use('/api/epics', epicsRouter)
 app.use('/api/tasks', tasksRouter)
 app.use('/api/github', githubRouter)
 app.use('/api/webhooks/moltbot', moltbotWebhooksRouter)
-app.use('/api/provisioning', provisioningRouter)
 app.use('/api/business-units', businessUnitsRouter)
 app.use('/api/activity', activityRouter)
 app.use('/api/moltbot', moltbotRouter)
