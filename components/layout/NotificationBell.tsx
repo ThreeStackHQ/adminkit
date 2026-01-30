@@ -124,7 +124,12 @@ export function NotificationBell() {
 
     if (notification.sourceUrl) {
       setIsOpen(false)
-      router.push(notification.sourceUrl)
+      // Navigate to source — just close the panel if URL is empty/invalid
+      const url = notification.sourceUrl.startsWith('/') ? notification.sourceUrl : `/${notification.sourceUrl}`
+      router.push(url)
+    } else {
+      // No source URL — just close panel after marking as read
+      setIsOpen(false)
     }
   }
 
