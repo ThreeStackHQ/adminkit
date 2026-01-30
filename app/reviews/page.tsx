@@ -371,9 +371,121 @@ function ReviewCard({
 
           {/* Review text (markdown) */}
           <div className="px-5 py-4">
-            <div className="p-5 bg-black/30 rounded-xl border border-white/[0.06]">
-              <div className="prose prose-invert prose-sm max-w-none overflow-x-hidden break-words prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-headings:my-3 prose-headings:text-white prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-code:font-mono prose-pre:bg-black/40 prose-pre:rounded-xl prose-pre:overflow-x-auto prose-pre:border prose-pre:border-white/[0.06] prose-a:text-primary prose-blockquote:border-primary/30 prose-blockquote:text-slate-400 prose-hr:border-white/[0.08] prose-table:text-sm prose-th:text-slate-300 prose-td:text-slate-400 prose-th:border-white/[0.08] prose-td:border-white/[0.08]">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{review.reviewText}</ReactMarkdown>
+            <div className="p-6 bg-black/30 rounded-xl border border-white/[0.06]">
+              <div className="max-w-none overflow-x-hidden break-words text-slate-300 text-sm leading-relaxed">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    h1: ({ children }) => (
+                      <h1 className="text-2xl font-bold text-white mt-8 mb-4 pb-3 border-b border-white/[0.1] first:mt-0">{children}</h1>
+                    ),
+                    h2: ({ children }) => (
+                      <h2 className="text-xl font-bold text-white mt-8 mb-3 pb-2 border-b border-white/[0.08] first:mt-0">{children}</h2>
+                    ),
+                    h3: ({ children }) => {
+                      const text = String(children)
+                      const isNumbered = /^\d+\./.test(text)
+                      return isNumbered ? (
+                        <h3 className="text-base font-semibold text-white mt-6 mb-3 pl-4 py-2 border-l-[3px] border-primary/60 bg-primary/[0.04] rounded-r-lg">{children}</h3>
+                      ) : (
+                        <h3 className="text-base font-semibold text-white mt-6 mb-2">{children}</h3>
+                      )
+                    },
+                    h4: ({ children }) => (
+                      <h4 className="text-sm font-semibold text-slate-200 mt-4 mb-2">{children}</h4>
+                    ),
+                    p: ({ children }) => (
+                      <p className="my-2.5 text-slate-300 leading-relaxed">{children}</p>
+                    ),
+                    strong: ({ children }) => (
+                      <strong className="font-bold text-white">{children}</strong>
+                    ),
+                    em: ({ children }) => (
+                      <em className="italic text-slate-200">{children}</em>
+                    ),
+                    a: ({ href, children }) => (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-blue-400 underline decoration-primary/30 hover:decoration-primary/60 transition-colors">{children}</a>
+                    ),
+                    ul: ({ children }) => (
+                      <ul className="my-3 ml-1 space-y-1.5 list-none">{children}</ul>
+                    ),
+                    ol: ({ children }) => (
+                      <ol className="my-3 ml-1 space-y-1.5 list-decimal list-inside marker:text-slate-500 marker:font-mono">{children}</ol>
+                    ),
+                    li: ({ children }) => (
+                      <li className="text-slate-300 pl-2 leading-relaxed [&>ul]:mt-1.5 [&>ol]:mt-1.5 before:content-['•'] before:text-primary/60 before:mr-2 before:text-xs">{children}</li>
+                    ),
+                    code: ({ className, children, ...props }) => {
+                      const match = /language-(\w+)/.exec(className || '')
+                      const isBlock = String(children).includes('\n') || match
+                      if (isBlock) {
+                        return (
+                          <div className="my-4 rounded-lg border border-white/[0.08] overflow-hidden">
+                            {match && (
+                              <div className="bg-white/[0.04] border-b border-white/[0.06] px-4 py-1.5 text-[11px] font-mono text-slate-500 uppercase tracking-wide">{match[1]}</div>
+                            )}
+                            <pre className="bg-[#0d1117] p-4 overflow-x-auto"><code className="text-[13px] font-mono leading-relaxed text-slate-300">{children}</code></pre>
+                          </div>
+                        )
+                      }
+                      return (
+                        <code className="bg-white/[0.08] text-primary px-1.5 py-0.5 rounded text-[13px] font-mono border border-white/[0.05]">{children}</code>
+                      )
+                    },
+                    pre: ({ children }) => <>{children}</>,
+                    blockquote: ({ children }) => (
+                      <blockquote className="my-4 border-l-[3px] border-primary/50 pl-4 py-1 bg-primary/[0.03] rounded-r-lg text-slate-400 italic [&>p]:my-1">{children}</blockquote>
+                    ),
+                    hr: () => (
+                      <hr className="my-6 border-0 h-px bg-gradient-to-r from-transparent via-white/[0.1] to-transparent" />
+                    ),
+                    table: ({ children }) => (
+                      <div className="my-5 overflow-x-auto rounded-lg border border-white/[0.08]">
+                        <table className="w-full border-collapse text-sm">{children}</table>
+                      </div>
+                    ),
+                    thead: ({ children }) => (
+                      <thead className="bg-white/[0.05]">{children}</thead>
+                    ),
+                    th: ({ children }) => (
+                      <th className="px-4 py-2.5 text-left text-xs font-semibold text-slate-300 uppercase tracking-wider border-b border-white/[0.1]">{children}</th>
+                    ),
+                    td: ({ children }) => {
+                      const text = String(children).toLowerCase().trim()
+                      const severityColors: Record<string, string> = {
+                        critical: 'text-red-400 font-semibold',
+                        high: 'text-orange-400 font-semibold',
+                        medium: 'text-yellow-400 font-medium',
+                        low: 'text-blue-400',
+                        info: 'text-sky-400',
+                        question: 'text-purple-400',
+                        suggestion: 'text-emerald-400',
+                      }
+                      const severityClass = severityColors[text] || ''
+                      const hasBadge = !!severityColors[text]
+                      return (
+                        <td className={cn('px-4 py-2.5 text-sm border-b border-white/[0.05] text-slate-400', severityClass)}>
+                          {hasBadge ? (
+                            <span className={cn('inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border', {
+                              'bg-red-500/10 border-red-500/20': text === 'critical',
+                              'bg-orange-500/10 border-orange-500/20': text === 'high',
+                              'bg-yellow-500/10 border-yellow-500/20': text === 'medium',
+                              'bg-blue-500/10 border-blue-500/20': text === 'low',
+                              'bg-sky-500/10 border-sky-500/20': text === 'info',
+                              'bg-purple-500/10 border-purple-500/20': text === 'question',
+                              'bg-emerald-500/10 border-emerald-500/20': text === 'suggestion',
+                            })}>{children}</span>
+                          ) : children}
+                        </td>
+                      )
+                    },
+                    tr: ({ children }) => (
+                      <tr className="hover:bg-white/[0.02] transition-colors">{children}</tr>
+                    ),
+                  }}
+                >
+                  {review.reviewText}
+                </ReactMarkdown>
               </div>
             </div>
           </div>
