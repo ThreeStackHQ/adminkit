@@ -21,6 +21,9 @@ RUN npm run build
 # Remove devDependencies after build
 RUN npm prune --omit=dev
 
+# Create uploads directory
+RUN mkdir -p /data/uploads
+
 # Set environment variables for runtime
 ENV NODE_ENV=production
 ENV PORT=3001

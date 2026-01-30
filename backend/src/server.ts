@@ -21,6 +21,7 @@ import { platformLinksRouter } from './routes/platformLinks.js'
 import { discordRouter } from './routes/discord.js'
 import { supportCodesRouter } from './routes/supportCodes.js'
 import { reportsRouter } from './routes/reports.js'
+import { uploadsRouter } from './routes/uploads.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 
@@ -67,6 +68,7 @@ app.use('/api/quint', quintRouter)
 app.use('/api/discord', discordRouter)
 app.use('/api/support-codes', supportCodesRouter)
 app.use('/api/reports', reportsRouter)
+app.use('/api/uploads', uploadsRouter)
 
 // 404 handler
 app.use((req, res) => {

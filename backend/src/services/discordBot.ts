@@ -2,6 +2,9 @@ import WebSocket from 'ws'
 import { db } from '../db/index.js'
 import { bugReports } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
+import { processAttachments } from '../utils/attachmentStorage.js'
+
+const BASE_URL = process.env.BASE_URL || 'https://api.codevier.com'
 
 interface DiscordMessage {
   op: number
@@ -217,12 +220,13 @@ class DiscordBot {
         })
         
         if (report) {
-          // Store attachments
-          const newAttachments = message.attachments.map(a => ({
+          // Download attachments to local storage (Discord CDN URLs expire)
+          const discordAttachments = message.attachments.map(a => ({
             url: a.url,
             filename: a.filename,
             contentType: a.content_type || 'image/png',
           }))
+          const newAttachments = await processAttachments(discordAttachments, BASE_URL)
           const existing = (report.attachments as any[]) || []
           
           await db.update(bugReports)
