@@ -136,9 +136,25 @@ router.post('/interactions', async (req, res) => {
     const timestamp = req.headers['x-signature-timestamp'] as string
     const rawBody = (req as any).rawBody
 
-    if (DISCORD_PUBLIC_KEY && rawBody) {
-      const isValid = verifyKey(rawBody, signature, timestamp, DISCORD_PUBLIC_KEY)
-      if (!isValid) return res.status(401).send('Invalid signature')
+    if (DISCORD_PUBLIC_KEY && rawBody && signature && timestamp) {
+      try {
+        const isValid = verifyKey(rawBody, signature, timestamp, DISCORD_PUBLIC_KEY)
+        if (!isValid) {
+          console.error('[Discord] Signature verification failed')
+          return res.status(401).send('Invalid signature')
+        }
+        console.log('[Discord] Signature verified OK')
+      } catch (err: any) {
+        console.error('[Discord] Signature verification error:', err.message)
+        return res.status(401).send('Signature verification error')
+      }
+    } else if (signature) {
+      // Discord sent a signature but we couldn't verify (missing rawBody or key)
+      console.warn('[Discord] Got signature but missing rawBody or public key', {
+        hasRawBody: !!rawBody,
+        hasPublicKey: !!DISCORD_PUBLIC_KEY,
+        hasSignature: !!signature,
+      })
     }
 
     const interaction = req.body
