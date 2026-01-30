@@ -204,9 +204,9 @@ class DiscordBot {
       return
     }
 
-    // Check if this is a DM (no guild_id = DM)
+    // DMs handled by Clawdbot gateway directly — skip to avoid double-processing
     if (!(message as any).guild_id) {
-      await this.handleDM(message)
+      // await this.handleDM(message)  // DISABLED: causes duplicate responses
       return
     }
 
