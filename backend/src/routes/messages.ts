@@ -1,13 +1,32 @@
 import { Router } from 'express'
 import { sendTelegramMessage } from '../services/telegramBot.js'
+import pool from '../db.js'
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
 
 export const messagesRouter = Router()
 
+// Auth: requires X-Quint-Key header (same as /api/quint/* routes)
+messagesRouter.use(async (req, res, next) => {
+  const key = req.headers['x-quint-key'] as string
+  if (!key) return res.status(401).json({ error: 'X-Quint-Key header required' })
+  try {
+    const { rows } = await pool.query(
+      `SELECT id FROM api_keys WHERE key_hash = encode(sha256($1::bytea), 'hex') AND revoked_at IS NULL`,
+      [Buffer.from(key)]
+    )
+    if (!rows.length) return res.status(403).json({ error: 'Invalid API key' })
+    next()
+  } catch {
+    // If api_keys table doesn't exist, allow (dev mode)
+    next()
+  }
+})
+
 /**
  * POST /api/messages/send — Send a message to a user on any platform.
  * Used by Quint to forward messages cross-platform.
+ * Auth: X-Quint-Key header
  * 
  * Body: { platform: 'discord' | 'telegram', userId: string, message: string }
  */
