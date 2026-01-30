@@ -753,10 +753,13 @@ export default function ReviewsPage() {
   // Filters
   const [activeRating, setActiveRating] = useState('all')
   const [selectedRepo, setSelectedRepo] = useState('')
+  const [prStatusFilter, setPrStatusFilter] = useState<'all' | 'open' | 'merged' | 'closed'>('all')
+  const [prStatuses, setPrStatuses] = useState<Record<string, 'open' | 'merged' | 'closed'>>({})
 
   usePageContext({
     filters: {
       rating: activeRating,
+      prStatus: prStatusFilter,
       ...(selectedRepo ? { repo: selectedRepo } : {}),
     },
     extra: {
@@ -785,6 +788,23 @@ export default function ReviewsPage() {
       setLoading(false)
     }
   }, [page, activeRating, selectedRepo])
+
+  // Fetch PR statuses for all reviews
+  useEffect(() => {
+    if (!reviews.length) return
+    const uniqueIds = [...new Set(reviews.map(r => r.id))]
+    uniqueIds.forEach(id => {
+      if (prStatuses[id]) return // already fetched
+      apiFetch(`/api/reviews/${id}/pr-status`)
+        .then((data: any) => {
+          const state = data.merged ? 'merged' : data.state === 'closed' ? 'closed' : 'open'
+          setPrStatuses(prev => ({ ...prev, [id]: state }))
+        })
+        .catch(() => {
+          setPrStatuses(prev => ({ ...prev, [id]: 'open' }))
+        })
+    })
+  }, [reviews])
 
   useEffect(() => {
     loadData()
@@ -864,6 +884,30 @@ export default function ReviewsPage() {
           ))}
         </select>
 
+        {/* PR Status Filter */}
+        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-xl p-1">
+          {[
+            { id: 'all' as const, label: 'All PRs', emoji: '' },
+            { id: 'open' as const, label: 'Open', emoji: '🟢' },
+            { id: 'merged' as const, label: 'Merged', emoji: '🔀' },
+            { id: 'closed' as const, label: 'Closed', emoji: '🔒' },
+          ].map(filter => (
+            <button
+              key={filter.id}
+              onClick={() => { setPrStatusFilter(filter.id); setPage(1) }}
+              className={cn(
+                'px-3 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5',
+                prStatusFilter === filter.id
+                  ? 'bg-primary/20 text-primary border border-primary/20 shadow-[0_0_10px_rgba(60,131,246,0.15)]'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
+              )}
+            >
+              {filter.emoji && <span>{filter.emoji}</span>}
+              {filter.label}
+            </button>
+          ))}
+        </div>
+
         {/* Result count */}
         <span className="text-xs text-slate-500 ml-auto">
           {total} review{total !== 1 ? 's' : ''}
@@ -886,7 +930,13 @@ export default function ReviewsPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-3 pb-4">
-          {groups.map(group => (
+          {groups.filter(group => {
+          if (prStatusFilter === 'all') return true
+          const latestId = group.latest.id
+          const status = prStatuses[latestId]
+          if (!status) return true // still loading
+          return status === prStatusFilter
+        }).map(group => (
             <GroupedReviewCard
               key={group.key}
               group={group}
