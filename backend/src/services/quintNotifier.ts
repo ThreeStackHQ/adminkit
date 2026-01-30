@@ -1,14 +1,9 @@
 /**
- * Quint Notifier — sends ACTIONABLE webhook events to Quint via Telegram.
+ * Quint Notifier — two-tier notification system:
  * 
- * Most events are just logged to the DB (activity_log). Quint only gets
- * notified for events that need human/AI attention:
- * - Review requests (someone needs to act)
- * - Deploy failures (something is broken)
- * - New repo created (needs provisioning)
- * - Repo deleted (needs cleanup)
- * 
- * Everything else: silent. People can check GitHub/OpsHub dashboard.
+ * 1. Discord #github-events: ALL events (full feed for the team)
+ * 2. Telegram (actionable only): Quint decides who to notify
+ *    - Review requests, deploy failures, new repos, etc.
  */
 
 interface GitHubEvent {
@@ -29,39 +24,226 @@ interface GitHubEvent {
   details?: Record<string, any>
 }
 
-/** Events that warrant a Telegram notification */
+/** Events that warrant a targeted Telegram notification */
 const ACTIONABLE_EVENTS = new Set([
-  'pr_review_requested',    // Someone needs to review
-  'pr_review_submitted',    // Review outcome (approved / changes requested)
-  'repo_created',           // Needs provisioning
-  'repo_deleted',           // Needs cleanup
+  'pr_review_requested',
+  'pr_review_submitted',
+  'repo_created',
+  'repo_deleted',
 ])
 
 const QUINT_TELEGRAM_BOT_TOKEN = process.env.QUINT_TELEGRAM_BOT_TOKEN || ''
 const QUINT_TELEGRAM_CHAT_ID = process.env.QUINT_TELEGRAM_CHAT_ID || ''
+const DISCORD_WEBHOOK_URL = process.env.DISCORD_GITHUB_EVENTS_WEBHOOK || ''
 
 /**
- * Notify Quint about a GitHub event via Telegram.
- * Only sends for actionable events — the rest is silently logged to DB.
- * Non-blocking — errors are logged but don't affect webhook processing.
+ * Notify about a GitHub event.
+ * - Always posts to Discord #github-events (full feed)
+ * - Actionable events also go to Telegram
  */
 export async function notifyQuint(event: GitHubEvent): Promise<void> {
-  // Always log to console for debugging
   console.log(`[QuintNotifier] Event: ${event.type} for ${event.repo}`)
 
-  // Only send Telegram message for actionable events
-  if (!ACTIONABLE_EVENTS.has(event.type)) {
-    console.log(`[QuintNotifier] Skipping notification — ${event.type} is not actionable`)
-    return
-  }
+  // Fire both in parallel, don't block webhook processing
+  await Promise.allSettled([
+    postToDiscord(event),
+    postToTelegram(event),
+  ])
+}
 
-  if (!QUINT_TELEGRAM_BOT_TOKEN || !QUINT_TELEGRAM_CHAT_ID) {
-    console.log('[QuintNotifier] Skipping — Telegram bot token or chat ID not configured')
+// ============================================
+// Discord: ALL events → #github-events
+// ============================================
+
+async function postToDiscord(event: GitHubEvent): Promise<void> {
+  if (!DISCORD_WEBHOOK_URL) {
+    console.log('[QuintNotifier] Discord webhook not configured')
     return
   }
 
   try {
-    const message = formatEventMessage(event)
+    const embed = formatDiscordEmbed(event)
+    if (!embed) return
+
+    const response = await fetch(DISCORD_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'GitHub',
+        avatar_url: 'https://github.githubassets.com/images/modules/logos_page/GitHub-Mark.png',
+        embeds: [embed],
+      }),
+      signal: AbortSignal.timeout(5000),
+    })
+
+    if (!response.ok) {
+      console.error(`[QuintNotifier] Discord returned ${response.status}: ${await response.text()}`)
+    } else {
+      console.log(`[QuintNotifier] Discord: ${event.type} for ${event.repo}`)
+    }
+  } catch (error: any) {
+    console.error(`[QuintNotifier] Discord failed:`, error.message)
+  }
+}
+
+function formatDiscordEmbed(event: GitHubEvent): Record<string, any> | null {
+  const repoShort = event.repo.split('/')[1] || event.repo
+
+  switch (event.type) {
+    case 'push': {
+      const commitList = event.commits
+        ?.slice(0, 5)
+        .map(c => `[\`${c.sha.slice(0, 7)}\`](${event.url}) ${c.message.split('\n')[0]}`)
+        .join('\n') || 'No commits'
+      return {
+        color: 0x24292e,
+        author: { name: `${event.author} pushed to ${event.branch}`, icon_url: `https://github.com/${event.author}.png` },
+        title: `${repoShort}: ${event.commitCount} commit(s)`,
+        description: commitList,
+        url: event.url,
+      }
+    }
+
+    case 'pr_opened':
+      return {
+        color: 0x238636,
+        author: { name: event.author, icon_url: `https://github.com/${event.author}.png` },
+        title: `🔀 PR #${event.number}: ${event.title}`,
+        description: event.body?.substring(0, 200) || '',
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'pr_merged':
+      return {
+        color: 0x8957e5,
+        author: { name: event.author, icon_url: `https://github.com/${event.author}.png` },
+        title: `✅ Merged PR #${event.number}: ${event.title}`,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'pr_closed':
+      return {
+        color: 0xda3633,
+        title: `❌ Closed PR #${event.number}: ${event.title}`,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'pr_review_requested':
+      return {
+        color: 0xf0883e,
+        title: `👀 Review requested: PR #${event.number}`,
+        description: event.title,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'pr_review_submitted': {
+      const stateEmoji = event.state === 'approved' ? '✅' : event.state === 'changes_requested' ? '🔄' : '💬'
+      const stateText = event.state === 'approved' ? 'approved' : event.state === 'changes_requested' ? 'requested changes' : 'reviewed'
+      return {
+        color: event.state === 'approved' ? 0x238636 : event.state === 'changes_requested' ? 0xf0883e : 0x8b949e,
+        author: { name: `${event.author} ${stateText}`, icon_url: `https://github.com/${event.author}.png` },
+        title: `${stateEmoji} PR #${event.number}: ${event.title}`,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+    }
+
+    case 'pr_review_comment': {
+      return {
+        color: 0x8b949e,
+        author: { name: event.author, icon_url: `https://github.com/${event.author}.png` },
+        title: `🗨️ Comment on PR #${event.number}`,
+        description: event.body?.substring(0, 200) || '',
+        url: event.url,
+        footer: { text: repoShort },
+      }
+    }
+
+    case 'issue_opened':
+      return {
+        color: 0x238636,
+        author: { name: event.author, icon_url: `https://github.com/${event.author}.png` },
+        title: `📋 Issue #${event.number}: ${event.title}`,
+        description: event.body?.substring(0, 200) || '',
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'issue_closed':
+      return {
+        color: 0x8957e5,
+        title: `✔️ Closed issue #${event.number}: ${event.title}`,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'issue_comment':
+      return {
+        color: 0x8b949e,
+        author: { name: event.author, icon_url: `https://github.com/${event.author}.png` },
+        title: `💬 Comment on #${event.number}`,
+        description: event.body?.substring(0, 200) || '',
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'milestone_created':
+      return {
+        color: 0x238636,
+        title: `🏁 Milestone: ${event.title}`,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'milestone_closed':
+      return {
+        color: 0x8957e5,
+        title: `🎉 Milestone completed: ${event.title}`,
+        url: event.url,
+        footer: { text: repoShort },
+      }
+
+    case 'repo_created':
+      return {
+        color: 0x238636,
+        title: `🆕 New repository: ${event.repo}`,
+        description: `Created by ${event.author}\n${event.details?.description || 'No description'}`,
+        footer: { text: '⚡ Provisioning needed?' },
+      }
+
+    case 'repo_deleted':
+      return {
+        color: 0xda3633,
+        title: `🗑️ Repository deleted: ${event.repo}`,
+        description: `By ${event.author}`,
+      }
+
+    case 'repo_updated':
+      return {
+        color: 0x8b949e,
+        title: `📝 Repository updated: ${event.repo}`,
+        description: `Action: ${event.details?.action} by ${event.author}`,
+      }
+
+    default:
+      return null
+  }
+}
+
+// ============================================
+// Telegram: actionable events only
+// ============================================
+
+async function postToTelegram(event: GitHubEvent): Promise<void> {
+  if (!ACTIONABLE_EVENTS.has(event.type)) return
+  if (!QUINT_TELEGRAM_BOT_TOKEN || !QUINT_TELEGRAM_CHAT_ID) return
+
+  try {
+    const message = formatTelegramMessage(event)
     if (!message) return
 
     const response = await fetch(`https://api.telegram.org/bot${QUINT_TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -79,34 +261,31 @@ export async function notifyQuint(event: GitHubEvent): Promise<void> {
     if (!response.ok) {
       console.error(`[QuintNotifier] Telegram returned ${response.status}: ${await response.text()}`)
     } else {
-      console.log(`[QuintNotifier] Notified: ${event.type} for ${event.repo}`)
+      console.log(`[QuintNotifier] Telegram: ${event.type} for ${event.repo}`)
     }
   } catch (error: any) {
-    console.error(`[QuintNotifier] Failed to notify:`, error.message)
+    console.error(`[QuintNotifier] Telegram failed:`, error.message)
   }
 }
 
-function formatEventMessage(event: GitHubEvent): string | null {
+function formatTelegramMessage(event: GitHubEvent): string | null {
   switch (event.type) {
     case 'pr_review_requested':
       return `👀 <b>Review nodig</b>\nPR #${event.number} in ${event.repo}: "${event.title}"\n${event.url}`
 
     case 'pr_review_submitted': {
-      if (event.state === 'approved') {
-        return `✅ <b>PR goedgekeurd</b>\n${event.author} approved PR #${event.number} in ${event.repo}: "${event.title}"\n${event.url}`
-      }
-      if (event.state === 'changes_requested') {
-        return `🔄 <b>Changes requested</b>\n${event.author} wil wijzigingen op PR #${event.number} in ${event.repo}: "${event.title}"\n${event.url}`
-      }
-      // Regular comments on PR reviews — not actionable enough
+      if (event.state === 'approved')
+        return `✅ <b>PR goedgekeurd</b>\n${event.author} approved PR #${event.number} in ${event.repo}\n${event.url}`
+      if (event.state === 'changes_requested')
+        return `🔄 <b>Changes requested</b>\n${event.author} op PR #${event.number} in ${event.repo}\n${event.url}`
       return null
     }
 
     case 'repo_created':
-      return `🆕 <b>Nieuwe repo: ${event.repo}</b>\nAangemaakt door ${event.author}.\n${event.details?.description || 'Geen beschrijving.'}\n\n⚡ Provisioning nodig?`
+      return `🆕 <b>Nieuwe repo: ${event.repo}</b>\nDoor ${event.author}. ⚡ Provisioning nodig?`
 
     case 'repo_deleted':
-      return `🗑️ <b>Repo verwijderd: ${event.repo}</b>\nDoor ${event.author}. Check of er cleanup nodig is.`
+      return `🗑️ <b>Repo verwijderd: ${event.repo}</b>\nDoor ${event.author}.`
 
     default:
       return null
