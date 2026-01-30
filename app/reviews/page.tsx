@@ -472,6 +472,27 @@ function GroupedReviewCard({
   const [commentDialog, setCommentDialog] = useState<null | 'comment' | 'changes'>(null)
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Set<string>>(new Set())
   const [isApproved, setIsApproved] = useState(false)
+  const [prState, setPrState] = useState<'open' | 'closed' | 'merged' | 'loading'>('loading')
+
+  // Fetch PR status from GitHub when card expands
+  useEffect(() => {
+    if (!isExpanded) return
+    let cancelled = false
+    apiFetch(\`/api/reviews/\${latest.id}/pr-status\`)
+      .then((data: any) => {
+        if (cancelled) return
+        setPrState(data.merged ? 'merged' : data.state === 'closed' ? 'closed' : 'open')
+        if (data.state === 'open') {
+          // Check if already approved
+          apiFetch(\`/api/reviews/\${latest.id}/pr-status\`)
+            .catch(() => {})
+        }
+      })
+      .catch(() => { if (!cancelled) setPrState('open') }) // fallback to open
+    return () => { cancelled = true }
+  }, [isExpanded, latest.id])
+
+  const isPRClosed = prState === 'closed' || prState === 'merged'
 
   const config = ratingConfig[latest.rating || 'unknown'] || ratingConfig.unknown
 
@@ -581,7 +602,10 @@ function GroupedReviewCard({
           {totalReviews > 1 && (
             <div className="px-5 pt-3 pb-1">
               <span className="text-xs font-medium text-primary/80">
-                📋 Laatste review (v{latestVersion} — {formatDutchTime(latest.createdAt)})
+                {prState === 'merged' && <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 font-medium mr-2">🔀 Merged</span>}
+              {prState === 'closed' && <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20 font-medium mr-2">🔒 Closed</span>}
+              {prState === 'open' && <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-green-500/10 text-green-400 border border-green-500/20 font-medium mr-2">🟢 Open</span>}
+              📋 Laatste review (v{latestVersion} — {formatDutchTime(latest.createdAt)})
               </span>
             </div>
           )}
@@ -592,21 +616,21 @@ function GroupedReviewCard({
               icon="check_circle"
               label="Approve"
               variant="success"
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || isPRClosed}
               onClick={() => performAction('approve')}
             />
             <ActionButton
               icon="edit_note"
               label="Request Changes"
               variant="warning"
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || isPRClosed}
               onClick={() => setCommentDialog('changes')}
             />
             <ActionButton
               icon="merge"
               label={isApproved ? "Merge" : "Merge (approve eerst)"}
               variant="primary"
-              disabled={actionLoading !== null || !isApproved}
+              disabled={actionLoading !== null || !isApproved || isPRClosed}
               onClick={() => performAction('merge')}
             />
             <ActionButton
@@ -628,6 +652,7 @@ function GroupedReviewCard({
               label="Close PR"
               variant="danger"
               disabled={actionLoading !== null}
+              disabled={actionLoading !== null || isPRClosed}
               onClick={() => performAction('close')}
             />
 

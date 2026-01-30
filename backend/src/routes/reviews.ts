@@ -316,6 +316,27 @@ router.post('/:id/re-review', async (req, res) => {
   }
 })
 
+
+// GET /api/reviews/:id/pr-status — Get current PR state from GitHub
+router.get('/:id/pr-status', async (req, res) => {
+  try {
+    const review = await getReviewById(req.params.id)
+    if (!review) return res.status(404).json({ error: 'Review not found' })
+    const token = await getGitHubToken()
+    const [owner, repo] = review.repoFullName.split('/')
+    const prData = await githubApi('GET', \`/repos/\${owner}/\${repo}/pulls/\${review.prNumber}\`, token) as any
+    res.json({
+      state: prData.state,
+      merged: prData.merged || false,
+      mergeable: prData.mergeable,
+      draft: prData.draft,
+    })
+  } catch (error: any) {
+    console.error('[Reviews API] PR status error:', error)
+    res.status(500).json({ error: error.message || 'Failed to fetch PR status' })
+  }
+})
+
 // POST /api/reviews/:id/close ??? Close the PR on GitHub
 router.post('/:id/close', async (req, res) => {
   try {
