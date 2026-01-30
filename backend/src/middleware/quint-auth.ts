@@ -42,8 +42,8 @@ export async function quintAuth(
     }
 
     // Extract prefix (first 7 chars after "qk_")
-    const prefix = rawKey.slice(0, 10) // "qk_" + 7 chars = 10
-    if (prefix.length < 10) {
+    const prefix = rawKey.slice(0, 11) // "qk_" + 8 hex chars = 11
+    if (prefix.length < 11) {
       return res.status(401).json({ error: 'Invalid API key format' })
     }
 
