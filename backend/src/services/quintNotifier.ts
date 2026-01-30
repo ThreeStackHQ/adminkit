@@ -7,7 +7,9 @@
  */
 
 interface GitHubEvent {
-  type: 'pr_opened' | 'pr_merged' | 'pr_closed' | 'pr_review_requested' | 'push' | 'issue_opened' | 'issue_closed'
+  type: 'pr_opened' | 'pr_merged' | 'pr_closed' | 'pr_review_requested' | 'pr_review_submitted'
+    | 'pr_review_comment' | 'push' | 'issue_opened' | 'issue_closed' | 'issue_comment'
+    | 'milestone_created' | 'milestone_closed'
   repo: string
   title?: string
   number?: number
@@ -16,6 +18,8 @@ interface GitHubEvent {
   commitCount?: number
   commits?: Array<{ sha: string; message: string; author: string }>
   url?: string
+  body?: string
+  state?: string
   details?: Record<string, any>
 }
 
@@ -84,6 +88,28 @@ function formatEventMessage(event: GitHubEvent): string | null {
 
     case 'issue_closed':
       return `✔️ Issue #${event.number} closed in ${event.repo}: "${event.title}". URL: ${event.url}`
+
+    case 'issue_comment': {
+      const snippet = event.body ? event.body.substring(0, 200) : ''
+      return `💬 ${event.author} commented on #${event.number} in ${event.repo}: "${snippet}". URL: ${event.url}`
+    }
+
+    case 'pr_review_submitted': {
+      const stateEmoji = event.state === 'approved' ? '✅' : event.state === 'changes_requested' ? '🔄' : '💬'
+      const stateText = event.state === 'approved' ? 'approved' : event.state === 'changes_requested' ? 'requested changes on' : 'reviewed'
+      return `${stateEmoji} ${event.author} ${stateText} PR #${event.number} in ${event.repo}: "${event.title}". URL: ${event.url}`
+    }
+
+    case 'pr_review_comment': {
+      const snippet = event.body ? event.body.substring(0, 200) : ''
+      return `🗨️ ${event.author} commented on PR #${event.number} in ${event.repo}: "${snippet}". URL: ${event.url}`
+    }
+
+    case 'milestone_created':
+      return `🏁 Milestone created in ${event.repo}: "${event.title}". URL: ${event.url}`
+
+    case 'milestone_closed':
+      return `🎉 Milestone closed in ${event.repo}: "${event.title}". URL: ${event.url}`
 
     default:
       return null

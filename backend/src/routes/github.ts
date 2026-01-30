@@ -79,11 +79,20 @@ async function processEvent(event: string, payload: any) {
     case 'issues':
       await handleIssueEvent(payload)
       break
+    case 'issue_comment':
+      await handleIssueCommentEvent(payload)
+      break
     case 'milestone':
       await handleMilestoneEvent(payload)
       break
     case 'pull_request':
       await handlePullRequestEvent(payload)
+      break
+    case 'pull_request_review':
+      await handlePRReviewEvent(payload)
+      break
+    case 'pull_request_review_comment':
+      await handlePRReviewCommentEvent(payload)
       break
     case 'push':
       await handlePushEvent(payload)
@@ -208,6 +217,129 @@ async function handleMilestoneEvent(payload: any) {
       .set({ status: 'completed', updatedAt: new Date() } as any)
       .where(eq(epics.id, existingEpic.id))
   }
+
+  // Notify Quint
+  if (action === 'created' || action === 'closed') {
+    notifyQuint({
+      type: action === 'created' ? 'milestone_created' : 'milestone_closed',
+      repo: repository.full_name,
+      title: milestone.title,
+      url: milestone.html_url,
+    }).catch(() => {})
+  }
+}
+
+async function handleIssueCommentEvent(payload: any) {
+  const { action, comment, issue, repository } = payload
+  if (action !== 'created') return
+
+  console.log(`Comment on #${issue.number} by ${comment.user?.login}`)
+
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
+
+  if (project) {
+    await db.insert(activityLog).values({
+      projectId: project.id,
+      action: 'issue_comment',
+      details: {
+        issueNumber: issue.number,
+        issueTitle: issue.title,
+        author: comment.user?.login,
+        body: comment.body?.substring(0, 500),
+      },
+    } as any)
+  }
+
+  notifyQuint({
+    type: 'issue_comment',
+    repo: repository.full_name,
+    number: issue.number,
+    title: issue.title,
+    author: comment.user?.login,
+    body: comment.body,
+    url: comment.html_url,
+  }).catch(() => {})
+}
+
+async function handlePRReviewEvent(payload: any) {
+  const { action, review, pull_request, repository } = payload
+  if (action !== 'submitted') return
+
+  console.log(`PR review on #${pull_request.number} by ${review.user?.login}: ${review.state}`)
+
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
+
+  if (project) {
+    await db.insert(activityLog).values({
+      projectId: project.id,
+      action: `pr_review_${review.state}`,
+      details: {
+        prNumber: pull_request.number,
+        prTitle: pull_request.title,
+        reviewer: review.user?.login,
+        state: review.state,
+        body: review.body?.substring(0, 500),
+      },
+    } as any)
+  }
+
+  notifyQuint({
+    type: 'pr_review_submitted',
+    repo: repository.full_name,
+    number: pull_request.number,
+    title: pull_request.title,
+    author: review.user?.login,
+    state: review.state,
+    url: review.html_url,
+  }).catch(() => {})
+}
+
+async function handlePRReviewCommentEvent(payload: any) {
+  const { action, comment, pull_request, repository } = payload
+  if (action !== 'created') return
+
+  console.log(`PR review comment on #${pull_request.number} by ${comment.user?.login}`)
+
+  const project = await db.query.projects.findFirst({
+    where: and(
+      eq(projects.githubRepo, repository.name),
+      eq(projects.githubOwner, repository.owner.login)
+    ),
+  })
+
+  if (project) {
+    await db.insert(activityLog).values({
+      projectId: project.id,
+      action: 'pr_review_comment',
+      details: {
+        prNumber: pull_request.number,
+        prTitle: pull_request.title,
+        author: comment.user?.login,
+        body: comment.body?.substring(0, 500),
+        path: comment.path,
+      },
+    } as any)
+  }
+
+  notifyQuint({
+    type: 'pr_review_comment',
+    repo: repository.full_name,
+    number: pull_request.number,
+    title: pull_request.title,
+    author: comment.user?.login,
+    body: comment.body,
+    url: comment.html_url,
+  }).catch(() => {})
 }
 
 async function handlePullRequestEvent(payload: any) {
