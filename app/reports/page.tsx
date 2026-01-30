@@ -190,7 +190,7 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
             <span className="text-green-400">✅</span>
             <span className="text-slate-400">Taak:</span>
             <a 
-              href={`/projects/${report.projectId}/tasks/${report.task.id}`}
+              href={`/tasks?task=${report.task.id}`}
               className="text-primary hover:text-blue-400 transition-colors truncate"
             >
               {report.task.title}
