@@ -478,13 +478,13 @@ function GroupedReviewCard({
   useEffect(() => {
     if (!isExpanded) return
     let cancelled = false
-    apiFetch(\`/api/reviews/\${latest.id}/pr-status\`)
+    apiFetch(`/api/reviews/${latest.id}/pr-status`)
       .then((data: any) => {
         if (cancelled) return
         setPrState(data.merged ? 'merged' : data.state === 'closed' ? 'closed' : 'open')
         if (data.state === 'open') {
           // Check if already approved
-          apiFetch(\`/api/reviews/\${latest.id}/pr-status\`)
+          apiFetch(`/api/reviews/${latest.id}/pr-status`)
             .catch(() => {})
         }
       })
