@@ -26,7 +26,7 @@ import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 import { eventBus } from '../services/eventBus.js'
-import { getQuintStatus, onQuintStatusChange } from '../services/quintStatus.js'
+import { getQuintStatus, onQuintStatusChange, setQuintStatusWithReset } from '../services/quintStatus.js'
 
 export const quintRouter = Router()
 
@@ -37,6 +37,28 @@ export const quintRouter = Router()
 // GET /api/quint/status — Current Quint state
 quintRouter.get('/status', (_req, res) => {
   res.json(getQuintStatus())
+})
+
+// POST /api/quint/status — Update Quint state (from external platforms like Telegram)
+// Requires X-Quint-Key auth
+quintRouter.post('/status', quintAuth, (req, res) => {
+  const { status, platform, activity, user } = req.body
+  const validStatuses = ['idle', 'thinking', 'chatting', 'reviewing', 'coding', 'assigning']
+  const validPlatforms = ['discord', 'telegram', 'opshub', 'vscode', null]
+
+  if (status && !validStatuses.includes(status)) {
+    return res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` })
+  }
+  if (platform && !validPlatforms.includes(platform)) {
+    return res.status(400).json({ error: `Invalid platform. Must be one of: ${validPlatforms.join(', ')}` })
+  }
+
+  setQuintStatusWithReset(
+    { status: status || 'chatting', platform: platform || null, activity: activity || '', user: user || undefined },
+    15_000 // Auto-reset to idle after 15 seconds
+  )
+
+  res.json({ ok: true, state: getQuintStatus() })
 })
 
 // GET /api/quint/status/stream — SSE stream of state changes
