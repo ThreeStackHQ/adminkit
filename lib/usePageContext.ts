@@ -20,7 +20,7 @@ import { useQuintContext, QuintPageContext } from '@/lib/quint-context'
 export function usePageContext(extra?: Partial<QuintPageContext>, deps?: any[]) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { updatePageContext } = useQuintContext()
+  const { setPageContext } = useQuintContext()
 
   useEffect(() => {
     // Build filters from URL search params
@@ -29,7 +29,8 @@ export function usePageContext(extra?: Partial<QuintPageContext>, deps?: any[]) 
       urlFilters[key] = value
     })
 
-    updatePageContext({
+    // Full replace (not merge) — prevents stale state from previous pages
+    setPageContext({
       page: pathname,
       filters: {
         ...urlFilters,
