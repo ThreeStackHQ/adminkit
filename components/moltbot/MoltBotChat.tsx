@@ -1,15 +1,16 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback } from 'react'
-import { usePathname } from 'next/navigation'
+import { useState, useRef, useEffect } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import { useQuintContext } from '@/lib/quint-context'
 
 interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
-  timestamp: string // ISO string for serialization
+  timestamp: string
 }
 
 const STORAGE_KEY = 'quint-chat-messages'
@@ -34,19 +35,19 @@ function loadMessages(): Message[] {
 
 function saveMessages(messages: Message[]) {
   try {
-    // Keep last 100 messages to avoid localStorage bloat
     const toSave = messages.slice(-100)
     localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave))
   } catch {}
 }
 
 export function MoltBotChat() {
-  const [collapsed, setCollapsed] = useState(false)
+  const { pageContext, isOpen, setIsOpen } = useQuintContext()
   const [messages, setMessages] = useState<Message[]>(loadMessages)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const pathname = usePathname()
+  const searchParams = useSearchParams()
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -62,6 +63,38 @@ export function MoltBotChat() {
       hour: '2-digit',
       minute: '2-digit',
     })
+  }
+
+  // Build rich context from page context + URL params
+  function buildContext() {
+    const ctx: Record<string, string> = {
+      page: pathname,
+    }
+
+    // URL search params (filters, selected task, etc.)
+    searchParams.forEach((value, key) => {
+      ctx[`param_${key}`] = value
+    })
+
+    // Page-level context from QuintContext provider
+    if (pageContext.filters) {
+      Object.entries(pageContext.filters).forEach(([k, v]) => {
+        if (v) ctx[`filter_${k}`] = v
+      })
+    }
+    if (pageContext.selectedTaskId) ctx.selectedTaskId = pageContext.selectedTaskId
+    if (pageContext.selectedTaskTitle) ctx.selectedTaskTitle = pageContext.selectedTaskTitle
+    if (pageContext.selectedProjectId) ctx.selectedProjectId = pageContext.selectedProjectId
+    if (pageContext.selectedProjectName) ctx.selectedProjectName = pageContext.selectedProjectName
+    if (pageContext.selectedEpicId) ctx.selectedEpicId = pageContext.selectedEpicId
+    if (pageContext.viewMode) ctx.viewMode = pageContext.viewMode
+    if (pageContext.extra) {
+      Object.entries(pageContext.extra).forEach(([k, v]) => {
+        if (v) ctx[k] = v
+      })
+    }
+
+    return ctx
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -86,7 +119,7 @@ export function MoltBotChat() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: currentInput,
-          context: { page: pathname },
+          context: buildContext(),
         }),
       })
       const botResponse: Message = {
@@ -112,10 +145,10 @@ export function MoltBotChat() {
   }
 
   // Collapsed: floating button
-  if (collapsed) {
+  if (!isOpen) {
     return (
       <button
-        onClick={() => setCollapsed(false)}
+        onClick={() => setIsOpen(true)}
         className="hidden xl:flex fixed bottom-6 right-6 z-50 size-14 rounded-full items-center justify-center shadow-[0_0_25px_rgba(99,102,241,0.5)] border-2 border-white/20 hover:scale-105 transition-transform cursor-pointer overflow-hidden"
       >
         <img src="/quint-avatar.png" alt="Quint" className="size-full object-cover" />
@@ -142,7 +175,7 @@ export function MoltBotChat() {
           </div>
         </div>
         <button
-          onClick={() => setCollapsed(true)}
+          onClick={() => setIsOpen(false)}
           className="text-slate-400 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5"
           title="Collapse chat"
         >

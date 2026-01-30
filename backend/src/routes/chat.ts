@@ -16,13 +16,7 @@ const CHAT_TIMEOUT_MS = 120_000 // 2 minutes max wait for response
 
 interface ChatRequest {
   message: string
-  context?: {
-    page?: string
-    projectId?: string
-    taskId?: string
-    epicId?: string
-    projectName?: string
-  }
+  context?: Record<string, string>
   sessionKey?: string
 }
 
@@ -219,18 +213,24 @@ chatRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Message is required' })
     }
 
-    // Build context-aware prompt with user identity
-    let contextPrefix = ''
+    // Build context-aware prompt with user identity + all page context
+    const contextParts: string[] = []
     if (req.user) {
-      contextPrefix += `[User: ${req.user.name || req.user.email} (${req.user.email})] `
+      contextParts.push(`User: ${req.user.name || req.user.email} (${req.user.email})`)
     }
-    if (context?.page) contextPrefix += `[OpsHub pagina: ${context.page}] `
-    if (context?.projectName) contextPrefix += `[Project: ${context.projectName}] `
-    if (context?.projectId) contextPrefix += `[ProjectID: ${context.projectId}] `
-    if (context?.epicId) contextPrefix += `[EpicID: ${context.epicId}] `
-    if (context?.taskId) contextPrefix += `[TaskID: ${context.taskId}] `
+    if (context && typeof context === 'object') {
+      for (const [key, value] of Object.entries(context)) {
+        if (value && typeof value === 'string') {
+          contextParts.push(`${key}: ${value}`)
+        }
+      }
+    }
 
-    const fullMessage = contextPrefix ? `${contextPrefix}\n${message}` : message
+    const contextPrefix = contextParts.length > 0
+      ? `[${contextParts.join(' | ')}]\n`
+      : ''
+
+    const fullMessage = contextPrefix + message
 
     // Use custom session key or default
     const sessionKey = customSessionKey || 'agent:main:opshub-chat'

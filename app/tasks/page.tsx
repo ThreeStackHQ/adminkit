@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { TaskDialog } from '@/components/tasks/TaskDialog'
 import { TaskDetailPanel } from '@/components/tasks/TaskDetailPanel'
+import { useQuintContext } from '@/lib/quint-context'
 import {
   DndContext,
   DragEndEvent,
@@ -187,6 +188,27 @@ function TasksContent() {
 
   // Detail panel state
   const [detailTaskId, setDetailTaskId] = useState<string | null>(searchParams.get('task'))
+  const { updatePageContext } = useQuintContext()
+
+  // Publish filter/selection state to Quint context
+  useEffect(() => {
+    const selectedTask = detailTaskId ? tasks.find(t => t.id === detailTaskId) : null
+    const selectedProj = selectedProject ? projectsList.find(p => p.id === selectedProject) : null
+    updatePageContext({
+      filters: {
+        tab: activeTab,
+        ...(selectedProject ? { project: selectedProj?.name || selectedProject } : {}),
+        ...(selectedAssignee ? { assignee: selectedAssignee } : {}),
+        ...(selectedPriority ? { priority: selectedPriority } : {}),
+        ...(searchQuery ? { search: searchQuery } : {}),
+      },
+      selectedTaskId: detailTaskId || undefined,
+      selectedTaskTitle: selectedTask?.title || undefined,
+      selectedProjectId: selectedProject || undefined,
+      selectedProjectName: selectedProj?.name || undefined,
+      viewMode: 'kanban',
+    })
+  }, [activeTab, selectedProject, selectedAssignee, selectedPriority, searchQuery, detailTaskId, tasks, projectsList])
 
   const loadData = useCallback(() => {
     Promise.all([

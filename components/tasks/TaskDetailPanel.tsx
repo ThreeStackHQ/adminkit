@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import { useQuintContext } from '@/lib/quint-context'
 
 interface TaskComment {
   id: string
@@ -70,6 +71,7 @@ export function TaskDetailPanel({
   const [posting, setPosting] = useState(false)
   const [copied, setCopied] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const { isOpen: quintOpen } = useQuintContext()
 
   useEffect(() => {
     setLoading(true)
@@ -126,8 +128,11 @@ export function TaskDetailPanel({
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/40 z-40" onClick={onClose} />
 
-      {/* Panel */}
-      <div className="fixed top-0 right-0 h-full w-[480px] max-w-full bg-[#121212] border-l border-white/[0.08] z-50 flex flex-col shadow-2xl animate-slide-in">
+      {/* Panel — offset right when Quint sidebar is open */}
+      <div className={cn(
+        "fixed top-0 h-full w-[480px] max-w-full bg-[#121212] border-l border-white/[0.08] z-50 flex flex-col shadow-2xl animate-slide-in transition-[right] duration-300",
+        quintOpen ? 'right-80' : 'right-0'
+      )}>
         {loading || !task ? (
           <div className="flex-1 flex items-center justify-center text-slate-500 text-sm">
             Loading...
