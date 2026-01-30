@@ -568,11 +568,11 @@ function GroupedReviewCard({
             <span className="font-mono">{latest.repoFullName}</span>
             {latest.prAuthor && (
               <>
-                <span>??</span>
+                <span>·</span>
                 <span>by {latest.prAuthor}</span>
               </>
             )}
-            <span>??</span>
+            <span>·</span>
             <span>{formatDistanceToNow(new Date(latest.createdAt), { addSuffix: true })}</span>
           </div>
         </div>
