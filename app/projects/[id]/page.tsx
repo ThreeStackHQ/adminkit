@@ -82,11 +82,14 @@ function timeAgo(dateStr: string) {
   return `${Math.floor(hours / 24)}d ago`
 }
 
+type TaskSort = 'recent' | 'priority'
+
 export default function ProjectDetailPage() {
   const params = useParams()
   const [project, setProject] = useState<Project | null>(null)
   const [activity, setActivity] = useState<ActivityEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [taskSort, setTaskSort] = useState<TaskSort>('recent')
 
   const loadProject = useCallback(() => {
     if (!params.id) return
@@ -128,9 +131,12 @@ export default function ProjectDetailPage() {
   const openTasks = project.tasks.filter((t) => !['done', 'cancelled'].includes(t.status)).length
   const criticalTasks = project.tasks.filter((t) => t.priority === 'critical' && t.status !== 'done').length
   const completedTasks = project.tasks.filter((t) => t.status === 'done').length
-  const recentTasks = project.tasks
-    .filter((t) => t.status !== 'done')
-    .slice(0, 5)
+  const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
+  const openTsks = project.tasks.filter((t) => !['done', 'cancelled'].includes(t.status))
+  const sortedTasks = taskSort === 'priority'
+    ? [...openTsks].sort((a, b) => (priorityOrder[a.priority] ?? 9) - (priorityOrder[b.priority] ?? 9))
+    : openTsks
+  const visibleTasks = sortedTasks.slice(0, 5)
 
   const projStatus = projectStatusConfig[project.status] || projectStatusConfig.draft
   const githubUrl = project.githubRepo ? `https://github.com/${project.githubOwner}/${project.githubRepo}` : null
@@ -289,27 +295,51 @@ export default function ProjectDetailPage() {
 
       {/* Main Content: Recent Tasks + Active Epics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Recent Tasks */}
+        {/* Tasks */}
         <div className="bg-glass-dark rounded-xl border border-white/[0.08] overflow-hidden">
           <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[20px] text-slate-400">task_alt</span>
-              <h3 className="text-white font-medium">Recent Tasks</h3>
+              <h3 className="text-white font-medium">Tasks</h3>
+              {/* Sort toggle */}
+              <div className="flex items-center ml-2 bg-white/5 rounded-lg p-0.5 border border-white/[0.06]">
+                <button
+                  onClick={() => setTaskSort('recent')}
+                  className={cn(
+                    'px-2 py-0.5 text-[10px] font-medium rounded transition-all',
+                    taskSort === 'recent' ? 'bg-primary text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  Recent
+                </button>
+                <button
+                  onClick={() => setTaskSort('priority')}
+                  className={cn(
+                    'px-2 py-0.5 text-[10px] font-medium rounded transition-all',
+                    taskSort === 'priority' ? 'bg-primary text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  )}
+                >
+                  Priority
+                </button>
+              </div>
             </div>
             <Link href={`/tasks?project=${params.id}`} className="text-primary hover:text-white text-xs font-medium transition-colors">
               View All
             </Link>
           </div>
           <div className="p-3 flex flex-col gap-1.5">
-            {recentTasks.length === 0 ? (
+            {visibleTasks.length === 0 ? (
               <div className="p-4 text-center text-slate-500 text-sm">No open tasks</div>
             ) : (
-              recentTasks.map((task) => {
-                const priority = priorityConfig[task.priority] || priorityConfig.medium
+              visibleTasks.map((task) => {
                 const status = statusConfig[task.status] || statusConfig.backlog
 
                 return (
-                  <div key={task.id} className="flex items-center gap-3 p-3 rounded-lg hover:bg-white/[0.02] transition-colors group">
+                  <Link
+                    key={task.id}
+                    href={`/tasks?task=${task.id}`}
+                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-white/[0.04] transition-colors group cursor-pointer"
+                  >
                     <div className={cn(
                       'w-1.5 h-8 rounded-full flex-shrink-0',
                       task.priority === 'critical' ? 'bg-red-500' :
@@ -332,7 +362,10 @@ export default function ProjectDetailPage() {
                         {task.assignee.name.charAt(0)}
                       </div>
                     )}
-                  </div>
+                    <span className="material-symbols-outlined text-[16px] text-slate-600 group-hover:text-primary transition-colors opacity-0 group-hover:opacity-100">
+                      arrow_forward
+                    </span>
+                  </Link>
                 )
               })
             )}
@@ -362,10 +395,17 @@ export default function ProjectDetailPage() {
                 const epicStatusColor = epic.status === 'completed' ? 'text-green-400' : epic.status === 'in_progress' ? 'text-primary' : 'text-slate-600'
 
                 return (
-                  <div key={epic.id} className={cn('flex flex-col gap-1.5', progress === 100 && 'opacity-60')}>
+                  <Link
+                    key={epic.id}
+                    href={`/epics?epic=${epic.id}`}
+                    className={cn(
+                      'flex flex-col gap-1.5 p-3 -m-3 rounded-lg hover:bg-white/[0.04] transition-colors cursor-pointer group',
+                      progress === 100 && 'opacity-60'
+                    )}
+                  >
                     <div className="flex justify-between items-end">
                       <div>
-                        <span className="text-sm text-white">
+                        <span className="text-sm text-white group-hover:text-primary transition-colors">
                           {epic.displayId && <span className="text-slate-500 font-mono text-[10px] mr-1">{epic.displayId}</span>}
                           {epic.title}
                         </span>
@@ -373,7 +413,12 @@ export default function ProjectDetailPage() {
                           {epicDone}/{epicTasks.length} tasks
                         </p>
                       </div>
-                      <span className={cn('text-xs font-medium', epicStatusColor)}>{progress}%</span>
+                      <div className="flex items-center gap-2">
+                        <span className={cn('text-xs font-medium', epicStatusColor)}>{progress}%</span>
+                        <span className="material-symbols-outlined text-[16px] text-slate-600 group-hover:text-primary transition-colors opacity-0 group-hover:opacity-100">
+                          arrow_forward
+                        </span>
+                      </div>
                     </div>
                     <div className="w-full bg-white/5 rounded-full h-1.5">
                       <div
@@ -384,7 +429,7 @@ export default function ProjectDetailPage() {
                         style={{ width: `${progress}%` }}
                       />
                     </div>
-                  </div>
+                  </Link>
                 )
               })
             )}
