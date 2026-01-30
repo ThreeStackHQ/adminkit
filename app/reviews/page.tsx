@@ -604,9 +604,9 @@ function GroupedReviewCard({
             />
             <ActionButton
               icon="merge"
-              label="Merge"
+              label={isApproved ? "Merge" : "Merge (approve eerst)"}
               variant="primary"
-              disabled={actionLoading !== null}
+              disabled={actionLoading !== null || !isApproved}
               onClick={() => performAction('merge')}
             />
             <ActionButton
