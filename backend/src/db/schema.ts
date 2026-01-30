@@ -107,6 +107,7 @@ export const businessUnits = pgTable('business_units', {
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   businessUnitId: uuid('business_unit_id').references(() => businessUnits.id),
+  businessUnit: varchar('business_unit', { length: 20 }).notNull().default('codevier'),
   name: varchar('name', { length: 255 }).notNull(),
   slug: varchar('slug', { length: 100 }).notNull(),
   description: text('description'),

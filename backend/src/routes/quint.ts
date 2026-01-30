@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import bcrypt from 'bcryptjs'
 import crypto from 'crypto'
-import { eq, desc, and } from 'drizzle-orm'
+import { eq, desc, and, ilike } from 'drizzle-orm'
 import {
   db,
   projects,
@@ -14,6 +14,7 @@ import {
   quintTeamStatus,
   projectVariables,
   users,
+  businessUnits,
 } from '../db/index.js'
 import { decrypt } from '../utils/encryption.js'
 import { quintAuth } from '../middleware/quint-auth.js'
@@ -173,7 +174,12 @@ quintRouter.use(
 // GET /api/quint/projects — List projects
 quintRouter.get('/projects', async (req, res) => {
   try {
+    const { businessUnit } = req.query
+
     const result = await db.query.projects.findMany({
+      where: businessUnit
+        ? eq(projects.businessUnit, businessUnit as string)
+        : undefined,
       with: {
         businessUnit: true,
       },
@@ -190,6 +196,7 @@ quintRouter.get('/projects', async (req, res) => {
         businessUnit: p.businessUnit
           ? { id: p.businessUnit.id, name: p.businessUnit.name }
           : null,
+        businessUnitCode: p.businessUnit, // Add the new direct field
         githubRepo: p.githubRepo,
         frontendUrl: p.frontendUrl,
         backendUrl: p.backendUrl,
@@ -200,6 +207,395 @@ quintRouter.get('/projects', async (req, res) => {
   } catch (error) {
     console.error('Error fetching projects:', error)
     res.status(500).json({ error: 'Failed to fetch projects' })
+  }
+})
+
+// GET /api/quint/projects/:id — Get single project
+quintRouter.get('/projects/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, id),
+      with: {
+        businessUnit: true,
+        epics: true,
+        tasks: { with: { assignee: true, epic: true } },
+      },
+    })
+
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    res.json({
+      ...project,
+      businessUnit: project.businessUnit
+        ? { id: project.businessUnit.id, name: project.businessUnit.name }
+        : null,
+    })
+  } catch (error) {
+    console.error('Error fetching project:', error)
+    res.status(500).json({ error: 'Failed to fetch project' })
+  }
+})
+
+// POST /api/quint/projects — Create project
+const createProjectSchema = z.object({
+  name: z.string().min(1).max(255),
+  slug: z.string().min(1).max(100).optional(),
+  description: z.string().optional(),
+  businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).optional(),
+  businessUnitId: z.string().uuid().optional(),
+  status: z.enum(['draft', 'provisioning', 'active', 'archived', 'failed']).optional(),
+  githubRepo: z.string().optional(),
+  githubOwner: z.string().optional(),
+  frontendUrl: z.string().optional(),
+  backendUrl: z.string().optional(),
+  coolifyProjectUuid: z.string().optional(),
+  coolifyFrontendUuid: z.string().optional(),
+  coolifyBackendUuid: z.string().optional(),
+  coolifyDbUuid: z.string().optional(),
+})
+
+quintRouter.post('/projects', async (req, res) => {
+  try {
+    const validation = createProjectSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const data = validation.data
+    // Generate slug from name if not provided
+    const slug = data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+    const [created] = await db
+      .insert(projects)
+      .values({
+        name: data.name,
+        slug,
+        description: data.description ?? null,
+        businessUnit: data.businessUnit ?? 'codevier',
+        businessUnitId: data.businessUnitId ?? null,
+        status: data.status ?? 'draft',
+        githubRepo: data.githubRepo ?? null,
+        githubOwner: data.githubOwner ?? null,
+        frontendUrl: data.frontendUrl ?? null,
+        backendUrl: data.backendUrl ?? null,
+        coolifyProjectUuid: data.coolifyProjectUuid ?? null,
+        coolifyFrontendUuid: data.coolifyFrontendUuid ?? null,
+        coolifyBackendUuid: data.coolifyBackendUuid ?? null,
+        coolifyDbUuid: data.coolifyDbUuid ?? null,
+      } as any)
+      .returning()
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: created.id,
+        action: 'quint.project.created',
+        details: { name: data.name, slug, businessUnit: data.businessUnit },
+      } as any)
+      .catch(() => {})
+
+    res.status(201).json(created)
+  } catch (error) {
+    console.error('Error creating project:', error)
+    res.status(500).json({ error: 'Failed to create project' })
+  }
+})
+
+// PATCH /api/quint/projects/:id — Update project
+const updateProjectSchema = z.object({
+  name: z.string().min(1).max(255).optional(),
+  slug: z.string().min(1).max(100).optional(),
+  description: z.string().nullable().optional(),
+  businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).optional(),
+  businessUnitId: z.string().uuid().nullable().optional(),
+  status: z.enum(['draft', 'provisioning', 'active', 'archived', 'failed']).optional(),
+  githubRepo: z.string().nullable().optional(),
+  githubOwner: z.string().nullable().optional(),
+  frontendUrl: z.string().nullable().optional(),
+  backendUrl: z.string().nullable().optional(),
+  coolifyProjectUuid: z.string().nullable().optional(),
+  coolifyFrontendUuid: z.string().nullable().optional(),
+  coolifyBackendUuid: z.string().nullable().optional(),
+  coolifyDbUuid: z.string().nullable().optional(),
+})
+
+quintRouter.patch('/projects/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const validation = updateProjectSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const updateData: any = { ...validation.data, updatedAt: new Date() }
+
+    const [updated] = await db
+      .update(projects)
+      .set(updateData)
+      .where(eq(projects.id, id))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: id,
+        action: 'quint.project.updated',
+        details: { changes: validation.data },
+      } as any)
+      .catch(() => {})
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error updating project:', error)
+    res.status(500).json({ error: 'Failed to update project' })
+  }
+})
+
+// DELETE /api/quint/projects/:id — Delete project
+quintRouter.delete('/projects/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const [deleted] = await db
+      .delete(projects)
+      .where(eq(projects.id, id))
+      .returning()
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        action: 'quint.project.deleted',
+        details: { projectId: id, name: deleted.name },
+      } as any)
+      .catch(() => {})
+
+    res.json({ success: true, deleted: { id: deleted.id, name: deleted.name } })
+  } catch (error) {
+    console.error('Error deleting project:', error)
+    res.status(500).json({ error: 'Failed to delete project' })
+  }
+})
+
+// ============================================
+// Epics
+// ============================================
+
+const createEpicSchema = z.object({
+  projectId: z.string().uuid(),
+  title: z.string().min(1).max(500),
+  description: z.string().optional(),
+  status: z.enum(['planned', 'in_progress', 'completed', 'cancelled']).optional(),
+})
+
+const updateEpicSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().nullable().optional(),
+  status: z.enum(['planned', 'in_progress', 'completed', 'cancelled']).optional(),
+})
+
+// Apply quintAuth to /epics
+quintRouter.use('/epics', quintAuth)
+
+// GET /api/quint/epics — List epics with optional filters
+quintRouter.get('/epics', async (req, res) => {
+  try {
+    const { projectId } = req.query
+    const where = projectId ? eq(epics.projectId, projectId as string) : undefined
+
+    const result = await db.query.epics.findMany({
+      where,
+      with: {
+        project: true,
+        tasks: true,
+      },
+      orderBy: (epics, { desc }) => [desc(epics.updatedAt)],
+    })
+
+    res.json(result)
+  } catch (error) {
+    console.error('Error fetching epics:', error)
+    res.status(500).json({ error: 'Failed to fetch epics' })
+  }
+})
+
+// GET /api/quint/epics/:id — Get single epic
+quintRouter.get('/epics/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const epic = await db.query.epics.findFirst({
+      where: eq(epics.id, id),
+      with: {
+        project: true,
+        tasks: { with: { assignee: true } },
+      },
+    })
+
+    if (!epic) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+
+    res.json(epic)
+  } catch (error) {
+    console.error('Error fetching epic:', error)
+    res.status(500).json({ error: 'Failed to fetch epic' })
+  }
+})
+
+// POST /api/quint/epics — Create epic
+quintRouter.post('/epics', async (req, res) => {
+  try {
+    const validation = createEpicSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { projectId, title, description, status } = validation.data
+
+    // Verify project exists
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    })
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    const [created] = await db
+      .insert(epics)
+      .values({
+        projectId,
+        title,
+        description: description ?? null,
+        status: status ?? 'planned',
+      } as any)
+      .returning()
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId,
+        action: 'quint.epic.created',
+        details: { epicId: created.id, title },
+      } as any)
+      .catch(() => {})
+
+    res.status(201).json(created)
+  } catch (error) {
+    console.error('Error creating epic:', error)
+    res.status(500).json({ error: 'Failed to create epic' })
+  }
+})
+
+// PATCH /api/quint/epics/:id — Update epic
+quintRouter.patch('/epics/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const validation = updateEpicSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const updateData: any = { ...validation.data, updatedAt: new Date() }
+
+    const [updated] = await db
+      .update(epics)
+      .set(updateData)
+      .where(eq(epics.id, id))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: updated.projectId,
+        action: 'quint.epic.updated',
+        details: { epicId: id, changes: validation.data },
+      } as any)
+      .catch(() => {})
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error updating epic:', error)
+    res.status(500).json({ error: 'Failed to update epic' })
+  }
+})
+
+// DELETE /api/quint/epics/:id — Delete epic
+quintRouter.delete('/epics/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const [deleted] = await db
+      .delete(epics)
+      .where(eq(epics.id, id))
+      .returning()
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: deleted.projectId,
+        action: 'quint.epic.deleted',
+        details: { epicId: id, title: deleted.title },
+      } as any)
+      .catch(() => {})
+
+    res.json({ success: true, deleted: { id: deleted.id, title: deleted.title } })
+  } catch (error) {
+    console.error('Error deleting epic:', error)
+    res.status(500).json({ error: 'Failed to delete epic' })
+  }
+})
+
+// DELETE /api/quint/tasks/:id — Delete task
+quintRouter.delete('/tasks/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const [deleted] = await db
+      .delete(tasks)
+      .where(eq(tasks.id, id))
+      .returning()
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: deleted.projectId,
+        action: 'quint.task.deleted',
+        details: { taskId: id, title: deleted.title },
+      } as any)
+      .catch(() => {})
+
+    res.json({ success: true, deleted: { id: deleted.id, title: deleted.title } })
+  } catch (error) {
+    console.error('Error deleting task:', error)
+    res.status(500).json({ error: 'Failed to delete task' })
   }
 })
 

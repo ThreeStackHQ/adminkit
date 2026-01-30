@@ -11,6 +11,7 @@ const createProjectSchema = z.object({
   slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/),
   description: z.string().optional(),
   businessUnitId: z.string().uuid().optional(),
+  businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).default('codevier'),
 })
 
 const updateProjectSchema = createProjectSchema.partial()
@@ -18,11 +19,13 @@ const updateProjectSchema = createProjectSchema.partial()
 // GET /api/projects - List all projects
 projectsRouter.get('/', async (req, res) => {
   try {
-    const { businessUnitId } = req.query
+    const { businessUnitId, businessUnit } = req.query
 
     const result = await db.query.projects.findMany({
       where: businessUnitId
         ? eq(projects.businessUnitId, businessUnitId as string)
+        : businessUnit
+        ? eq(projects.businessUnit, businessUnit as string)
         : undefined,
       with: {
         businessUnit: true,
@@ -70,7 +73,7 @@ projectsRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { name, slug, description, businessUnitId } = validation.data
+    const { name, slug, description, businessUnitId, businessUnit } = validation.data
 
     // Check if slug is unique
     const existing = await db.query.projects.findFirst({
@@ -88,6 +91,7 @@ projectsRouter.post('/', async (req, res) => {
         slug,
         description: description ?? null,
         businessUnitId: businessUnitId ?? null,
+        businessUnit,
       } as any)
       .returning()
 
