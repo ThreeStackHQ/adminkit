@@ -18,6 +18,7 @@ import { quintRouter } from './routes/quint.js'
 import { credentialsRouter } from './routes/credentials.js'
 import { projectVariablesRouter } from './routes/projectVariables.js'
 import { platformLinksRouter } from './routes/platformLinks.js'
+import { discordRouter } from './routes/discord.js'
 import { optionalAuth } from './middleware/auth.js'
 
 const app = express()
@@ -25,7 +26,12 @@ const PORT = process.env.PORT || 3001
 
 // Middleware
 app.use(cors())
-app.use(express.json())
+// Raw body capture for Discord signature verification
+app.use(express.json({
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf
+  }
+}))
 app.use(optionalAuth)
 
 // Health check
@@ -55,6 +61,7 @@ app.use('/api/credentials', credentialsRouter)
 app.use('/api/projects/:id/variables', projectVariablesRouter)
 app.use('/api/platform-link', platformLinksRouter)
 app.use('/api/quint', quintRouter)
+app.use('/api/discord', discordRouter)
 
 // 404 handler
 app.use((req, res) => {

@@ -387,6 +387,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   secrets: many(projectSecrets),
   variables: many(projectVariables),
   activities: many(activityLog),
+  bugReports: many(bugReports),
 }))
 
 export const epicsRelations = relations(epics, ({ one, many }) => ({
@@ -500,6 +501,32 @@ export const quintTeamStatusRelations = relations(
 )
 
 // ============================================
+// Table: bug_reports
+// ============================================
+export const bugReportStatusEnum = pgEnum('bug_report_status', [
+  'pending_approval',
+  'approved',
+  'rejected',
+  'triaged',
+])
+
+export const bugReports = pgTable('bug_reports', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').references(() => projects.id),
+  reporterDiscordId: text('reporter_discord_id').notNull(),
+  reporterDiscordName: text('reporter_discord_name'),
+  reporterEmail: text('reporter_email').notNull(),
+  description: text('description').notNull(),
+  stepsToReproduce: text('steps_to_reproduce'),
+  status: bugReportStatusEnum('status').default('pending_approval').notNull(),
+  taskId: uuid('task_id').references(() => tasks.id),
+  approvedBy: text('approved_by'),
+  discordMessageId: text('discord_message_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
 // Table: org_credentials
 // General-purpose credential vault for org-wide API keys and secrets
 // ============================================
@@ -538,6 +565,17 @@ export const projectVariables = pgTable('project_variables', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
+
+export const bugReportsRelations = relations(bugReports, ({ one }) => ({
+  project: one(projects, {
+    fields: [bugReports.projectId],
+    references: [projects.id],
+  }),
+  task: one(tasks, {
+    fields: [bugReports.taskId],
+    references: [tasks.id],
+  }),
+}))
 
 // ============================================
 // Relations: org_credentials & project_variables
@@ -578,6 +616,8 @@ export type QuintApiKey = typeof quintApiKeys.$inferSelect
 export type NewQuintApiKey = typeof quintApiKeys.$inferInsert
 export type QuintTeamStatus = typeof quintTeamStatus.$inferSelect
 export type NewQuintTeamStatus = typeof quintTeamStatus.$inferInsert
+export type BugReport = typeof bugReports.$inferSelect
+export type NewBugReport = typeof bugReports.$inferInsert
 export type OrgCredential = typeof orgCredentials.$inferSelect
 export type NewOrgCredential = typeof orgCredentials.$inferInsert
 export type ProjectVariable = typeof projectVariables.$inferSelect

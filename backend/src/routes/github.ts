@@ -432,10 +432,14 @@ async function handlePushEvent(payload: any) {
   // Notify Quint about pushes to main/master
   const branch = ref?.replace('refs/heads/', '')
   if (['main', 'master'].includes(branch)) {
+    const pusher = payload.pusher?.name || payload.sender?.login || 'unknown'
+    const compareUrl = payload.compare || `https://github.com/${repository.full_name}`
     notifyQuint({
       type: 'push',
       repo: repository.full_name,
       branch,
+      author: pusher,
+      url: compareUrl,
       commitCount: commits?.length || 0,
       commits: commitSummaries,
     }).catch(() => {})
