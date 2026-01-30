@@ -4,6 +4,7 @@ import { eq, and } from 'drizzle-orm'
 import crypto from 'crypto'
 import * as githubService from '../services/githubService.js'
 import { setSyncingFromWebhook } from '../services/githubSync.js'
+import { notifyQuint } from '../services/quintNotifier.js'
 
 export const githubRouter = Router()
 
@@ -148,6 +149,18 @@ async function handleIssueEvent(payload: any) {
       .set({ status: 'todo', updatedAt: new Date() } as any)
       .where(eq(tasks.id, existingTask.id))
   }
+
+  // Notify Quint
+  if (action === 'opened' || action === 'closed') {
+    notifyQuint({
+      type: action === 'opened' ? 'issue_opened' : 'issue_closed',
+      repo: repository.full_name,
+      title: issue.title,
+      number: issue.number,
+      author: issue.user?.login,
+      url: issue.html_url,
+    }).catch(() => {})
+  }
 }
 
 async function handleMilestoneEvent(payload: any) {
@@ -221,6 +234,24 @@ async function handlePullRequestEvent(payload: any) {
       merged: pull_request.merged,
     },
   } as any)
+
+  // Notify Quint about relevant PR events
+  if (['opened', 'closed', 'review_requested'].includes(action)) {
+    let type: 'pr_opened' | 'pr_merged' | 'pr_closed' | 'pr_review_requested'
+    if (action === 'opened') type = 'pr_opened'
+    else if (action === 'closed' && pull_request.merged) type = 'pr_merged'
+    else if (action === 'closed') type = 'pr_closed'
+    else type = 'pr_review_requested'
+
+    notifyQuint({
+      type,
+      repo: repository.full_name,
+      title: pull_request.title,
+      number: pull_request.number,
+      author: pull_request.user?.login,
+      url: pull_request.html_url,
+    }).catch(() => {})
+  }
 }
 
 async function handlePushEvent(payload: any) {
@@ -236,19 +267,33 @@ async function handlePushEvent(payload: any) {
 
   if (!project) return
 
+  const commitSummaries = (commits || []).slice(0, 5).map((c: any) => ({
+    sha: c.id?.substring(0, 7),
+    message: c.message?.substring(0, 100),
+    author: c.author?.name,
+  }))
+
   await db.insert(activityLog).values({
     projectId: project.id,
     action: 'push',
     details: {
       ref,
       commitCount: commits?.length || 0,
-      commits: (commits || []).slice(0, 5).map((c: any) => ({
-        sha: c.id?.substring(0, 7),
-        message: c.message?.substring(0, 100),
-        author: c.author?.name,
-      })),
+      commits: commitSummaries,
     },
   } as any)
+
+  // Notify Quint about pushes to main/master
+  const branch = ref?.replace('refs/heads/', '')
+  if (['main', 'master'].includes(branch)) {
+    notifyQuint({
+      type: 'push',
+      repo: repository.full_name,
+      branch,
+      commitCount: commits?.length || 0,
+      commits: commitSummaries,
+    }).catch(() => {})
+  }
 }
 
 // POST /api/github/create-repo - Create a new repo
