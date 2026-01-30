@@ -577,7 +577,7 @@ export const projectVariables = pgTable('project_variables', {
 // Verification codes for external bug/feature reporters
 // ============================================
 export const supportCodes = pgTable('support_codes', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: integer('id').primaryKey(),
   projectId: uuid('project_id').references(() => projects.id).notNull(),
   code: text('code').notNull().unique(),
   userEmail: text('user_email').notNull(),
