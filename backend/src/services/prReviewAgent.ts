@@ -5,7 +5,8 @@
  * 1. Fetches the PR diff via GitHub API
  * 2. Sends the diff to Quint for review via the gateway WebSocket
  * 3. Posts the review as a GitHub PR comment
- * 4. Notifies the PR author via OpsHub notifications
+ * 4. Stores the review in the pr_reviews table
+ * 5. Notifies the PR author via OpsHub notifications
  *
  * Environment variables:
  * - PR_REVIEW_ENABLED — enable/disable auto-review (default: true)
@@ -14,7 +15,7 @@
 
 import { sendToQuint } from '../routes/chat.js'
 import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
-import { db, notifications, users } from '../db/index.js'
+import { db, notifications, users, prReviews, projects } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import * as settings from './platformSettingsService.js'
 
@@ -96,8 +97,72 @@ function recordReview(prKey: string): void {
 }
 
 /**
+ * Extract rating from review text based on emoji at the beginning.
+ * Returns 'looks_good', 'suggestions', 'issues_found', or null.
+ */
+function extractRating(reviewText: string): string | null {
+  const trimmed = reviewText.trim()
+  if (trimmed.startsWith('✅') || trimmed.includes('✅ **Looks good')) return 'looks_good'
+  if (trimmed.startsWith('⚠️') || trimmed.includes('⚠️ **Suggestions')) return 'suggestions'
+  if (trimmed.startsWith('❌') || trimmed.includes('❌ **Issues found')) return 'issues_found'
+  return null
+}
+
+/**
+ * Try to find the project_id for a given repo full_name.
+ */
+async function findProjectId(repoFullName: string): Promise<string | null> {
+  try {
+    const parts = repoFullName.split('/')
+    if (parts.length !== 2) return null
+    const [owner, repo] = parts
+
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.githubRepo, repo),
+      columns: { id: true },
+    })
+
+    return project?.id || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Store a review in the pr_reviews table.
+ */
+async function storeReview(
+  pr: PRPayload['pull_request'],
+  repoFullName: string,
+  reviewText: string,
+  githubCommentId?: string
+): Promise<void> {
+  try {
+    const rating = extractRating(reviewText)
+    const projectId = await findProjectId(repoFullName)
+
+    await db.insert(prReviews).values({
+      prNumber: pr.number,
+      prTitle: pr.title,
+      prAuthor: pr.user.login,
+      prUrl: pr.html_url,
+      repoFullName,
+      reviewText,
+      rating,
+      projectId,
+      githubCommentId: githubCommentId || null,
+    } as any)
+
+    console.log(`[PRReview] Stored review in DB for ${repoFullName}#${pr.number} (rating: ${rating})`)
+  } catch (error: any) {
+    // Don't fail the review if DB storage fails
+    console.error(`[PRReview] Failed to store review in DB:`, error.message)
+  }
+}
+
+/**
  * Main entry point — called from the GitHub webhook handler.
- * Handles the full review flow: fetch diff → Quint review → post comment → notify.
+ * Handles the full review flow: fetch diff → Quint review → post comment → store → notify.
  */
 export async function handlePRForReview(payload: PRPayload): Promise<void> {
   const { action, pull_request: pr, repository: repo } = payload
@@ -162,9 +227,12 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
     console.log(`[PRReview] Got review (${reviewText.length} chars), posting to GitHub...`)
 
     // Step 3: Post review as GitHub comment
-    await postGitHubComment(owner, repoName, prNumber, reviewText)
+    const commentId = await postGitHubComment(owner, repoName, prNumber, reviewText)
 
-    // Step 4: Notify PR author in OpsHub
+    // Step 4: Store review in database
+    await storeReview(pr, repo.full_name, reviewText, commentId)
+
+    // Step 5: Notify PR author in OpsHub
     await notifyPRAuthor(pr.user.login, prNumber, pr.title, repo.full_name, pr.html_url)
 
     // Record for rate limiting
@@ -293,13 +361,14 @@ If the PR looks clean, say so briefly — no need to invent issues.`
 
 /**
  * Post the review as a GitHub issue comment on the PR.
+ * Returns the GitHub comment ID if successful.
  */
 async function postGitHubComment(
   owner: string,
   repo: string,
   prNumber: number,
   reviewText: string
-): Promise<void> {
+): Promise<string | undefined> {
   const token = await getGitHubToken()
 
   const commentBody = `## 🤖 Quint Review\n\n${reviewText}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
@@ -323,7 +392,9 @@ async function postGitHubComment(
     throw new Error(`Failed to post GitHub comment: ${res.status} ${errorBody}`)
   }
 
-  console.log(`[PRReview] Posted comment on ${owner}/${repo}#${prNumber}`)
+  const commentData = await res.json() as { id: number }
+  console.log(`[PRReview] Posted comment on ${owner}/${repo}#${prNumber} (comment ID: ${commentData.id})`)
+  return String(commentData.id)
 }
 
 /**

@@ -701,6 +701,31 @@ export const taskAssignmentsRelations = relations(taskAssignments, ({ one }) => 
 }))
 
 // ============================================
+// Table: pr_reviews
+// Stores AI-generated PR reviews from the PR Review Agent
+// ============================================
+export const prReviews = pgTable('pr_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  prNumber: integer('pr_number').notNull(),
+  prTitle: text('pr_title').notNull(),
+  prAuthor: varchar('pr_author', { length: 255 }),
+  prUrl: text('pr_url').notNull(),
+  repoFullName: varchar('repo_full_name', { length: 255 }).notNull(),
+  reviewText: text('review_text').notNull(),
+  rating: varchar('rating', { length: 50 }), // 'looks_good', 'suggestions', 'issues_found'
+  projectId: uuid('project_id').references(() => projects.id),
+  githubCommentId: text('github_comment_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+export const prReviewsRelations = relations(prReviews, ({ one }) => ({
+  project: one(projects, {
+    fields: [prReviews.projectId],
+    references: [projects.id],
+  }),
+}))
+
+// ============================================
 // Type exports
 // ============================================
 export type User = typeof users.$inferSelect
@@ -738,3 +763,5 @@ export type Notification = typeof notifications.$inferSelect
 export type NewNotification = typeof notifications.$inferInsert
 export type TaskAssignment = typeof taskAssignments.$inferSelect
 export type NewTaskAssignment = typeof taskAssignments.$inferInsert
+export type PrReview = typeof prReviews.$inferSelect
+export type NewPrReview = typeof prReviews.$inferInsert

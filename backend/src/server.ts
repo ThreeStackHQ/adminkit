@@ -26,6 +26,7 @@ import { chatRouter } from './routes/chat.js'
 import { deploysRouter } from './routes/deploys.js'
 import { messagesRouter } from './routes/messages.js'
 import { notificationsRouter } from './routes/notifications.js'
+import { reviewsRouter } from './routes/reviews.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 import { startTelegramBot } from './services/telegramBot.js'
@@ -79,6 +80,7 @@ app.use('/api/chat', chatRouter)
 app.use('/api/webhooks', deploysRouter)
 app.use('/api/messages', messagesRouter)
 app.use('/api/notifications', notificationsRouter)
+app.use('/api/reviews', reviewsRouter)
 
 // 404 handler
 app.use((req, res) => {
