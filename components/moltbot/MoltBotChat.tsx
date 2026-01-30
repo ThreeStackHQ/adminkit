@@ -5,6 +5,8 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { useQuintContext } from '@/lib/quint-context'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 interface Message {
   id: string
@@ -220,7 +222,9 @@ export function MoltBotChat() {
                     : 'bg-white/10 backdrop-blur-md rounded-2xl rounded-tl-none border border-white/10 text-gray-200'
                 )}
               >
-                <p className="whitespace-pre-wrap">{message.content}</p>
+                <div className="prose prose-invert prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 prose-headings:my-2 prose-code:bg-white/10 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-pre:bg-black/30 prose-pre:rounded-lg prose-a:text-primary">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+                </div>
               </div>
               <span
                 className={cn(
