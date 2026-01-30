@@ -39,18 +39,6 @@ function buildModal(type: 'bug' | 'feature', projectId: string) {
           type: 1,
           components: [{
             type: 4,
-            custom_id: 'email',
-            label: 'E-mailadres',
-            style: 1,
-            placeholder: 'jouw@email.nl',
-            required: true,
-            max_length: 200,
-          }]
-        },
-        {
-          type: 1,
-          components: [{
-            type: 4,
             custom_id: 'description',
             label: isBug ? 'Beschrijving' : 'Wat wil je graag zien?',
             style: 2,
@@ -243,8 +231,12 @@ router.post('/interactions', async (req, res) => {
         const isVerified = supportCodeResult.valid || isMember
         const status = 'pending_approval'
 
-        // Email from form field
-        const reporterEmail = fields.email || 'unknown'
+        // Email from support code (verified user) or team member DB record
+        const reporterEmail = supportCodeResult.valid && supportCodeResult.email
+          ? supportCodeResult.email
+          : isMember && teamMember?.email
+          ? teamMember.email
+          : 'unknown'
 
         // Resolve project (support code project takes priority, then selected project)
         let matchedProject: any = null
