@@ -4,8 +4,13 @@ import WebSocket from 'ws'
 
 export const chatRouter = Router()
 
-const GATEWAY_URL = process.env.GATEWAY_URL || 'ws://localhost:18789'
-const GATEWAY_TOKEN = process.env.GATEWAY_TOKEN || ''
+// Convert HTTP URL to WS URL if needed (Coolify env provides http:// but we need ws://)
+function toWsUrl(url: string): string {
+  return url.replace(/^http:\/\//, 'ws://').replace(/^https:\/\//, 'wss://')
+}
+
+const GATEWAY_URL = toWsUrl(process.env.QUINT_GATEWAY_URL || process.env.GATEWAY_URL || 'ws://localhost:18789')
+const GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN || process.env.GATEWAY_TOKEN || ''
 const PROTOCOL_VERSION = 3
 const CHAT_TIMEOUT_MS = 120_000 // 2 minutes max wait for response
 
