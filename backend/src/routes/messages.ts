@@ -1,0 +1,99 @@
+import { Router } from 'express'
+import { sendTelegramMessage } from '../services/telegramBot.js'
+
+const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
+
+export const messagesRouter = Router()
+
+/**
+ * POST /api/messages/send — Send a message to a user on any platform.
+ * Used by Quint to forward messages cross-platform.
+ * 
+ * Body: { platform: 'discord' | 'telegram', userId: string, message: string }
+ */
+messagesRouter.post('/send', async (req, res) => {
+  try {
+    const { platform, userId, message } = req.body
+
+    if (!platform || !userId || !message) {
+      return res.status(400).json({ error: 'platform, userId, and message are required' })
+    }
+
+    let success = false
+
+    switch (platform) {
+      case 'discord':
+        success = await sendDiscordDM(userId, message)
+        break
+      case 'telegram':
+        success = await sendTelegramMessage(userId, message)
+        break
+      default:
+        return res.status(400).json({ error: `Unknown platform: ${platform}` })
+    }
+
+    if (success) {
+      res.json({ ok: true, platform, userId })
+    } else {
+      res.status(500).json({ error: `Failed to send message via ${platform}` })
+    }
+  } catch (error: any) {
+    console.error('[Messages] Send error:', error.message)
+    res.status(500).json({ error: error.message })
+  }
+})
+
+/**
+ * Send a Discord DM to a user.
+ */
+async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
+  if (!DISCORD_BOT_TOKEN) return false
+
+  try {
+    // Create DM channel
+    const dmRes = await fetch('https://discord.com/api/v10/users/@me/channels', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+      body: JSON.stringify({ recipient_id: userId }),
+    })
+    if (!dmRes.ok) return false
+    const dmChannel = await dmRes.json() as { id: string }
+
+    // Send message (split if >2000)
+    const chunks = splitMsg(content, 2000)
+    for (const chunk of chunks) {
+      const msgRes = await fetch(`https://discord.com/api/v10/channels/${dmChannel.id}/messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+        },
+        body: JSON.stringify({ content: chunk }),
+      })
+      if (!msgRes.ok) return false
+    }
+    return true
+  } catch (err: any) {
+    console.error('[Messages] Discord DM error:', err.message)
+    return false
+  }
+}
+
+function splitMsg(text: string, maxLen: number): string[] {
+  if (text.length <= maxLen) return [text]
+  const chunks: string[] = []
+  let remaining = text
+  while (remaining.length > 0) {
+    if (remaining.length <= maxLen) { chunks.push(remaining); break }
+    let idx = remaining.lastIndexOf('\n', maxLen)
+    if (idx < maxLen * 0.5) idx = maxLen
+    chunks.push(remaining.substring(0, idx))
+    remaining = remaining.substring(idx).replace(/^\n/, '')
+  }
+  return chunks
+}

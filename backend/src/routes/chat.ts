@@ -2,8 +2,81 @@ import { Router } from 'express'
 import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
 import pool from '../db.js'
+import { sendTelegramMessage } from '../services/telegramBot.js'
 
 export const chatRouter = Router()
+
+const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
+
+/**
+ * Process Quint's response for cross-platform send commands.
+ * Format: [[SEND:platform:userId:message]]
+ * Example: [[SEND:discord:123456789:Je taak is goedgekeurd!]]
+ * Example: [[SEND:telegram:345735817:Hier is je update]]
+ * 
+ * Returns the cleaned response (commands stripped) and executes the sends.
+ */
+export async function processResponseActions(response: string): Promise<string> {
+  const sendPattern = /\[\[SEND:(discord|telegram):(\d+):([\s\S]*?)\]\]/g
+  let match
+  const actions: Array<{ platform: string; userId: string; message: string }> = []
+
+  while ((match = sendPattern.exec(response)) !== null) {
+    actions.push({
+      platform: match[1],
+      userId: match[2],
+      message: match[3].trim(),
+    })
+  }
+
+  // Execute sends in background
+  for (const action of actions) {
+    try {
+      if (action.platform === 'telegram') {
+        await sendTelegramMessage(action.userId, action.message)
+        console.log(`[Chat] Sent Telegram message to ${action.userId}`)
+      } else if (action.platform === 'discord') {
+        await sendDiscordDM(action.userId, action.message)
+        console.log(`[Chat] Sent Discord DM to ${action.userId}`)
+      }
+    } catch (err: any) {
+      console.error(`[Chat] Failed to send ${action.platform} message:`, err.message)
+    }
+  }
+
+  // Strip send commands from response shown to user
+  return response.replace(sendPattern, '').trim()
+}
+
+async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
+  if (!DISCORD_BOT_TOKEN) return false
+  try {
+    const dmRes = await fetch('https://discord.com/api/v10/users/@me/channels', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+      body: JSON.stringify({ recipient_id: userId }),
+    })
+    if (!dmRes.ok) return false
+    const dmChannel = await dmRes.json() as { id: string }
+
+    const msgRes = await fetch(`https://discord.com/api/v10/channels/${dmChannel.id}/messages`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+      body: JSON.stringify({ content }),
+    })
+    return msgRes.ok
+  } catch {
+    return false
+  }
+}
 
 /**
  * Fetch live data for the current page to give Quint full context.
@@ -359,14 +432,20 @@ chatRouter.post('/', async (req, res) => {
     const pageData = await fetchPageData(context?.page, context)
     const dataBlock = pageData ? `\n---\nHuidige pagina data:\n${pageData}\n---\n` : ''
 
-    const fullMessage = contextHeader + message + dataBlock
+    // Cross-platform messaging capability instruction
+    const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. Examples: [[SEND:discord:123456789:Je taak is goedgekeurd!]] or [[SEND:telegram:345735817:Hier is je update]]. The command will be executed and stripped from the visible response. Use this when a user asks you to send/forward something to Discord or Telegram.]\n`
+
+    const fullMessage = contextHeader + message + dataBlock + messagingHint
 
     // Use custom session key or default
     const sessionKey = customSessionKey || 'agent:main:opshub-chat'
 
     console.log(`[Chat] Sending to Quint: "${fullMessage.substring(0, 100)}..."`)
 
-    const response = await sendToQuint(fullMessage, sessionKey)
+    const rawResponse = await sendToQuint(fullMessage, sessionKey)
+
+    // Process cross-platform send commands
+    const response = await processResponseActions(rawResponse)
 
     console.log(`[Chat] Quint responded: "${response.substring(0, 100)}..."`)
 

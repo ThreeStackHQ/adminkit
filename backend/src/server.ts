@@ -24,8 +24,10 @@ import { reportsRouter } from './routes/reports.js'
 import { uploadsRouter } from './routes/uploads.js'
 import { chatRouter } from './routes/chat.js'
 import { deploysRouter } from './routes/deploys.js'
+import { messagesRouter } from './routes/messages.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
+import { startTelegramBot } from './services/telegramBot.js'
 
 const app = express()
 const PORT = process.env.PORT || 3001
@@ -73,6 +75,7 @@ app.use('/api/reports', reportsRouter)
 app.use('/api/uploads', uploadsRouter)
 app.use('/api/chat', chatRouter)
 app.use('/api/webhooks', deploysRouter)
+app.use('/api/messages', messagesRouter)
 
 // 404 handler
 app.use((req, res) => {
@@ -97,11 +100,19 @@ app.listen(PORT, () => {
   console.log(`🚀 CodeVier Ops Hub backend running on http://localhost:${PORT}`)
   console.log(`📊 Health check: http://localhost:${PORT}/health`)
   
-  // Start Discord bot for auto-moderation
+  // Start Discord bot for auto-moderation + DMs
   if (process.env.DISCORD_BOT_TOKEN) {
-    console.log('🤖 Starting Discord bot for auto-moderation...')
+    console.log('🤖 Starting Discord bot...')
     startDiscordBot()
   } else {
     console.warn('⚠️  DISCORD_BOT_TOKEN not found, Discord bot will not start')
+  }
+
+  // Start Telegram bot for Quint DMs
+  if (process.env.QUINT_TELEGRAM_BOT_TOKEN) {
+    console.log('📱 Starting Telegram bot...')
+    startTelegramBot()
+  } else {
+    console.warn('⚠️  QUINT_TELEGRAM_BOT_TOKEN not found, Telegram bot will not start')
   }
 })

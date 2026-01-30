@@ -3,7 +3,7 @@ import { db } from '../db/index.js'
 import { bugReports, users } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 import { processAttachments } from '../utils/attachmentStorage.js'
-import { sendToQuint } from '../routes/chat.js'
+import { sendToQuint, processResponseActions } from '../routes/chat.js'
 
 const BASE_URL = process.env.BASE_URL || 'https://api.codevier.com'
 
@@ -367,11 +367,15 @@ class DiscordBot {
       // Per-user session key for conversation continuity
       const sessionKey = `agent:main:discord-dm-${userId}`
 
+      // Cross-platform capability
+      const messagingHint = `\n[Cross-platform messaging: To send a message to someone on Discord or Telegram, include [[SEND:platform:userId:message]] in your response. The command will be executed and stripped. Current user Discord ID: ${userId}]\n`
+
       // Show typing indicator
       await this.triggerTyping(message.channel_id)
 
       // Send to Quint
-      const response = await sendToQuint(contextPrefix + content, sessionKey)
+      const rawResponse = await sendToQuint(contextPrefix + content + messagingHint, sessionKey)
+      const response = await processResponseActions(rawResponse)
 
       if (response && response !== 'NO_REPLY') {
         // Discord messages max 2000 chars — split if needed
