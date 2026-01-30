@@ -651,7 +651,6 @@ function GroupedReviewCard({
               icon="close"
               label="Close PR"
               variant="danger"
-              disabled={actionLoading !== null}
               disabled={actionLoading !== null || isPRClosed}
               onClick={() => performAction('close')}
             />
