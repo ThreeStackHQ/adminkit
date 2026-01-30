@@ -136,11 +136,17 @@ router.post('/interactions', async (req, res) => {
     const timestamp = req.headers['x-signature-timestamp'] as string
     const rawBody = (req as any).rawBody
 
-    if (DISCORD_PUBLIC_KEY && rawBody && signature && timestamp) {
+    // Discord requires STRICT signature verification
+    // It tests with both valid AND invalid signatures — we MUST reject bad ones
+    if (signature && timestamp) {
+      if (!DISCORD_PUBLIC_KEY || !rawBody) {
+        console.error('[Discord] Missing public key or raw body for signature check')
+        return res.status(401).send('Server misconfigured for signature verification')
+      }
       try {
-        const isValid = verifyKey(rawBody, signature, timestamp, DISCORD_PUBLIC_KEY)
+        const isValid = await verifyKey(rawBody, signature, timestamp, DISCORD_PUBLIC_KEY)
         if (!isValid) {
-          console.error('[Discord] Signature verification failed')
+          console.error('[Discord] Signature verification FAILED — rejecting')
           return res.status(401).send('Invalid signature')
         }
         console.log('[Discord] Signature verified OK')
@@ -148,13 +154,6 @@ router.post('/interactions', async (req, res) => {
         console.error('[Discord] Signature verification error:', err.message)
         return res.status(401).send('Signature verification error')
       }
-    } else if (signature) {
-      // Discord sent a signature but we couldn't verify (missing rawBody or key)
-      console.warn('[Discord] Got signature but missing rawBody or public key', {
-        hasRawBody: !!rawBody,
-        hasPublicKey: !!DISCORD_PUBLIC_KEY,
-        hasSignature: !!signature,
-      })
     }
 
     const interaction = req.body
