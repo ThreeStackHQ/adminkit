@@ -1,380 +1,387 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { cn } from '@/lib/utils'
+import { apiFetch } from '@/lib/api'
 
-const tabs = ['Overview', 'Skills', 'Channels']
+// ============================================
+// Types
+// ============================================
 
-const stats = [
-  { label: 'Commands Today', value: '47', icon: 'terminal', iconBg: 'bg-blue-500/10', iconColor: 'text-blue-400' },
-  { label: 'Success Rate', value: '98.2%', icon: 'check_circle', iconBg: 'bg-green-500/10', iconColor: 'text-green-400' },
-  { label: 'Avg Response', value: '1.2s', icon: 'speed', iconBg: 'bg-orange-500/10', iconColor: 'text-orange-400' },
-  { label: 'Active Sessions', value: '3', icon: 'forum', iconBg: 'bg-purple-500/10', iconColor: 'text-purple-400' },
+interface Message {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: Date
+}
+
+interface ChatContext {
+  page: string
+  projectId?: string
+  projectName?: string
+  taskId?: string
+  epicId?: string
+}
+
+// ============================================
+// Simple Markdown Renderer
+// ============================================
+
+function renderMarkdown(text: string): string {
+  let html = text
+    // Escape HTML
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+  // Code blocks (```)
+  html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_match, _lang, code) => {
+    return `<pre class="bg-white/5 border border-white/[0.08] rounded-lg p-3 my-2 overflow-x-auto text-xs font-mono text-slate-300"><code>${code.trim()}</code></pre>`
+  })
+
+  // Inline code
+  html = html.replace(/`([^`]+)`/g, '<code class="bg-white/10 px-1.5 py-0.5 rounded text-xs font-mono text-indigo-300">$1</code>')
+
+  // Bold
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold text-white">$1</strong>')
+
+  // Italic
+  html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>')
+
+  // Links
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline">$1</a>')
+
+  // Headers
+  html = html.replace(/^### (.+)$/gm, '<h3 class="text-white font-semibold text-sm mt-3 mb-1">$1</h3>')
+  html = html.replace(/^## (.+)$/gm, '<h2 class="text-white font-semibold text-base mt-3 mb-1">$1</h2>')
+  html = html.replace(/^# (.+)$/gm, '<h1 class="text-white font-bold text-lg mt-3 mb-1">$1</h1>')
+
+  // Bullet lists
+  html = html.replace(/^- (.+)$/gm, '<li class="ml-4 list-disc">$1</li>')
+  html = html.replace(/(<li[^>]*>.*<\/li>\n?)+/g, '<ul class="my-1 space-y-0.5">$&</ul>')
+
+  // Numbered lists
+  html = html.replace(/^\d+\. (.+)$/gm, '<li class="ml-4 list-decimal">$1</li>')
+
+  // Line breaks (preserve paragraphs)
+  html = html.replace(/\n\n/g, '</p><p class="mt-2">')
+  html = html.replace(/\n/g, '<br/>')
+
+  return `<p>${html}</p>`
+}
+
+// ============================================
+// Quick Action Chips
+// ============================================
+
+const quickActions = [
+  { label: '📊 Samenvatting', prompt: 'Geef een samenvatting van de huidige status van alle projecten.' },
+  { label: '🐛 Open bugs', prompt: 'Welke open bugs of kritieke taken zijn er?' },
+  { label: '🚀 Deploy status', prompt: 'Wat is de status van recente deployments?' },
+  { label: '📋 Mijn taken', prompt: 'Welke taken zijn er op dit moment?' },
 ]
 
-const skills = [
-  {
-    name: 'create-project',
-    description: 'Create a new project with full infrastructure provisioning',
-    status: 'active' as const,
-    usageCount: 12,
-    lastUsed: '2h ago',
-  },
-  {
-    name: 'list-projects',
-    description: 'List all projects, optionally filtered by business unit',
-    status: 'active' as const,
-    usageCount: 89,
-    lastUsed: '10m ago',
-  },
-  {
-    name: 'get-project-status',
-    description: 'Returns project details including deployment URLs and health',
-    status: 'active' as const,
-    usageCount: 156,
-    lastUsed: '5m ago',
-  },
-  {
-    name: 'create-task',
-    description: 'Create a task and sync to GitHub issue',
-    status: 'active' as const,
-    usageCount: 34,
-    lastUsed: '1h ago',
-  },
-  {
-    name: 'update-task',
-    description: 'Update task status, description, or assignee',
-    status: 'active' as const,
-    usageCount: 67,
-    lastUsed: '30m ago',
-  },
-  {
-    name: 'trigger-deployment',
-    description: 'Trigger a new deployment for frontend or backend',
-    status: 'active' as const,
-    usageCount: 8,
-    lastUsed: '4h ago',
-  },
-  {
-    name: 'generate-prd',
-    description: 'Generate a Product Requirements Document from an idea',
-    status: 'planned' as const,
-    usageCount: 0,
-    lastUsed: null,
-  },
-  {
-    name: 'review-code',
-    description: 'AI-powered code review on pull requests',
-    status: 'planned' as const,
-    usageCount: 0,
-    lastUsed: null,
-  },
-]
+// ============================================
+// Message Component
+// ============================================
 
-const channels = [
-  {
-    name: 'Web Dashboard',
-    description: 'Embedded chat in CodeVier Ops Hub',
-    icon: 'public',
-    iconBg: 'bg-blue-500/10',
-    iconColor: 'text-blue-400',
-    status: 'connected' as const,
-    detail: 'Built-in sidebar panel',
-  },
-  {
-    name: 'Slack',
-    description: 'Team workspace integration',
-    icon: 'tag',
-    iconBg: 'bg-purple-500/10',
-    iconColor: 'text-purple-400',
-    status: 'planned' as const,
-    detail: 'Workspace: CodeVier',
-  },
-  {
-    name: 'WhatsApp',
-    description: 'Mobile notifications and quick commands',
-    icon: 'chat',
-    iconBg: 'bg-green-500/10',
-    iconColor: 'text-green-400',
-    status: 'planned' as const,
-    detail: null,
-  },
-  {
-    name: 'Discord',
-    description: 'Community and development channel',
-    icon: 'headset_mic',
-    iconBg: 'bg-indigo-500/10',
-    iconColor: 'text-indigo-400',
-    status: 'planned' as const,
-    detail: null,
-  },
-]
-
-const recentCommands = [
-  { command: 'list-projects --unit CodeVier', status: 'success' as const, time: '5m ago', duration: '0.8s' },
-  { command: 'get-project-status analytics-platform', status: 'success' as const, time: '12m ago', duration: '1.1s' },
-  { command: 'create-task "Fix auth timeout" --project customer-portal', status: 'success' as const, time: '1h ago', duration: '2.3s' },
-  { command: 'trigger-deployment customer-portal --target frontend', status: 'success' as const, time: '2h ago', duration: '45s' },
-  { command: 'create-project test-service --unit ServeMatiq', status: 'failed' as const, time: '3h ago', duration: '12s' },
-]
-
-export default function MoltBotPage() {
-  const [activeTab, setActiveTab] = useState('Overview')
+function ChatMessage({ message }: { message: Message }) {
+  const isUser = message.role === 'user'
+  const timeStr = message.timestamp.toLocaleTimeString('nl-NL', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className={cn('flex gap-3 px-4 py-2', isUser ? 'flex-row-reverse' : '')}>
+      {/* Avatar */}
+      <div className={cn(
+        'size-8 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold',
+        isUser
+          ? 'bg-primary/20 text-primary border border-primary/30'
+          : 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white border border-white/20'
+      )}>
+        {isUser ? (
+          <span className="material-symbols-outlined text-[16px]">person</span>
+        ) : (
+          '⚡'
+        )}
+      </div>
+
+      {/* Content */}
+      <div className={cn('flex flex-col gap-1 max-w-[80%]', isUser ? 'items-end' : 'items-start')}>
+        <div className={cn(
+          'rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
+          isUser
+            ? 'bg-primary text-white rounded-tr-md'
+            : 'bg-[#141414] border border-white/[0.08] text-slate-300 rounded-tl-md'
+        )}>
+          {isUser ? (
+            <span>{message.content}</span>
+          ) : (
+            <div
+              className="prose-invert max-w-none [&_pre]:my-2 [&_p]:leading-relaxed"
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }}
+            />
+          )}
+        </div>
+        <span className="text-[10px] text-slate-600 px-2">{timeStr}</span>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Typing Indicator
+// ============================================
+
+function TypingIndicator() {
+  return (
+    <div className="flex gap-3 px-4 py-2">
+      <div className="size-8 rounded-full flex-shrink-0 flex items-center justify-center bg-gradient-to-br from-indigo-500 to-purple-600 text-white border border-white/20 text-xs">
+        ⚡
+      </div>
+      <div className="bg-[#141414] border border-white/[0.08] rounded-2xl rounded-tl-md px-4 py-3">
+        <div className="flex gap-1.5">
+          <div className="w-2 h-2 rounded-full bg-slate-500 animate-bounce [animation-delay:0ms]" />
+          <div className="w-2 h-2 rounded-full bg-slate-500 animate-bounce [animation-delay:150ms]" />
+          <div className="w-2 h-2 rounded-full bg-slate-500 animate-bounce [animation-delay:300ms]" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Main Chat Page
+// ============================================
+
+export default function QuintChatPage() {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [input, setInput] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+  const [isOnline, setIsOnline] = useState<boolean | null>(null)
+  const [context] = useState<ChatContext>({ page: 'Quint Chat' })
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  // Auto-scroll to bottom
+  const scrollToBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [])
+
+  useEffect(() => {
+    scrollToBottom()
+  }, [messages, isLoading, scrollToBottom])
+
+  // Check gateway health on mount
+  useEffect(() => {
+    apiFetch<{ gateway: string }>('/api/chat/health')
+      .then((data) => setIsOnline(data.gateway === 'reachable'))
+      .catch(() => setIsOnline(false))
+  }, [])
+
+  // Auto-resize textarea
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value)
+    const textarea = e.target
+    textarea.style.height = 'auto'
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`
+  }
+
+  // Send message
+  const sendMessage = async (content?: string) => {
+    const messageText = (content || input).trim()
+    if (!messageText || isLoading) return
+
+    const userMessage: Message = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: messageText,
+      timestamp: new Date(),
+    }
+
+    setMessages(prev => [...prev, userMessage])
+    setInput('')
+    setIsLoading(true)
+
+    // Reset textarea height
+    if (inputRef.current) {
+      inputRef.current.style.height = 'auto'
+    }
+
+    try {
+      const data = await apiFetch<{ response: string }>('/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: messageText,
+          context,
+        }),
+      })
+
+      const assistantMessage: Message = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: data.response || 'Geen response ontvangen.',
+        timestamp: new Date(),
+      }
+
+      setMessages(prev => [...prev, assistantMessage])
+    } catch (error: any) {
+      const errorMessage: Message = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: `⚠️ Er ging iets mis: ${error.message || 'Kon geen verbinding maken met Quint.'}`,
+        timestamp: new Date(),
+      }
+      setMessages(prev => [...prev, errorMessage])
+    } finally {
+      setIsLoading(false)
+      inputRef.current?.focus()
+    }
+  }
+
+  // Handle Enter key
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      sendMessage()
+    }
+  }
+
+  const hasMessages = messages.length > 0
+
+  return (
+    <div className="flex flex-col h-full max-w-[900px] mx-auto">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-center gap-4">
-        <div className="flex items-center gap-4">
+      <header className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+        <div className="flex items-center gap-3">
           <div className="relative">
-            <div className="size-12 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-lg shadow-[0_0_20px_rgba(99,102,241,0.4)] border border-white/20">
-              MB
+            <div className="size-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-[0_0_20px_rgba(99,102,241,0.3)] border border-white/20">
+              ⚡
             </div>
-            <div className="absolute bottom-0 right-0 size-3.5 rounded-full bg-emerald-500 border-2 border-[#0a0a0a] shadow-lg" />
+            {isOnline !== null && (
+              <div className={cn(
+                'absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full border-2 border-[#0a0a0a]',
+                isOnline ? 'bg-emerald-500' : 'bg-red-500'
+              )} />
+            )}
           </div>
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold text-white">MoltBot</h1>
-            <p className="text-sm text-slate-400">
-              AI assistant for project management and operations
+          <div>
+            <h1 className="text-lg font-bold text-white">Quint</h1>
+            <p className="text-xs text-slate-500">
+              {isOnline === null ? 'Verbinden...' : isOnline ? 'Online' : 'Offline'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 h-9 px-4 bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium rounded-lg">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
-            </span>
-            Online
+
+        {/* Context Badge */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 h-7 px-3 bg-white/5 border border-white/[0.08] text-slate-400 text-xs rounded-full">
+            <span className="material-symbols-outlined text-[14px]">chat</span>
+            {context.page}
           </div>
+          {messages.length > 0 && (
+            <button
+              onClick={() => setMessages([])}
+              className="flex items-center gap-1 h-7 px-3 bg-white/5 border border-white/[0.08] text-slate-500 text-xs rounded-full hover:text-white hover:border-white/20 transition-colors"
+              title="Nieuw gesprek"
+            >
+              <span className="material-symbols-outlined text-[14px]">refresh</span>
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Tabs */}
-      <div className="border-b border-white/[0.08]">
-        <div className="flex gap-6">
-          {tabs.map((tab) => (
+      {/* Chat Area */}
+      <div className="flex-1 overflow-y-auto">
+        {!hasMessages ? (
+          /* Empty State */
+          <div className="flex flex-col items-center justify-center h-full gap-6 px-6">
+            <div className="size-16 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-purple-600/20 flex items-center justify-center border border-indigo-500/20">
+              <span className="text-3xl">⚡</span>
+            </div>
+            <div className="text-center">
+              <h2 className="text-xl font-bold text-white mb-2">Hoi, ik ben Quint</h2>
+              <p className="text-sm text-slate-400 max-w-md">
+                Ik kan je helpen met projecten, taken, deployments en meer.
+                Stel een vraag of klik op een snelle actie.
+              </p>
+            </div>
+
+            {/* Quick Actions */}
+            <div className="flex flex-wrap justify-center gap-2 max-w-lg">
+              {quickActions.map((action) => (
+                <button
+                  key={action.label}
+                  onClick={() => sendMessage(action.prompt)}
+                  disabled={isLoading}
+                  className="flex items-center gap-1.5 h-9 px-4 bg-[#141414] border border-white/[0.08] text-slate-300 text-sm rounded-full hover:border-primary/50 hover:text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          /* Messages */
+          <div className="flex flex-col gap-1 py-4">
+            {messages.map((msg) => (
+              <ChatMessage key={msg.id} message={msg} />
+            ))}
+            {isLoading && <TypingIndicator />}
+            <div ref={messagesEndRef} />
+          </div>
+        )}
+      </div>
+
+      {/* Quick Actions (when messages exist) */}
+      {hasMessages && !isLoading && (
+        <div className="flex-shrink-0 px-6 py-2 flex gap-2 overflow-x-auto scrollbar-none">
+          {quickActions.map((action) => (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={cn(
-                'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors',
-                activeTab === tab
-                  ? 'border-primary text-white'
-                  : 'border-transparent text-slate-400 hover:text-white'
-              )}
+              key={action.label}
+              onClick={() => sendMessage(action.prompt)}
+              className="flex-shrink-0 h-7 px-3 bg-white/5 border border-white/[0.08] text-slate-400 text-xs rounded-full hover:border-primary/50 hover:text-white transition-all whitespace-nowrap"
             >
-              {tab}
+              {action.label}
             </button>
           ))}
         </div>
+      )}
+
+      {/* Input Area */}
+      <div className="flex-shrink-0 px-4 pb-4 pt-2">
+        <div className="flex items-end gap-2 bg-[#141414] border border-white/[0.08] rounded-2xl px-4 py-3 focus-within:border-primary/50 transition-colors">
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder="Stel een vraag aan Quint..."
+            rows={1}
+            disabled={isLoading}
+            className="flex-1 bg-transparent text-white text-sm placeholder-slate-500 resize-none outline-none max-h-40 leading-relaxed disabled:opacity-50"
+          />
+          <button
+            onClick={() => sendMessage()}
+            disabled={!input.trim() || isLoading}
+            className={cn(
+              'flex-shrink-0 size-8 rounded-full flex items-center justify-center transition-all',
+              input.trim() && !isLoading
+                ? 'bg-primary text-white hover:bg-blue-600 shadow-lg shadow-primary/25'
+                : 'bg-white/5 text-slate-600 cursor-not-allowed'
+            )}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              {isLoading ? 'hourglass_empty' : 'arrow_upward'}
+            </span>
+          </button>
+        </div>
+        <p className="text-center text-[10px] text-slate-600 mt-2">
+          Quint kan fouten maken. Controleer belangrijke informatie.
+        </p>
       </div>
-
-      {/* Overview Tab */}
-      {activeTab === 'Overview' && (
-        <>
-          {/* Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {stats.map((stat) => (
-              <div key={stat.label} className="bg-glass-dark rounded-xl border border-white/[0.08] p-4 flex items-center gap-3">
-                <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', stat.iconBg)}>
-                  <span className={cn('material-symbols-outlined text-[20px]', stat.iconColor)}>{stat.icon}</span>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-white">{stat.value}</p>
-                  <p className="text-xs text-slate-500">{stat.label}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Recent Commands + Connection */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Recent Commands */}
-            <div className="bg-glass-dark rounded-xl border border-white/[0.08] overflow-hidden">
-              <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[20px] text-slate-400">terminal</span>
-                  <h3 className="text-white font-medium">Recent Commands</h3>
-                </div>
-              </div>
-              <div className="p-3 flex flex-col gap-1">
-                {recentCommands.map((cmd, index) => (
-                  <div
-                    key={index}
-                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-white/[0.02] transition-colors"
-                  >
-                    <span
-                      className={cn(
-                        'material-symbols-outlined text-[16px]',
-                        cmd.status === 'success' ? 'text-green-400' : 'text-red-400'
-                      )}
-                    >
-                      {cmd.status === 'success' ? 'check_circle' : 'error'}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-white font-mono truncate">{cmd.command}</p>
-                      <p className="text-xs text-slate-500">{cmd.time} &middot; {cmd.duration}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Connection Settings */}
-            <div className="bg-glass-dark rounded-xl border border-white/[0.08] overflow-hidden">
-              <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[20px] text-slate-400">settings</span>
-                  <h3 className="text-white font-medium">Connection</h3>
-                </div>
-                <span className="text-xs font-medium px-2 py-0.5 rounded bg-green-500/10 text-green-400 border border-green-500/20">
-                  Connected
-                </span>
-              </div>
-              <div className="p-5 flex flex-col gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">Gateway URL</label>
-                  <div className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 flex items-center text-sm text-slate-300 font-mono">
-                    ws://localhost:18789
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">Webhook Secret</label>
-                  <div className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 flex items-center text-sm text-slate-500">
-                    &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">Model</label>
-                  <div className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 flex items-center text-sm text-slate-300">
-                    Claude Opus 4.5
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1.5">Latency</label>
-                  <div className="w-full h-9 bg-white/5 border border-white/[0.08] rounded-lg px-3 flex items-center gap-2 text-sm">
-                    <span className="w-2 h-2 rounded-full bg-green-500" />
-                    <span className="text-green-400">12ms</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Skills Tab */}
-      {activeTab === 'Skills' && (
-        <div className="flex flex-col gap-3">
-          {skills.map((skill) => (
-            <div
-              key={skill.name}
-              className={cn(
-                'group bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] hover:border-primary/50 transition-all duration-200',
-                skill.status === 'planned' && 'opacity-60'
-              )}
-            >
-              <div className="p-5">
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center flex-shrink-0 border border-indigo-500/20">
-                    <span className="material-symbols-outlined text-[20px] text-indigo-400">
-                      {skill.status === 'active' ? 'extension' : 'schedule'}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 className="text-white font-medium font-mono leading-tight group-hover:text-primary transition-colors">
-                          {skill.name}
-                        </h3>
-                        <p className="text-slate-500 text-xs mt-0.5">{skill.description}</p>
-                      </div>
-                      <span
-                        className={cn(
-                          'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border shrink-0',
-                          skill.status === 'active'
-                            ? 'bg-green-500/10 border-green-500/20 text-green-400'
-                            : 'bg-slate-500/10 border-slate-500/20 text-slate-400'
-                        )}
-                      >
-                        {skill.status === 'active' ? 'Active' : 'Planned'}
-                      </span>
-                    </div>
-                    {skill.status === 'active' && (
-                      <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[14px]">bar_chart</span>
-                          {skill.usageCount} uses
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[14px]">schedule</span>
-                          Last used {skill.lastUsed}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Channels Tab */}
-      {activeTab === 'Channels' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {channels.map((channel) => (
-            <div
-              key={channel.name}
-              className="group bg-glass-dark backdrop-blur-md rounded-xl p-5 border border-white/[0.08] hover:border-primary/50 transition-all duration-200"
-            >
-              <div className="flex items-start gap-4">
-                <div
-                  className={cn(
-                    'w-10 h-10 rounded-lg flex items-center justify-center border border-white/[0.08]',
-                    channel.iconBg
-                  )}
-                >
-                  <span className={cn('material-symbols-outlined text-[20px]', channel.iconColor)}>
-                    {channel.icon}
-                  </span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-white font-medium">{channel.name}</h3>
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border',
-                        channel.status === 'connected'
-                          ? 'bg-green-500/10 border-green-500/20 text-green-400'
-                          : 'bg-slate-500/10 border-slate-500/20 text-slate-400'
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'w-1.5 h-1.5 rounded-full',
-                          channel.status === 'connected' ? 'bg-green-500' : 'bg-slate-500'
-                        )}
-                      />
-                      {channel.status === 'connected' ? 'Connected' : 'Planned'}
-                    </span>
-                  </div>
-                  <p className="text-slate-500 text-xs mt-1">{channel.description}</p>
-                  {channel.detail && (
-                    <p className="text-xs text-slate-600 mt-1">{channel.detail}</p>
-                  )}
-                  {channel.status === 'planned' && (
-                    <button className="mt-3 h-8 px-3 text-xs bg-primary hover:bg-blue-600 text-white rounded-lg font-medium transition-colors">
-                      Configure
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
