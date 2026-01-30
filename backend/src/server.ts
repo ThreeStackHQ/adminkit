@@ -17,6 +17,7 @@ import { commentsRouter } from './routes/comments.js'
 import { quintRouter } from './routes/quint.js'
 import { credentialsRouter } from './routes/credentials.js'
 import { projectVariablesRouter } from './routes/projectVariables.js'
+import { platformLinksRouter } from './routes/platformLinks.js'
 import { optionalAuth } from './middleware/auth.js'
 
 const app = express()
@@ -52,6 +53,7 @@ app.use('/api/auth', authRouter)
 app.use('/api/comments', commentsRouter)
 app.use('/api/credentials', credentialsRouter)
 app.use('/api/projects/:id/variables', projectVariablesRouter)
+app.use('/api/platform-link', platformLinksRouter)
 app.use('/api/quint', quintRouter)
 
 // 404 handler

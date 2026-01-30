@@ -93,6 +93,18 @@ export default function SettingsPage() {
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string } | null>>({})
   const [loading, setLoading] = useState(false)
 
+  // Platform linking state
+  const [linkStatus, setLinkStatus] = useState<{
+    telegram: { linked: boolean; id?: string }
+    discord: { linked: boolean; id?: string }
+    github: { linked: boolean; username?: string }
+  } | null>(null)
+  const [linkCode, setLinkCode] = useState<string | null>(null)
+  const [linkPlatform, setLinkPlatform] = useState<'telegram' | 'discord' | null>(null)
+  const [linkExpiry, setLinkExpiry] = useState<number | null>(null)
+  const [linkGenerating, setLinkGenerating] = useState(false)
+  const [linkMsg, setLinkMsg] = useState('')
+
   // Load user profile
   useEffect(() => {
     apiFetch<{ id: string; name: string; email: string }>('/api/auth/me')
@@ -102,6 +114,24 @@ export default function SettingsPage() {
         setProfileEmail(u.email)
       })
       .catch(() => {})
+  }, [])
+
+  // Load platform link status
+  useEffect(() => {
+    loadPlatformStatus()
+  }, [])
+
+  const loadPlatformStatus = useCallback(async () => {
+    try {
+      const status = await apiFetch<{
+        telegram: { linked: boolean; id?: string }
+        discord: { linked: boolean; id?: string }
+        github: { linked: boolean; username?: string }
+      }>('/api/platform-link/status')
+      setLinkStatus(status)
+    } catch {
+      // Ignore errors - feature may not be available
+    }
   }, [])
 
   const loadSettings = useCallback(async () => {
@@ -167,6 +197,71 @@ export default function SettingsPage() {
   function handleSignOut() {
     clearAuthToken()
     router.push('/login')
+  }
+
+  // Platform linking functions
+  async function generateLinkCode(platform: 'telegram' | 'discord') {
+    setLinkGenerating(true)
+    setLinkMsg('')
+    setLinkCode(null)
+    setLinkPlatform(null)
+    setLinkExpiry(null)
+
+    try {
+      const response = await apiFetch<{
+        code: string
+        platform: string
+        expiresIn: number
+        instruction: string
+        deepLink?: string
+      }>('/api/platform-link/generate', {
+        method: 'POST',
+        body: JSON.stringify({ platform }),
+      })
+
+      setLinkCode(response.code)
+      setLinkPlatform(platform)
+      setLinkExpiry(Date.now() + response.expiresIn * 1000)
+      setLinkMsg(`Code generated! ${response.instruction}`)
+
+      // Auto-refresh status every 2 seconds to detect when linking is complete
+      const interval = setInterval(async () => {
+        try {
+          await loadPlatformStatus()
+        } catch {
+          // Ignore errors
+        }
+      }, 2000)
+
+      // Clear after 10 minutes
+      setTimeout(() => {
+        clearInterval(interval)
+        setLinkCode(null)
+        setLinkPlatform(null)
+        setLinkExpiry(null)
+        setLinkMsg('')
+      }, 10 * 60 * 1000)
+
+      // Open deep link for Telegram
+      if (platform === 'telegram' && response.deepLink) {
+        window.open(response.deepLink, '_blank')
+      }
+    } catch (err: any) {
+      setLinkMsg(err.message || 'Failed to generate link code')
+    } finally {
+      setLinkGenerating(false)
+    }
+  }
+
+  async function unlinkPlatform(platform: 'telegram' | 'discord') {
+    try {
+      await apiFetch(`/api/platform-link/${platform}`, { method: 'DELETE' })
+      setLinkMsg(`${platform === 'telegram' ? 'Telegram' : 'Discord'} unlinked`)
+      await loadPlatformStatus()
+      setTimeout(() => setLinkMsg(''), 2000)
+    } catch (err: any) {
+      setLinkMsg(err.message || 'Failed to unlink platform')
+    }
   }
 
   async function saveSetting(key: string) {
@@ -384,8 +479,162 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {/* Platform Links Section */}
+          <div className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden lg:col-span-2">
+            <div className="px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[20px] text-slate-400">link</span>
+                <h3 className="text-white font-medium">Platform Connections</h3>
+              </div>
+            </div>
+            <div className="p-5">
+              {linkMsg && (
+                <div className={cn('mb-4 p-3 rounded-lg text-sm', linkMsg.includes('unlinked') || linkMsg.includes('generated') ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20')}>
+                  {linkMsg}
+                </div>
+              )}
+
+              {linkCode && linkPlatform && (
+                <div className="mb-4 p-4 bg-blue-500/10 border border-blue-500/20 rounded-lg">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="material-symbols-outlined text-[20px] text-blue-400">qr_code</span>
+                    <h4 className="text-white font-medium">Link Code Generated</h4>
+                  </div>
+                  <div className="flex items-center gap-3 mb-2">
+                    <code className="bg-black/20 px-3 py-2 rounded text-lg font-mono text-white tracking-wider">
+                      {linkCode}
+                    </code>
+                    <button
+                      onClick={() => navigator.clipboard.writeText(linkCode)}
+                      className="h-8 px-2 bg-white/10 hover:bg-white/20 text-white rounded text-xs transition-colors"
+                      title="Copy code"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">content_copy</span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-blue-300">
+                    {linkPlatform === 'telegram' 
+                      ? 'Send /link ' + linkCode + ' to @QuintC4Bot on Telegram'
+                      : 'Send /link ' + linkCode + ' to Quint on Discord'
+                    }
+                  </p>
+                  {linkExpiry && (
+                    <p className="text-xs text-slate-500 mt-1">
+                      Expires in {Math.max(0, Math.ceil((linkExpiry - Date.now()) / 60000))} minutes
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {/* Telegram */}
+                <div className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/[0.08]">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[18px] text-blue-400">send</span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">Telegram</p>
+                      <p className="text-xs text-slate-500">
+                        {linkStatus?.telegram?.linked ? `ID: ${linkStatus.telegram.id}` : 'Not connected'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {linkStatus?.telegram?.linked ? (
+                      <span className="w-2 h-2 bg-green-400 rounded-full"></span>
+                    ) : (
+                      <button
+                        onClick={() => generateLinkCode('telegram')}
+                        disabled={linkGenerating}
+                        className="h-7 px-2 bg-blue-500/20 hover:bg-blue-500/30 text-blue-400 rounded text-xs font-medium transition-colors disabled:opacity-50"
+                      >
+                        {linkGenerating ? '...' : 'Connect'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Discord */}
+                <div className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/[0.08]">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[18px] text-purple-400">forum</span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">Discord</p>
+                      <p className="text-xs text-slate-500">
+                        {linkStatus?.discord?.linked ? `ID: ${linkStatus.discord.id}` : 'Not connected'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {linkStatus?.discord?.linked ? (
+                      <span className="w-2 h-2 bg-green-400 rounded-full"></span>
+                    ) : (
+                      <button
+                        onClick={() => generateLinkCode('discord')}
+                        disabled={linkGenerating}
+                        className="h-7 px-2 bg-purple-500/20 hover:bg-purple-500/30 text-purple-400 rounded text-xs font-medium transition-colors disabled:opacity-50"
+                      >
+                        {linkGenerating ? '...' : 'Connect'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* GitHub */}
+                <div className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/[0.08]">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-gray-500/10 flex items-center justify-center">
+                      <span className="material-symbols-outlined text-[18px] text-gray-400">code</span>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">GitHub</p>
+                      <p className="text-xs text-slate-500">
+                        {linkStatus?.github?.linked ? `@${linkStatus.github.username}` : 'Not connected'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {linkStatus?.github?.linked ? (
+                      <span className="w-2 h-2 bg-green-400 rounded-full"></span>
+                    ) : (
+                      <span className="text-xs text-slate-500">Via token</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Unlink options */}
+              {(linkStatus?.telegram?.linked || linkStatus?.discord?.linked) && (
+                <div className="mt-4 pt-4 border-t border-white/[0.08]">
+                  <p className="text-xs text-slate-500 mb-2">Disconnect platforms:</p>
+                  <div className="flex gap-2">
+                    {linkStatus.telegram?.linked && (
+                      <button
+                        onClick={() => unlinkPlatform('telegram')}
+                        className="h-7 px-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded text-xs font-medium transition-colors"
+                      >
+                        Unlink Telegram
+                      </button>
+                    )}
+                    {linkStatus.discord?.linked && (
+                      <button
+                        onClick={() => unlinkPlatform('discord')}
+                        className="h-7 px-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 rounded text-xs font-medium transition-colors"
+                      >
+                        Unlink Discord
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Sign Out Section */}
-          <div className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden">
+          <div className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden lg:col-span-2">
             <div className="px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
               <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[20px] text-slate-400">logout</span>
