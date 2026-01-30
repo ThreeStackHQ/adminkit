@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { verifyKey } from 'discord-interactions'
 import { db } from '../db/index.js'
-import { bugReports, projects, users, supportCodes } from '../db/schema.js'
+import { bugReports, projects, users, supportCodes, tasks } from '../db/schema.js'
 import { eq, and } from 'drizzle-orm'
 import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
 
@@ -475,12 +475,47 @@ router.post('/interactions', async (req, res) => {
           const project = updated.projectId
             ? await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
             : null
+
+          // Auto-create task from approved report
+          const isBugReport = updatedReportType === 'bug'
+          const taskTitle = isBugReport
+            ? `🐛 ${reportRef}: ${updated.description.substring(0, 100)}`
+            : `💡 ${reportRef}: ${updated.description.substring(0, 100)}`
+          
+          let taskDescription = `**${isBugReport ? 'Bug Report' : 'Feature Request'}** ${reportRef}\n\n`
+          taskDescription += `**Beschrijving:**\n${updated.description}\n\n`
+          if (updated.stepsToReproduce) {
+            taskDescription += `**${isBugReport ? 'Stappen om te reproduceren' : 'Use Case'}:**\n${updated.stepsToReproduce}\n\n`
+          }
+          taskDescription += `**Melder:** ${updated.reporterDiscordName} (${updated.reporterEmail})\n`
+          taskDescription += `**Discord Report:** ${reportRef}`
+
+          try {
+            const [newTask] = await (db.insert(tasks) as any).values({
+              projectId: updated.projectId,
+              title: taskTitle,
+              description: taskDescription,
+              status: 'backlog',
+              priority: isBugReport ? 'high' : 'medium',
+              isCodeTask: true,
+            }).returning()
+
+            // Link task to report
+            await db.update(bugReports)
+              .set({ taskId: newTask.id } as any)
+              .where(eq(bugReports.id, updated.id))
+
+            console.log(`[Discord] Created task ${newTask.id} from report ${reportRef}`)
+          } catch (e: any) {
+            console.error('[Discord] Failed to create task from report:', e.message)
+          }
+
           await notifyQuintReport(updated, project, {
             description: updated.description,
             steps: updated.stepsToReproduce || '',
             email: updated.reporterEmail,
             project: project?.name || 'Unknown',
-          }, (updated as any).type || 'bug')
+          }, updatedReportType)
         }
 
         const statusField = isApprove
@@ -488,9 +523,9 @@ router.post('/interactions', async (req, res) => {
           : `❌ Afgewezen door <@${clickerUserId}>`
         const buttonReportType = (updated as any).type || 'bug'
         const color = isApprove 
-          ? (buttonReportType === 'bug' ? 0x238636 : 0x3498db)  // green for bugs, blue for features
-          : 0xda3633  // red for rejected
-        const footerText = isApprove ? 'Wordt getriaged door Quint' : 'Afgewezen'
+          ? (buttonReportType === 'bug' ? 0x238636 : 0x3498db)
+          : 0xda3633
+        const footerText = isApprove ? 'Taak aangemaakt — wordt getriaged door Quint' : 'Afgewezen'
 
         return res.json({
           type: 7, // UPDATE_MESSAGE
