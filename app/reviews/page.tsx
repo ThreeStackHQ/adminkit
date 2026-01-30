@@ -471,6 +471,7 @@ function GroupedReviewCard({
   const [actionResult, setActionResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [commentDialog, setCommentDialog] = useState<null | 'comment' | 'changes'>(null)
   const [expandedHistoryIds, setExpandedHistoryIds] = useState<Set<string>>(new Set())
+  const [isApproved, setIsApproved] = useState(false)
 
   const config = ratingConfig[latest.rating || 'unknown'] || ratingConfig.unknown
 
@@ -484,6 +485,7 @@ function GroupedReviewCard({
         body: body ? JSON.stringify(body) : JSON.stringify({}),
       })
       setActionResult({ type: 'success', message: result.message || `${action} successful` })
+      if (action === 'approve') setIsApproved(true)
     } catch (err: any) {
       setActionResult({ type: 'error', message: err.message || `${action} failed` })
     } finally {
