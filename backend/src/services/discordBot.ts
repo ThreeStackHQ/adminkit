@@ -245,7 +245,11 @@ class DiscordBot {
       await this.deleteMessage(message.channel_id, message.id)
       
       await this.sendUserDM(message.author.id, 
-        'In dit kanaal kun je alleen `/bug` of `/feature` gebruiken om meldingen te doen. Je bericht is verwijderd.'
+        '⚠️ Je bericht is verwijderd.\n\n' +
+        'In dit kanaal kun je alleen de slash commands gebruiken:\n' +
+        '• `/bug` — meld een bug\n' +
+        '• `/feature` — dien een feature request in\n\n' +
+        '💡 Je hebt een **support code** nodig. Die vind je in de app onder **Settings → Support**.'
       )
       
       console.log(`[DiscordBot] Deleted message and sent DM to user ${message.author.id}`)
