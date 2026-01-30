@@ -232,9 +232,10 @@ class DiscordBot {
           // Delete the reply
           await this.deleteMessage(message.channel_id, message.id)
           
-          // DM the user
-          await this.sendUserDM(message.author.id, 
-            `📎 ${newAttachments.length} screenshot(s) toegevoegd aan je report!`)
+          // Post in-channel confirmation (visible to everyone)
+          await this.sendChannelMessage(message.channel_id,
+            `📎 **${newAttachments.length} screenshot(s)** toegevoegd aan report door <@${message.author.id}>.`
+          )
           
           console.log(`[DiscordBot] Captured ${newAttachments.length} attachments for report ${report.id}`)
           return // Don't auto-delete (we already deleted)
@@ -255,6 +256,21 @@ class DiscordBot {
       console.log(`[DiscordBot] Deleted message and sent DM to user ${message.author.id}`)
     } catch (error) {
       console.error('[DiscordBot] Error handling message moderation:', error)
+    }
+  }
+
+  private async sendChannelMessage(channelId: string, content: string): Promise<void> {
+    const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${this.botToken}`,
+        'Content-Type': 'application/json',
+        'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+      },
+      body: JSON.stringify({ content }),
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to send channel message: ${response.status} ${response.statusText}`)
     }
   }
 

@@ -65,10 +65,10 @@ function buildModal(type: 'bug' | 'feature', projectId: string) {
           components: [{
             type: 4,
             custom_id: 'support_code',
-            label: 'Support Code (optioneel)',
+            label: 'Support Code',
             style: 1,
-            placeholder: 'bijv. SCH-A7B3X9',
-            required: false,
+            placeholder: 'bijv. SCH-A7B3X9 (Settings → Support)',
+            required: true,
             max_length: 20,
           }]
         },
@@ -306,7 +306,7 @@ router.post('/interactions', async (req, res) => {
         // Build EPHEMERAL confirmation for the submitter (includes private info)
         const privateEmbed: any = {
           title: `${emoji} ${label} ingediend!`,
-          description: `Je ${isBug ? 'bug report' : 'feature request'} is ontvangen.`,
+          description: `Je ${isBug ? 'bug report' : 'feature request'} is ontvangen.\n\n📎 **Screenshot toevoegen?** Reply op het report bericht hieronder met je afbeelding(en).`,
           color: 0x238636,
           fields: [
             { name: 'Referentie', value: reportRef, inline: true },
