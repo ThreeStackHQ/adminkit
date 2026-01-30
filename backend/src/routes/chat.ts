@@ -219,8 +219,11 @@ chatRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Message is required' })
     }
 
-    // Build context-aware prompt
+    // Build context-aware prompt with user identity
     let contextPrefix = ''
+    if (req.user) {
+      contextPrefix += `[User: ${req.user.name || req.user.email} (${req.user.email})] `
+    }
     if (context?.page) contextPrefix += `[OpsHub pagina: ${context.page}] `
     if (context?.projectName) contextPrefix += `[Project: ${context.projectName}] `
     if (context?.projectId) contextPrefix += `[ProjectID: ${context.projectId}] `
