@@ -10,6 +10,7 @@ interface GitHubEvent {
   type: 'pr_opened' | 'pr_merged' | 'pr_closed' | 'pr_review_requested' | 'pr_review_submitted'
     | 'pr_review_comment' | 'push' | 'issue_opened' | 'issue_closed' | 'issue_comment'
     | 'milestone_created' | 'milestone_closed'
+    | 'repo_created' | 'repo_deleted' | 'repo_updated'
   repo: string
   title?: string
   number?: number
@@ -110,6 +111,15 @@ function formatEventMessage(event: GitHubEvent): string | null {
 
     case 'milestone_closed':
       return `🎉 Milestone closed in ${event.repo}: "${event.title}". URL: ${event.url}`
+
+    case 'repo_created':
+      return `🆕 New repository created: ${event.repo} by ${event.author}. ${event.details?.description || 'No description'}. This repo needs provisioning — check if a project setup is needed.`
+
+    case 'repo_deleted':
+      return `🗑️ Repository deleted: ${event.repo} by ${event.author}.`
+
+    case 'repo_updated':
+      return `📝 Repository updated: ${event.repo} (${event.details?.action}) by ${event.author}.`
 
     default:
       return null

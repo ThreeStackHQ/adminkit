@@ -97,6 +97,16 @@ async function processEvent(event: string, payload: any) {
     case 'push':
       await handlePushEvent(payload)
       break
+    case 'repository':
+      await handleRepositoryEvent(payload)
+      break
+    case 'member':
+    case 'team':
+    case 'create':
+    case 'delete':
+    case 'label':
+      await handleOrgEvent(event, payload)
+      break
     default:
       console.log(`Unhandled GitHub event: ${event}`)
   }
@@ -425,6 +435,85 @@ async function handlePushEvent(payload: any) {
       commitCount: commits?.length || 0,
       commits: commitSummaries,
     }).catch(() => {})
+  }
+}
+
+async function handleRepositoryEvent(payload: any) {
+  const { action, repository, sender } = payload
+  console.log(`Repository ${action}: ${repository.full_name} by ${sender?.login}`)
+
+  if (action === 'created') {
+    // Auto-create project in OpsHub for new repos
+    const existingProject = await db.query.projects.findFirst({
+      where: and(
+        eq(projects.githubRepo, repository.name),
+        eq(projects.githubOwner, repository.owner.login)
+      ),
+    })
+
+    if (!existingProject) {
+      const slug = repository.name.toLowerCase().replace(/[^a-z0-9-]/g, '-')
+      try {
+        const [newProject] = await db
+          .insert(projects)
+          .values({
+            name: repository.name,
+            slug,
+            description: repository.description || null,
+            githubRepo: repository.name,
+            githubOwner: repository.owner.login,
+            status: 'active',
+          } as any)
+          .returning()
+        console.log(`Auto-created project ${newProject.id} for new repo ${repository.full_name}`)
+
+        await db.insert(activityLog).values({
+          projectId: newProject.id,
+          action: 'project_auto_created',
+          details: { source: 'github_webhook', creator: sender?.login },
+        } as any)
+      } catch (err: any) {
+        console.error(`Failed to auto-create project for ${repository.full_name}:`, err.message)
+      }
+    }
+  }
+
+  // Notify Quint about all repository events
+  notifyQuint({
+    type: action === 'created' ? 'repo_created' as any :
+          action === 'deleted' ? 'repo_deleted' as any : 'repo_updated' as any,
+    repo: repository.full_name,
+    author: sender?.login,
+    details: {
+      action,
+      private: repository.private,
+      description: repository.description,
+      defaultBranch: repository.default_branch,
+    },
+  }).catch(() => {})
+}
+
+async function handleOrgEvent(event: string, payload: any) {
+  const { action, repository, sender } = payload
+  const repoName = repository?.full_name || 'org-level'
+  console.log(`Org event ${event}/${action}: ${repoName}`)
+
+  // Log org-level activity
+  if (repository) {
+    const project = await db.query.projects.findFirst({
+      where: and(
+        eq(projects.githubRepo, repository.name),
+        eq(projects.githubOwner, repository.owner.login)
+      ),
+    })
+
+    if (project) {
+      await db.insert(activityLog).values({
+        projectId: project.id,
+        action: `${event}_${action}`,
+        details: { event, action, actor: sender?.login, payload: JSON.stringify(payload).substring(0, 1000) },
+      } as any)
+    }
   }
 }
 
