@@ -47,6 +47,9 @@ messagesRouter.post('/send', async (req, res) => {
       case 'telegram':
         success = await sendTelegramMessage(userId, message)
         break
+      case 'opshub':
+        success = await createOpsHubNotification(userId, message, req.body.title, req.body.source, req.body.sourceUrl)
+        break
       default:
         return res.status(400).json({ error: `Unknown platform: ${platform}` })
     }
@@ -99,6 +102,29 @@ async function sendDiscordDM(userId: string, content: string): Promise<boolean> 
     return true
   } catch (err: any) {
     console.error('[Messages] Discord DM error:', err.message)
+    return false
+  }
+}
+
+/**
+ * Create an OpsHub notification for a user.
+ */
+async function createOpsHubNotification(
+  userId: string,
+  message: string,
+  title?: string,
+  source?: string,
+  sourceUrl?: string
+): Promise<boolean> {
+  try {
+    await pool.query(
+      `INSERT INTO notifications (user_id, title, message, notification_type, source, source_url)
+       VALUES ($1, $2, $3, 'info', $4, $5)`,
+      [userId, title || 'New Message', message, source || 'quint', sourceUrl || null]
+    )
+    return true
+  } catch (err: any) {
+    console.error('[Messages] OpsHub notification error:', err.message)
     return false
   }
 }

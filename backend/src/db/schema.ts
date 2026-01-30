@@ -377,6 +377,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   comments: many(comments),
   quintApiKeys: many(quintApiKeys),
   quintTeamStatus: many(quintTeamStatus),
+  notifications: many(notifications),
 }))
 
 export const businessUnitsRelations = relations(businessUnits, ({ many }) => ({
@@ -509,6 +510,30 @@ export const quintTeamStatusRelations = relations(
 )
 
 // ============================================
+// Table: notifications
+// ============================================
+export const notificationTypeEnum = pgEnum('notification_type', [
+  'info',
+  'warning',
+  'success',
+  'error',
+])
+
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  message: text('message').notNull(),
+  type: notificationTypeEnum('notification_type').default('info').notNull(),
+  source: varchar('source', { length: 100 }),
+  sourceUrl: text('source_url'),
+  read: boolean('read').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// ============================================
 // Table: bug_reports
 // ============================================
 export const bugReportStatusEnum = pgEnum('bug_report_status', [
@@ -598,6 +623,13 @@ export const supportCodes = pgTable('support_codes', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+}))
+
 export const supportCodesRelations = relations(supportCodes, ({ one }) => ({
   project: one(projects, {
     fields: [supportCodes.projectId],
@@ -663,3 +695,5 @@ export type OrgCredential = typeof orgCredentials.$inferSelect
 export type NewOrgCredential = typeof orgCredentials.$inferInsert
 export type ProjectVariable = typeof projectVariables.$inferSelect
 export type NewProjectVariable = typeof projectVariables.$inferInsert
+export type Notification = typeof notifications.$inferSelect
+export type NewNotification = typeof notifications.$inferInsert
