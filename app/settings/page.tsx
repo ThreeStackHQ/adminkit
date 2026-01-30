@@ -58,7 +58,7 @@ const categoryLabels: Record<string, string> = {
   github: 'GitHub',
   coolify: 'Coolify',
   cloudflare: 'Cloudflare',
-  moltbot: 'MoltBot',
+  moltbot: 'Quint',
 }
 
 const businessUnits = [
