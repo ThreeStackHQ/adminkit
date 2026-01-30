@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { sendTelegramMessage } from '../services/telegramBot.js'
-import pool from '../db.js'
+import pool from '../db/pool.js'
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
 

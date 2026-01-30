@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
-import pool from '../db.js'
+import pool from '../db/pool.js'
 import { sendTelegramMessage } from '../services/telegramBot.js'
 
 export const chatRouter = Router()

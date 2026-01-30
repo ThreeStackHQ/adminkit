@@ -159,7 +159,7 @@ export function MoltBotChat() {
   }
 
   return (
-    <aside className="hidden xl:flex w-80 bg-[#1a1a1a]/70 backdrop-blur-2xl border-l border-primary/40 flex-col shrink-0 z-40 shadow-[0_0_30px_-5px_rgba(60,131,246,0.15)]">
+    <aside className="hidden xl:flex w-80 bg-[#1a1a1a]/70 backdrop-blur-2xl border-l border-primary/40 flex-col shrink-0 z-40 shadow-[0_0_30px_-5px_rgba(60,131,246,0.15)] overflow-hidden">
       {/* Header */}
       <div className="h-16 flex items-center justify-between px-5 border-b border-white/[0.08] bg-white/5">
         <div className="flex items-center gap-3">
@@ -222,7 +222,7 @@ export function MoltBotChat() {
                     : 'bg-white/10 backdrop-blur-md rounded-2xl rounded-tl-none border border-white/10 text-gray-200'
                 )}
               >
-                <div className="prose prose-invert prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 prose-headings:my-2 prose-code:bg-white/10 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-pre:bg-black/30 prose-pre:rounded-lg prose-a:text-primary">
+                <div className="prose prose-invert prose-sm max-w-none overflow-x-hidden break-words prose-p:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 prose-headings:my-2 prose-code:bg-white/10 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:text-xs prose-pre:bg-black/30 prose-pre:rounded-lg prose-pre:overflow-x-auto prose-a:text-primary">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
                 </div>
               </div>

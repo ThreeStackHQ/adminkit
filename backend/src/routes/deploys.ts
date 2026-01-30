@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import pool from '../db.js'
+import pool from '../db/pool.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 
 export const deploysRouter = Router()

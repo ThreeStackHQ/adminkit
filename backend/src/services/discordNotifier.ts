@@ -4,7 +4,7 @@
  * Uses reply threading to keep updates linked to original messages.
  * Auto-provisions Discord channels for projects that don't have them yet.
  */
-import pool from '../db.js'
+import pool from '../db/pool.js'
 
 const DISCORD_API = 'https://discord.com/api/v10'
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
