@@ -324,7 +324,7 @@ router.get('/:id/pr-status', async (req, res) => {
     if (!review) return res.status(404).json({ error: 'Review not found' })
     const token = await getGitHubToken()
     const [owner, repo] = review.repoFullName.split('/')
-    const prData = await githubApi('GET', \`/repos/\${owner}/\${repo}/pulls/\${review.prNumber}\`, token) as any
+    const prData = await githubApi('GET', `/repos/${owner}/${repo}/pulls/${review.prNumber}`, token) as any
     res.json({
       state: prData.state,
       merged: prData.merged || false,
@@ -337,7 +337,7 @@ router.get('/:id/pr-status', async (req, res) => {
   }
 })
 
-// POST /api/reviews/:id/close ??? Close the PR on GitHub
+// POST /api/reviews/:id/close — Close the PR on GitHub
 router.post('/:id/close', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
