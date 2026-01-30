@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  real,
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 
@@ -766,3 +767,74 @@ export type TaskAssignment = typeof taskAssignments.$inferSelect
 export type NewTaskAssignment = typeof taskAssignments.$inferInsert
 export type PrReview = typeof prReviews.$inferSelect
 export type NewPrReview = typeof prReviews.$inferInsert
+
+// ============================================
+// Table: meetings
+// ============================================
+export const meetings = pgTable('meetings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  description: text('description'),
+  audioUrl: text('audio_url'),
+  audioDuration: real('audio_duration'),
+  transcript: text('transcript'),
+  transcriptSegments: jsonb('transcript_segments'),
+  summary: text('summary'),
+  status: text('status').notNull().default('uploaded'),
+  language: text('language').default('nl'),
+  projectId: uuid('project_id').references(() => projects.id),
+  createdBy: uuid('created_by').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: meeting_action_items
+// ============================================
+export const meetingActionItems = pgTable('meeting_action_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  meetingId: uuid('meeting_id').references(() => meetings.id, { onDelete: 'cascade' }).notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  assigneeName: text('assignee_name'),
+  assigneeId: uuid('assignee_id').references(() => users.id),
+  deadline: text('deadline'),
+  priority: text('priority').default('medium'),
+  status: text('status').notNull().default('pending'),
+  taskId: uuid('task_id').references(() => tasks.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Relations: meetings
+export const meetingsRelations = relations(meetings, ({ one, many }) => ({
+  project: one(projects, {
+    fields: [meetings.projectId],
+    references: [projects.id],
+  }),
+  createdByUser: one(users, {
+    fields: [meetings.createdBy],
+    references: [users.id],
+  }),
+  actionItems: many(meetingActionItems),
+}))
+
+export const meetingActionItemsRelations = relations(meetingActionItems, ({ one }) => ({
+  meeting: one(meetings, {
+    fields: [meetingActionItems.meetingId],
+    references: [meetings.id],
+  }),
+  assignee: one(users, {
+    fields: [meetingActionItems.assigneeId],
+    references: [users.id],
+  }),
+  task: one(tasks, {
+    fields: [meetingActionItems.taskId],
+    references: [tasks.id],
+  }),
+}))
+
+// Type exports for meetings
+export type Meeting = typeof meetings.$inferSelect
+export type NewMeeting = typeof meetings.$inferInsert
+export type MeetingActionItem = typeof meetingActionItems.$inferSelect
+export type NewMeetingActionItem = typeof meetingActionItems.$inferInsert

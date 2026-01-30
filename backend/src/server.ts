@@ -28,6 +28,7 @@ import { messagesRouter } from './routes/messages.js'
 import { notificationsRouter } from './routes/notifications.js'
 import { reviewsRouter } from './routes/reviews.js'
 import { memoryRouter } from './routes/memory.js'
+import { meetingsRouter } from './routes/meetings.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 import { startTelegramBot } from './services/telegramBot.js'
@@ -83,6 +84,7 @@ app.use('/api/messages', messagesRouter)
 app.use('/api/notifications', notificationsRouter)
 app.use('/api/reviews', reviewsRouter)
 app.use('/api/memory', memoryRouter)
+app.use('/api/meetings', meetingsRouter)
 
 // 404 handler
 app.use((req, res) => {

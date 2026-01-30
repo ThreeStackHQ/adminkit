@@ -22,7 +22,7 @@ RUN npm run build
 RUN npm prune --omit=dev
 
 # Create uploads directory
-RUN mkdir -p /data/uploads
+RUN mkdir -p /data/uploads /tmp/meeting-uploads
 
 # Set environment variables for runtime
 ENV NODE_ENV=production
