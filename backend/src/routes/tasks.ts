@@ -153,6 +153,9 @@ tasksRouter.post('/', async (req, res) => {
     // Emit to live dashboard
     eventBus.emit('tasks', { action: 'created', task: newTask })
 
+    // Check if this new task should trigger coding
+    checkAndTriggerCodingForNewTask(newTask).catch(err => console.error('[CodingTrigger]', err.message));
+
     // Sync to GitHub (async, non-blocking)
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 

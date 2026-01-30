@@ -1,3 +1,4 @@
+import { checkAndTriggerCodingForNewTask } from '../services/quintCodingTrigger.js';
 import { Router } from 'express'
 import { db, tasks, projects, epics, bugReports } from '../db/index.js'
 import { eq } from 'drizzle-orm'
@@ -151,6 +152,9 @@ tasksRouter.post('/', async (req, res) => {
 
     // Emit to live dashboard
     eventBus.emit('tasks', { action: 'created', task: newTask })
+
+    // Check if this new task should trigger coding
+    checkAndTriggerCodingForNewTask(newTask).catch(err => console.error('[CodingTrigger]', err.message));
 
     // Sync to GitHub (async, non-blocking)
     githubSync.syncTaskCreated(newTask.id).catch(() => {})

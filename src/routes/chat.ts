@@ -4,6 +4,7 @@ import WebSocket from 'ws'
 import pool from '../db/pool.js'
 import { sendTelegramMessage } from '../services/telegramBot.js'
 import { setQuintStatus, setQuintStatusWithReset } from '../services/quintStatus.js'
+import { checkAndTriggerCoding } from '../services/quintCodingTrigger.js';
 
 export const chatRouter = Router()
 
@@ -512,6 +513,9 @@ chatRouter.post('/', async (req, res) => {
     const response = await processResponseActions(rawResponse)
 
     console.log(`[Chat] Quint responded: "${response.substring(0, 100)}..."`)
+
+    // Check if Quint wants to trigger coding
+    checkAndTriggerCoding(response, sessionKey).catch(err => console.error('[CodingTrigger]', err.message));
 
     // Track Quint status: chatting, then auto-reset to idle
     setQuintStatusWithReset({
