@@ -176,6 +176,7 @@ function TasksContent() {
   const router = useRouter()
   const [activeTab, setActiveTab] = useState('All')
   const [selectedProject, setSelectedProject] = useState(searchParams.get('project') || '')
+  const [selectedEpic, setSelectedEpic] = useState(searchParams.get('epic') || '')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedAssignee, setSelectedAssignee] = useState('')
   const [selectedPriority, setSelectedPriority] = useState('')
@@ -230,17 +231,15 @@ function TasksContent() {
   useEffect(() => { loadData() }, [loadData])
   useAutoRefresh(loadData)
 
-  // Sync detail panel ID to URL
+  // Sync filters and detail panel to URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (detailTaskId) {
-      params.set('task', detailTaskId)
-    } else {
-      params.delete('task')
-    }
+    if (detailTaskId) params.set('task', detailTaskId); else params.delete('task')
+    if (selectedEpic) params.set('epic', selectedEpic); else params.delete('epic')
+    if (selectedProject) params.set('project', selectedProject); else params.delete('project')
     const newUrl = params.toString() ? `${window.location.pathname}?${params}` : window.location.pathname
     window.history.replaceState(null, '', newUrl)
-  }, [detailTaskId])
+  }, [detailTaskId, selectedEpic, selectedProject])
 
   const buMap = Object.fromEntries(businessUnits.map((b) => [b.id, b.name]))
   const tabs = ['All', ...businessUnits.map((b) => b.name)]
@@ -261,11 +260,17 @@ function TasksContent() {
   const filteredTasks = tasks.filter((t) => {
     if (activeTab !== 'All' && !(t.project && buMap[t.project.businessUnitId] === activeTab)) return false
     if (selectedProject && t.project?.id !== selectedProject) return false
+    if (selectedEpic && t.epic?.id !== selectedEpic) return false
     if (searchQuery && !t.title.toLowerCase().includes(searchQuery.toLowerCase())) return false
     if (selectedAssignee && t.assignee?.id !== selectedAssignee) return false
     if (selectedPriority && t.priority !== selectedPriority) return false
     return true
   })
+
+  // Get epic name for filter display
+  const selectedEpicName = selectedEpic
+    ? tasks.find(t => t.epic?.id === selectedEpic)?.epic?.title
+    : null
 
   const handleDragStart = useCallback((event: DragStartEvent) => {
     const task = tasks.find((t) => t.id === event.active.id)
@@ -409,9 +414,22 @@ function TasksContent() {
           <option value="medium" className="bg-[#1a1a1a] text-slate-300">Medium</option>
           <option value="low" className="bg-[#1a1a1a] text-slate-300">Low</option>
         </select>
-        {(searchQuery || selectedProject || selectedAssignee || selectedPriority) && (
+        {/* Epic filter badge */}
+        {selectedEpic && (
+          <div className="h-8 px-3 bg-purple-500/10 border border-purple-500/20 rounded-lg flex items-center gap-2 text-xs text-purple-400 font-medium">
+            <span className="material-symbols-outlined text-[14px]">rocket_launch</span>
+            {selectedEpicName || 'Epic'}
+            <button
+              onClick={() => setSelectedEpic('')}
+              className="hover:text-white transition-colors"
+            >
+              <span className="material-symbols-outlined text-[14px]">close</span>
+            </button>
+          </div>
+        )}
+        {(searchQuery || selectedProject || selectedAssignee || selectedPriority || selectedEpic) && (
           <button
-            onClick={() => { setSearchQuery(''); setSelectedProject(''); setSelectedAssignee(''); setSelectedPriority('') }}
+            onClick={() => { setSearchQuery(''); setSelectedProject(''); setSelectedAssignee(''); setSelectedPriority(''); setSelectedEpic('') }}
             className="h-8 px-2.5 text-xs text-slate-400 hover:text-white border border-white/[0.08] rounded-lg hover:bg-white/5 transition-colors flex items-center gap-1"
           >
             <span className="material-symbols-outlined text-[14px]">close</span>

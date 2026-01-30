@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState, useCallback } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
@@ -58,6 +58,7 @@ export default function EpicsPage() {
 
 function EpicsContent() {
   const searchParams = useSearchParams()
+  const router = useRouter()
   const [activeTab, setActiveTab] = useState('All')
   const [epics, setEpics] = useState<Epic[]>([])
   const [businessUnits, setBusinessUnits] = useState<BusinessUnit[]>([])
@@ -171,16 +172,7 @@ function EpicsContent() {
             return (
               <div
                 key={epic.id}
-                onClick={() => {
-                  setEditingEpic({
-                    id: epic.id,
-                    title: epic.title,
-                    description: epic.description,
-                    projectId: epic.project.id,
-                    status: epic.status,
-                  })
-                  setDialogOpen(true)
-                }}
+                onClick={() => router.push(`/tasks?epic=${epic.id}`)}
                 className="group bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] hover:border-primary/50 transition-all duration-200 cursor-pointer"
               >
                 <div className="p-5">
@@ -204,14 +196,33 @@ function EpicsContent() {
                             )}
                           </p>
                         </div>
-                        <span
-                          className={cn(
-                            'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border shrink-0',
-                            status.bg, status.border, status.text
-                          )}
-                        >
-                          {status.label}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className={cn(
+                              'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border',
+                              status.bg, status.border, status.text
+                            )}
+                          >
+                            {status.label}
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setEditingEpic({
+                                id: epic.id,
+                                title: epic.title,
+                                description: epic.description,
+                                projectId: epic.project.id,
+                                status: epic.status,
+                              })
+                              setDialogOpen(true)
+                            }}
+                            className="p-1.5 hover:bg-white/5 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                            title="Edit epic"
+                          >
+                            <span className="material-symbols-outlined text-[16px] text-slate-500 hover:text-white">edit</span>
+                          </button>
+                        </div>
                       </div>
 
                       {epic.description && (
@@ -234,14 +245,9 @@ function EpicsContent() {
                       </div>
                     </div>
 
-                    <Link
-                      href={`/projects/${epic.project.id}`}
-                      className="p-2 hover:bg-white/5 rounded-lg transition-colors shrink-0"
-                    >
-                      <span className="material-symbols-outlined text-[20px] text-slate-500 group-hover:text-primary transition-colors">
-                        chevron_right
-                      </span>
-                    </Link>
+                    <span className="material-symbols-outlined text-[20px] text-slate-600 group-hover:text-primary transition-colors self-center">
+                      arrow_forward
+                    </span>
                   </div>
                 </div>
               </div>

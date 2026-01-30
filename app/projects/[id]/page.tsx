@@ -397,7 +397,7 @@ export default function ProjectDetailPage() {
                 return (
                   <Link
                     key={epic.id}
-                    href={`/epics?epic=${epic.id}`}
+                    href={`/tasks?epic=${epic.id}`}
                     className={cn(
                       'flex flex-col gap-1.5 p-3 -m-3 rounded-lg hover:bg-white/[0.04] transition-colors cursor-pointer group',
                       progress === 100 && 'opacity-60'
