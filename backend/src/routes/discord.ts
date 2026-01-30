@@ -220,7 +220,9 @@ router.post('/interactions', async (req, res) => {
         } as any).returning()
 
         // Build embed
-        const color = isVerified ? 0x238636 : 0xf0883e
+        const color = isVerified 
+          ? (isBug ? 0x238636 : 0x3498db)  // green for bugs, blue for features
+          : 0xf0883e  // orange for pending
         const statusText = isMember
           ? '✅ Goedgekeurd (team member)'
           : supportCodeResult.valid
@@ -325,7 +327,10 @@ router.post('/interactions', async (req, res) => {
         const statusField = isApprove
           ? `✅ Goedgekeurd door <@${clickerUserId}>`
           : `❌ Afgewezen door <@${clickerUserId}>`
-        const color = isApprove ? 0x238636 : 0xda3633
+        const reportType = (updated as any).type || 'bug'
+        const color = isApprove 
+          ? (reportType === 'bug' ? 0x238636 : 0x3498db)  // green for bugs, blue for features
+          : 0xda3633  // red for rejected
         const footerText = isApprove ? 'Wordt getriaged door Quint' : 'Afgewezen'
 
         return res.json({
