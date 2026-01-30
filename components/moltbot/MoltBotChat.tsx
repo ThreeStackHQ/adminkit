@@ -94,9 +94,9 @@ export function MoltBotChat() {
     return (
       <button
         onClick={() => setCollapsed(false)}
-        className="hidden xl:flex fixed bottom-6 right-6 z-50 size-14 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 items-center justify-center text-white font-bold text-sm shadow-[0_0_25px_rgba(99,102,241,0.5)] border border-white/20 hover:scale-105 transition-transform cursor-pointer"
+        className="hidden xl:flex fixed bottom-6 right-6 z-50 size-14 rounded-full items-center justify-center shadow-[0_0_25px_rgba(99,102,241,0.5)] border-2 border-white/20 hover:scale-105 transition-transform cursor-pointer overflow-hidden"
       >
-        ⚡
+        <img src="/quint-avatar.png" alt="Quint" className="size-full object-cover" />
       </button>
     )
   }
@@ -107,9 +107,7 @@ export function MoltBotChat() {
       <div className="h-16 flex items-center justify-between px-5 border-b border-white/[0.08] bg-white/5">
         <div className="flex items-center gap-3">
           <div className="relative">
-            <div className="size-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-lg shadow-[0_0_15px_rgba(99,102,241,0.5)] border border-white/20">
-              ⚡
-            </div>
+            <img src="/quint-avatar.png" alt="Quint" className="size-9 rounded-full object-cover shadow-[0_0_15px_rgba(99,102,241,0.5)] border border-white/20" />
             <div className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 border-2 border-[#1a1a1a] shadow-lg" />
           </div>
           <div>
@@ -143,9 +141,7 @@ export function MoltBotChat() {
             )}
           >
             {message.role === 'assistant' ? (
-              <div className="shrink-0 size-7 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-sm mt-1 shadow-md border border-white/10">
-                ⚡
-              </div>
+              <img src="/quint-avatar.png" alt="Quint" className="shrink-0 size-7 rounded-full object-cover mt-1 shadow-md border border-white/10" />
             ) : (
               <div
                 className="shrink-0 size-7 rounded-full bg-cover bg-center mt-1 ring-1 ring-white/20"
@@ -185,9 +181,7 @@ export function MoltBotChat() {
 
         {isLoading && (
           <div className="flex gap-3 items-end animate-fade-in">
-            <div className="shrink-0 size-7 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-sm shadow-md border border-white/10">
-              ⚡
-            </div>
+            <img src="/quint-avatar.png" alt="Quint" className="shrink-0 size-7 rounded-full object-cover shadow-md border border-white/10" />
             <div className="bg-white/5 backdrop-blur-md px-4 py-3 rounded-2xl rounded-tl-none border border-white/10">
               <div className="flex gap-1">
                 <div className="size-1.5 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0s' }} />
