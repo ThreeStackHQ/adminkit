@@ -34,6 +34,7 @@ export const taskStatusEnum = pgEnum('task_status', [
   'review',
   'done',
   'cancelled',
+  'archived',
 ])
 
 export const taskPriorityEnum = pgEnum('task_priority', [
