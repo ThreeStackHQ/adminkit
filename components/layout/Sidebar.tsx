@@ -18,6 +18,7 @@ const platformNav: NavItem[] = [
   { name: 'Epics', href: '/epics', icon: 'rocket_launch' },
   { name: 'Tasks', href: '/tasks', icon: 'task_alt' },
   { name: 'Reports', href: '/reports', icon: 'bug_report' },
+  { name: 'Meldingen', href: '/notifications', icon: 'notifications' },
 ]
 
 const settingsNav: NavItem[] = [
@@ -29,21 +30,23 @@ const settingsNav: NavItem[] = [
 export function Sidebar() {
   const pathname = usePathname()
   const [pendingReportsCount, setPendingReportsCount] = useState(0)
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0)
 
-  // Fetch pending reports count
+  // Fetch pending reports count + unread notifications
   useEffect(() => {
-    const fetchPendingCount = async () => {
+    const fetchCounts = async () => {
       try {
         const stats = await apiFetch<{ pendingCount: number }>('/api/reports/stats')
         setPendingReportsCount(stats.pendingCount)
-      } catch (error) {
-        console.error('Failed to fetch pending reports count:', error)
-      }
+      } catch {}
+      try {
+        const notif = await apiFetch<{ count: number }>('/api/notifications/unread-count')
+        setUnreadNotifCount(notif.count)
+      } catch {}
     }
 
-    fetchPendingCount()
-    // Refresh count every 30 seconds
-    const interval = setInterval(fetchPendingCount, 30000)
+    fetchCounts()
+    const interval = setInterval(fetchCounts, 10000)
     return () => clearInterval(interval)
   }, [])
 
@@ -69,7 +72,9 @@ export function Sidebar() {
         </div>
         {platformNav.map((item) => {
           const isActive = pathname === item.href
-          const showBadge = item.name === 'Reports' && pendingReportsCount > 0
+          const showBadge = (item.name === 'Reports' && pendingReportsCount > 0) ||
+            (item.name === 'Meldingen' && unreadNotifCount > 0)
+          const badgeCount = item.name === 'Reports' ? pendingReportsCount : unreadNotifCount
           return (
             <Link
               key={item.name}
@@ -92,7 +97,7 @@ export function Sidebar() {
               <span className="text-sm font-medium flex-1">{item.name}</span>
               {showBadge && (
                 <span className="bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full font-medium min-w-[18px] text-center">
-                  {pendingReportsCount > 99 ? '99+' : pendingReportsCount}
+                  {badgeCount > 99 ? '99+' : badgeCount}
                 </span>
               )}
             </Link>

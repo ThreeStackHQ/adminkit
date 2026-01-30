@@ -78,10 +78,10 @@ export function NotificationBell() {
     }
   }, [])
 
-  // Poll unread count every 30 seconds
+  // Poll unread count every 10 seconds
   useEffect(() => {
     fetchUnreadCount()
-    const interval = setInterval(fetchUnreadCount, 30000)
+    const interval = setInterval(fetchUnreadCount, 10000)
     return () => clearInterval(interval)
   }, [fetchUnreadCount])
 
@@ -171,15 +171,23 @@ export function NotificationBell() {
         >
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.08]">
-            <h3 className="text-sm font-semibold text-white">Notifications</h3>
-            {unreadCount > 0 && (
+            <h3 className="text-sm font-semibold text-white">Meldingen</h3>
+            <div className="flex items-center gap-3">
+              {unreadCount > 0 && (
+                <button
+                  onClick={markAllAsRead}
+                  className="text-xs text-primary hover:text-primary/80 transition-colors font-medium"
+                >
+                  Alles gelezen
+                </button>
+              )}
               <button
-                onClick={markAllAsRead}
-                className="text-xs text-primary hover:text-primary/80 transition-colors font-medium"
+                onClick={() => { setIsOpen(false); router.push('/notifications') }}
+                className="text-xs text-slate-400 hover:text-white transition-colors"
               >
-                Mark all as read
+                Bekijk alles
               </button>
-            )}
+            </div>
           </div>
 
           {/* Notification list */}
