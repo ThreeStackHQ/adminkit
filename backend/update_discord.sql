@@ -1,0 +1,1 @@
+UPDATE projects SET discord_channel_ids = '{"category":"1466730622260220016","idea":"1466730623464112152","prd":"1466730626047803453","tasks":"1466730628958388410","issues":"1466730631512854644","deploys":"1466730634406793360","notes":"1466730637385007261"}' WHERE name = 'CodeVier Operations Hub';

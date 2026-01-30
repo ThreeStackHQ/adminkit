@@ -20,6 +20,7 @@ import { decrypt } from '../utils/encryption.js'
 import { quintAuth } from '../middleware/quint-auth.js'
 import { verifyToken } from '../middleware/auth.js'
 import * as githubSync from '../services/githubSync.js'
+import * as discordNotifier from '../services/discordNotifier.js'
 
 export const quintRouter = Router()
 
@@ -497,6 +498,12 @@ quintRouter.post('/epics', async (req, res) => {
     // Sync to GitHub milestone
     githubSync.syncEpicCreated(created.id).catch(() => {})
 
+    // Send Discord notification
+    const discordMsgId = await discordNotifier.notifyEpicCreated(created, project)
+    if (discordMsgId) {
+      await db.update(epics).set({ discordMessageId: discordMsgId } as any).where(eq(epics.id, created.id))
+    }
+
     res.status(201).json(created)
   } catch (error) {
     console.error('Error creating epic:', error)
@@ -537,6 +544,14 @@ quintRouter.patch('/epics/:id', async (req, res) => {
 
     // Sync to GitHub milestone
     githubSync.syncEpicUpdated(id, validation.data).catch(() => {})
+
+    // Send Discord notification
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const discordMsgId = await discordNotifier.notifyEpicUpdated(updated, project, validation.data)
+    // If this is the first Discord message for this epic, save it
+    if (discordMsgId && !updated.discordMessageId) {
+      await db.update(epics).set({ discordMessageId: discordMsgId } as any).where(eq(epics.id, id))
+    }
 
     res.json(updated)
   } catch (error) {
@@ -759,6 +774,12 @@ quintRouter.post('/tasks', async (req, res) => {
     // Sync to GitHub issue
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
+    // Send Discord notification
+    const discordMsgId = await discordNotifier.notifyTaskCreated(newTask, project)
+    if (discordMsgId) {
+      await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, newTask.id))
+    }
+
     res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
@@ -802,6 +823,14 @@ quintRouter.patch('/tasks/:id', async (req, res) => {
 
     // Sync to GitHub issue
     githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
+
+    // Send Discord notification
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const discordMsgId = await discordNotifier.notifyTaskUpdated(updated, project, validation.data)
+    // If this is the first Discord message for this task, save it
+    if (discordMsgId && !updated.discordMessageId) {
+      await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, id))
+    }
 
     res.json(updated)
   } catch (error) {

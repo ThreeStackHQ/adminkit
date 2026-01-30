@@ -3,6 +3,7 @@ import { db, tasks, projects, epics } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
+import * as discordNotifier from '../services/discordNotifier.js'
 
 export const tasksRouter = Router()
 
@@ -137,6 +138,12 @@ tasksRouter.post('/', async (req, res) => {
     // Sync to GitHub (async, non-blocking)
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
+    // Send Discord notification
+    const discordMsgId = await discordNotifier.notifyTaskCreated(newTask, project)
+    if (discordMsgId) {
+      await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, newTask.id))
+    }
+
     res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
@@ -169,6 +176,14 @@ tasksRouter.patch('/:id', async (req, res) => {
 
     // Sync to GitHub (async, non-blocking)
     githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
+
+    // Send Discord notification
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const discordMsgId = await discordNotifier.notifyTaskUpdated(updated, project, validation.data)
+    // If this is the first Discord message for this task, save it
+    if (discordMsgId && !updated.discordMessageId) {
+      await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, id))
+    }
 
     res.json(updated)
   } catch (error) {
@@ -233,6 +248,14 @@ tasksRouter.patch('/:id/status', async (req, res) => {
 
     // Sync status change to GitHub (async, non-blocking)
     githubSync.syncTaskUpdated(id, { status }).catch(() => {})
+
+    // Send Discord notification
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const discordMsgId = await discordNotifier.notifyTaskUpdated(updated, project, { status })
+    // If this is the first Discord message for this task, save it
+    if (discordMsgId && !updated.discordMessageId) {
+      await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, id))
+    }
 
     res.json(updated)
   } catch (error) {

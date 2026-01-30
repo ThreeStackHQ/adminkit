@@ -127,6 +127,9 @@ export const projects = pgTable('projects', {
   frontendUrl: varchar('frontend_url', { length: 500 }),
   backendUrl: varchar('backend_url', { length: 500 }),
 
+  // Discord
+  discordChannelIds: jsonb('discord_channel_ids'), // {"category":"123","idea":"123","tasks":"123","issues":"123","deploys":"123","notes":"123"}
+
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
@@ -146,6 +149,9 @@ export const epics = pgTable('epics', {
   // GitHub Milestone sync
   githubMilestoneId: integer('github_milestone_id'),
   githubMilestoneNumber: integer('github_milestone_number'),
+
+  // Discord integration
+  discordMessageId: text('discord_message_id'), // Discord message ID for reply threading
 
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -173,6 +179,9 @@ export const tasks = pgTable('tasks', {
   // GitHub Issue sync
   githubIssueId: integer('github_issue_id'),
   githubIssueNumber: integer('github_issue_number'),
+
+  // Discord integration
+  discordMessageId: text('discord_message_id'), // Discord message ID for reply threading
 
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),

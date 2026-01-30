@@ -3,6 +3,7 @@ import { db, epics, projects } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
+import * as discordNotifier from '../services/discordNotifier.js'
 
 export const epicsRouter = Router()
 
@@ -95,6 +96,12 @@ epicsRouter.post('/', async (req, res) => {
     // Sync to GitHub (async, non-blocking)
     githubSync.syncEpicCreated(newEpic.id).catch(() => {})
 
+    // Send Discord notification
+    const discordMsgId = await discordNotifier.notifyEpicCreated(newEpic, project)
+    if (discordMsgId) {
+      await db.update(epics).set({ discordMessageId: discordMsgId } as any).where(eq(epics.id, newEpic.id))
+    }
+
     res.status(201).json(newEpic)
   } catch (error) {
     console.error('Error creating epic:', error)
@@ -127,6 +134,14 @@ epicsRouter.patch('/:id', async (req, res) => {
 
     // Sync to GitHub (async, non-blocking)
     githubSync.syncEpicUpdated(id, validation.data).catch(() => {})
+
+    // Send Discord notification
+    const project = await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
+    const discordMsgId = await discordNotifier.notifyEpicUpdated(updated, project, validation.data)
+    // If this is the first Discord message for this epic, save it
+    if (discordMsgId && !updated.discordMessageId) {
+      await db.update(epics).set({ discordMessageId: discordMsgId } as any).where(eq(epics.id, id))
+    }
 
     res.json(updated)
   } catch (error) {
