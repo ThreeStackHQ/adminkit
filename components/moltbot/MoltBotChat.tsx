@@ -59,7 +59,7 @@ export function MoltBotChat() {
     setIsLoading(true)
 
     try {
-      const res = await apiFetch('/api/chat', {
+      const data = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -67,8 +67,6 @@ export function MoltBotChat() {
           context: { page: pathname },
         }),
       })
-
-      const data = await res.json()
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
