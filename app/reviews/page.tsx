@@ -39,23 +39,199 @@ interface ReviewsResponse {
 
 interface ReviewStats {
   total: number
+  uniquePRs?: number
   byRating: Record<string, number>
   byRepo: Array<{ repo: string; count: number }>
 }
 
+interface ReviewGroup {
+  key: string
+  latest: PrReview
+  previous: PrReview[]
+  totalReviews: number
+}
+
+// ---------- Grouping Logic ----------
+
+function groupReviews(reviews: PrReview[]): ReviewGroup[] {
+  const map = new Map<string, PrReview[]>()
+  for (const r of reviews) {
+    const key = `${r.prNumber}-${r.repoFullName}`
+    if (!map.has(key)) map.set(key, [])
+    map.get(key)!.push(r)
+  }
+
+  // Maintain order based on first appearance (API returns newest first)
+  const groups: ReviewGroup[] = []
+  const seen = new Set<string>()
+
+  for (const r of reviews) {
+    const key = `${r.prNumber}-${r.repoFullName}`
+    if (seen.has(key)) continue
+    seen.add(key)
+
+    const groupItems = map.get(key)!
+    // Sort by createdAt desc (latest first)
+    const sorted = [...groupItems].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )
+
+    groups.push({
+      key,
+      latest: sorted[0],
+      previous: sorted.slice(1),
+      totalReviews: sorted.length,
+    })
+  }
+
+  return groups
+}
+
+function formatDutchDate(dateStr: string): string {
+  return new Date(dateStr).toLocaleString('nl-NL', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function formatDutchTime(dateStr: string): string {
+  return new Date(dateStr).toLocaleString('nl-NL', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+// ---------- Configs ----------
+
 const ratingConfig: Record<string, { emoji: string; label: string; bg: string; border: string; text: string }> = {
-  looks_good: { emoji: '✅', label: 'Looks good', bg: 'bg-green-500/10', border: 'border-green-500/20', text: 'text-green-400' },
-  suggestions: { emoji: '⚠️', label: 'Suggestions', bg: 'bg-orange-500/10', border: 'border-orange-500/20', text: 'text-orange-400' },
-  issues_found: { emoji: '❌', label: 'Issues found', bg: 'bg-red-500/10', border: 'border-red-500/20', text: 'text-red-400' },
-  unknown: { emoji: '❓', label: 'Unknown', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400' },
+  looks_good: { emoji: '???', label: 'Looks good', bg: 'bg-green-500/10', border: 'border-green-500/20', text: 'text-green-400' },
+  suggestions: { emoji: '??????', label: 'Suggestions', bg: 'bg-orange-500/10', border: 'border-orange-500/20', text: 'text-orange-400' },
+  issues_found: { emoji: '???', label: 'Issues found', bg: 'bg-red-500/10', border: 'border-red-500/20', text: 'text-red-400' },
+  unknown: { emoji: '???', label: 'Unknown', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400' },
 }
 
 const ratingFilters = [
   { id: 'all', label: 'All', emoji: '' },
-  { id: 'looks_good', label: 'Looks good', emoji: '✅' },
-  { id: 'suggestions', label: 'Suggestions', emoji: '⚠️' },
-  { id: 'issues_found', label: 'Issues found', emoji: '❌' },
+  { id: 'looks_good', label: 'Looks good', emoji: '???' },
+  { id: 'suggestions', label: 'Suggestions', emoji: '??????' },
+  { id: 'issues_found', label: 'Issues found', emoji: '???' },
 ]
+
+// ---------- Shared Markdown Components ----------
+
+const markdownComponents = {
+  h1: ({ children }: any) => (
+    <h1 className="text-2xl font-bold text-white mt-8 mb-4 pb-3 border-b border-white/[0.1] first:mt-0">{children}</h1>
+  ),
+  h2: ({ children }: any) => (
+    <h2 className="text-xl font-bold text-white mt-8 mb-3 pb-2 border-b border-white/[0.08] first:mt-0">{children}</h2>
+  ),
+  h3: ({ children }: any) => {
+    const text = String(children)
+    const isNumbered = /^\d+\./.test(text)
+    return isNumbered ? (
+      <h3 className="text-base font-semibold text-white mt-6 mb-3 pl-4 py-2 border-l-[3px] border-primary/60 bg-primary/[0.04] rounded-r-lg">{children}</h3>
+    ) : (
+      <h3 className="text-base font-semibold text-white mt-6 mb-2">{children}</h3>
+    )
+  },
+  h4: ({ children }: any) => (
+    <h4 className="text-sm font-semibold text-slate-200 mt-4 mb-2">{children}</h4>
+  ),
+  p: ({ children }: any) => (
+    <p className="my-2.5 text-slate-300 leading-relaxed">{children}</p>
+  ),
+  strong: ({ children }: any) => (
+    <strong className="font-bold text-white">{children}</strong>
+  ),
+  em: ({ children }: any) => (
+    <em className="italic text-slate-200">{children}</em>
+  ),
+  a: ({ href, children }: any) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-blue-400 underline decoration-primary/30 hover:decoration-primary/60 transition-colors">{children}</a>
+  ),
+  ul: ({ children }: any) => (
+    <ul className="my-3 ml-1 space-y-1.5 list-none">{children}</ul>
+  ),
+  ol: ({ children }: any) => (
+    <ol className="my-3 ml-1 space-y-1.5 list-decimal list-inside marker:text-slate-500 marker:font-mono">{children}</ol>
+  ),
+  li: ({ children }: any) => (
+    <li className="text-slate-300 pl-2 leading-relaxed [&>ul]:mt-1.5 [&>ol]:mt-1.5 before:content-['???'] before:text-primary/60 before:mr-2 before:text-xs">{children}</li>
+  ),
+  code: ({ className, children, ...props }: any) => {
+    const match = /language-(\w+)/.exec(className || '')
+    const isBlock = String(children).includes('\n') || match
+    if (isBlock) {
+      return (
+        <div className="my-4 rounded-lg border border-white/[0.08] overflow-hidden">
+          {match && (
+            <div className="bg-white/[0.04] border-b border-white/[0.06] px-4 py-1.5 text-[11px] font-mono text-slate-500 uppercase tracking-wide">{match[1]}</div>
+          )}
+          <pre className="bg-[#0d1117] p-4 overflow-x-auto"><code className="text-[13px] font-mono leading-relaxed text-slate-300">{children}</code></pre>
+        </div>
+      )
+    }
+    return (
+      <code className="bg-white/[0.08] text-primary px-1.5 py-0.5 rounded text-[13px] font-mono border border-white/[0.05]">{children}</code>
+    )
+  },
+  pre: ({ children }: any) => <>{children}</>,
+  blockquote: ({ children }: any) => (
+    <blockquote className="my-4 border-l-[3px] border-primary/50 pl-4 py-1 bg-primary/[0.03] rounded-r-lg text-slate-400 italic [&>p]:my-1">{children}</blockquote>
+  ),
+  hr: () => (
+    <hr className="my-6 border-0 h-px bg-gradient-to-r from-transparent via-white/[0.1] to-transparent" />
+  ),
+  table: ({ children }: any) => (
+    <div className="my-5 overflow-x-auto rounded-lg border border-white/[0.08]">
+      <table className="w-full border-collapse text-sm">{children}</table>
+    </div>
+  ),
+  thead: ({ children }: any) => (
+    <thead className="bg-white/[0.05]">{children}</thead>
+  ),
+  th: ({ children }: any) => (
+    <th className="px-4 py-2.5 text-left text-xs font-semibold text-slate-300 uppercase tracking-wider border-b border-white/[0.1]">{children}</th>
+  ),
+  td: ({ children }: any) => {
+    const text = String(children).toLowerCase().trim()
+    const severityColors: Record<string, string> = {
+      critical: 'text-red-400 font-semibold',
+      high: 'text-orange-400 font-semibold',
+      medium: 'text-yellow-400 font-medium',
+      low: 'text-blue-400',
+      info: 'text-sky-400',
+      question: 'text-purple-400',
+      suggestion: 'text-emerald-400',
+    }
+    const severityClass = severityColors[text] || ''
+    const hasBadge = !!severityColors[text]
+    return (
+      <td className={cn('px-4 py-2.5 text-sm border-b border-white/[0.05] text-slate-400', severityClass)}>
+        {hasBadge ? (
+          <span className={cn('inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border', {
+            'bg-red-500/10 border-red-500/20': text === 'critical',
+            'bg-orange-500/10 border-orange-500/20': text === 'high',
+            'bg-yellow-500/10 border-yellow-500/20': text === 'medium',
+            'bg-blue-500/10 border-blue-500/20': text === 'low',
+            'bg-sky-500/10 border-sky-500/20': text === 'info',
+            'bg-purple-500/10 border-purple-500/20': text === 'question',
+            'bg-emerald-500/10 border-emerald-500/20': text === 'suggestion',
+          })}>{children}</span>
+        ) : children}
+      </td>
+    )
+  },
+  tr: ({ children }: any) => (
+    <tr className="hover:bg-white/[0.02] transition-colors">{children}</tr>
+  ),
+}
+
+// ---------- Small Components ----------
 
 function RatingBadge({ rating }: { rating: string | null }) {
   const config = ratingConfig[rating || 'unknown'] || ratingConfig.unknown
@@ -78,34 +254,38 @@ function StatsBar({ stats }: { stats: ReviewStats | null }) {
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
       <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4">
         <div className="text-2xl font-bold text-white">{stats.total}</div>
-        <div className="text-xs text-slate-400 mt-1">Total Reviews</div>
+        <div className="text-xs text-slate-400 mt-1">
+          {stats.uniquePRs != null ? (
+            <>Reviews across <span className="text-white font-medium">{stats.uniquePRs}</span> PRs</>
+          ) : (
+            'Total Reviews'
+          )}
+        </div>
       </div>
       <div className="bg-[#141414] border border-green-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-green-400">{looksGood}</span>
-          <span className="text-lg">✅</span>
+          <span className="text-lg">???</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Looks good</div>
       </div>
       <div className="bg-[#141414] border border-orange-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-orange-400">{suggestions}</span>
-          <span className="text-lg">⚠️</span>
+          <span className="text-lg">??????</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Suggestions</div>
       </div>
       <div className="bg-[#141414] border border-red-500/10 rounded-xl p-4">
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold text-red-400">{issuesFound}</span>
-          <span className="text-lg">❌</span>
+          <span className="text-lg">???</span>
         </div>
         <div className="text-xs text-slate-400 mt-1">Issues found</div>
       </div>
     </div>
   )
 }
-
-// ---- Action modals / components ----
 
 function ActionButton({
   icon,
@@ -198,26 +378,107 @@ function CommentDialog({
   )
 }
 
-function ReviewCard({
+// ---------- Review Content (reusable markdown block) ----------
+
+function ReviewContent({ review }: { review: PrReview }) {
+  return (
+    <>
+      <div className="px-5 py-4">
+        <div className="p-6 bg-black/30 rounded-xl border border-white/[0.06]">
+          <div className="max-w-none overflow-x-hidden break-words text-slate-300 text-sm leading-relaxed">
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+              {review.reviewText}
+            </ReactMarkdown>
+          </div>
+        </div>
+      </div>
+
+      {/* Meta footer */}
+      <div className="px-5 pb-4 flex items-center gap-4 text-xs text-slate-500">
+        {review.project && (
+          <span className="flex items-center gap-1">
+            <span className="material-symbols-outlined text-[14px]">folder</span>
+            {review.project.name}
+          </span>
+        )}
+        {review.githubCommentId && (
+          <span className="flex items-center gap-1">
+            <span className="material-symbols-outlined text-[14px]">tag</span>
+            <span className="font-mono">{review.githubCommentId}</span>
+          </span>
+        )}
+        <span className="flex items-center gap-1">
+          <span className="material-symbols-outlined text-[14px]">schedule</span>
+          {formatDutchDate(review.createdAt)}
+        </span>
+      </div>
+    </>
+  )
+}
+
+// ---------- History Item (previous review, collapsible) ----------
+
+function HistoryItem({
   review,
+  versionNumber,
   isExpanded,
   onToggle,
 }: {
   review: PrReview
+  versionNumber: number
   isExpanded: boolean
   onToggle: () => void
 }) {
+  return (
+    <div className="border-t border-white/[0.06]">
+      <button
+        onClick={onToggle}
+        className="w-full text-left px-5 py-3 flex items-center gap-3 hover:bg-white/[0.02] transition-colors"
+      >
+        <span className={cn(
+          'material-symbols-outlined text-[16px] text-slate-500 transition-transform',
+          isExpanded && 'rotate-90'
+        )}>
+          chevron_right
+        </span>
+        <span className="text-xs text-slate-400 font-medium">
+          Eerdere review (v{versionNumber} ??? {formatDutchTime(review.createdAt)})
+        </span>
+        <RatingBadge rating={review.rating} />
+      </button>
+      {isExpanded && (
+        <div className="bg-white/[0.01]">
+          <ReviewContent review={review} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------- Grouped Review Card ----------
+
+function GroupedReviewCard({
+  group,
+  isExpanded,
+  onToggle,
+}: {
+  group: ReviewGroup
+  isExpanded: boolean
+  onToggle: () => void
+}) {
+  const { latest, previous, totalReviews } = group
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [actionResult, setActionResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [commentDialog, setCommentDialog] = useState<null | 'comment' | 'changes'>(null)
+  const [expandedHistoryIds, setExpandedHistoryIds] = useState<Set<string>>(new Set())
 
-  const config = ratingConfig[review.rating || 'unknown'] || ratingConfig.unknown
+  const config = ratingConfig[latest.rating || 'unknown'] || ratingConfig.unknown
 
   const performAction = async (action: string, body?: any) => {
     setActionLoading(action)
     setActionResult(null)
     try {
-      const result = await apiFetch(`/api/reviews/${review.id}/${action}`, {
+      const result = await apiFetch(`/api/reviews/${latest.id}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : JSON.stringify({}),
@@ -230,12 +491,29 @@ function ReviewCard({
     }
   }
 
+  const toggleHistory = (id: string) => {
+    setExpandedHistoryIds(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  // Compute version numbers: oldest = v1, newest = vN
+  // previous is already sorted desc (second newest first), so reverse for version numbering
+  const latestVersion = totalReviews
+  const previousWithVersions = previous.map((r, i) => ({
+    review: r,
+    version: totalReviews - 1 - i, // second newest = N-1, etc.
+  }))
+
   return (
     <div className={cn(
       'bg-[#141414] border rounded-xl transition-all',
       isExpanded ? 'border-white/[0.15] shadow-lg shadow-black/20' : 'border-white/[0.08] hover:border-white/[0.12]'
     )}>
-      {/* Card header — click to expand */}
+      {/* Card header ??? click to expand */}
       <button
         onClick={onToggle}
         className="w-full text-left px-5 py-4 flex items-center gap-4"
@@ -252,33 +530,38 @@ function ReviewCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-3 mb-1">
             <span className="text-sm font-mono text-primary font-semibold">
-              #{review.prNumber}
+              #{latest.prNumber}
             </span>
             <span className="text-sm text-slate-200 truncate">
-              {review.prTitle}
+              {latest.prTitle}
             </span>
+            {totalReviews > 1 && (
+              <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-medium shrink-0">
+                {totalReviews} reviews
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span className="font-mono">{review.repoFullName}</span>
-            {review.prAuthor && (
+            <span className="font-mono">{latest.repoFullName}</span>
+            {latest.prAuthor && (
               <>
-                <span>·</span>
-                <span>by {review.prAuthor}</span>
+                <span>??</span>
+                <span>by {latest.prAuthor}</span>
               </>
             )}
-            <span>·</span>
-            <span>{formatDistanceToNow(new Date(review.createdAt), { addSuffix: true })}</span>
+            <span>??</span>
+            <span>{formatDistanceToNow(new Date(latest.createdAt), { addSuffix: true })}</span>
           </div>
         </div>
 
         {/* Rating badge */}
         <div className="shrink-0">
-          <RatingBadge rating={review.rating} />
+          <RatingBadge rating={latest.rating} />
         </div>
 
         {/* GitHub link */}
         <a
-          href={review.prUrl}
+          href={latest.prUrl}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
@@ -292,6 +575,15 @@ function ReviewCard({
       {/* Expanded content */}
       {isExpanded && (
         <div className="border-t border-white/[0.06]">
+          {/* Version label for latest (only if there are multiple reviews) */}
+          {totalReviews > 1 && (
+            <div className="px-5 pt-3 pb-1">
+              <span className="text-xs font-medium text-primary/80">
+                ??? Laatste review (v{latestVersion} ??? {formatDutchTime(latest.createdAt)})
+              </span>
+            </div>
+          )}
+
           {/* Action bar */}
           <div className="px-5 py-3 flex items-center gap-2 flex-wrap border-b border-white/[0.06] bg-white/[0.02]">
             <ActionButton
@@ -338,7 +630,7 @@ function ReviewCard({
             />
 
             <a
-              href={review.prUrl}
+              href={latest.prUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-all bg-white/5 hover:bg-white/10 text-slate-300 border-white/[0.08] ml-auto"
@@ -369,152 +661,28 @@ function ReviewCard({
             </div>
           )}
 
-          {/* Review text (markdown) */}
-          <div className="px-5 py-4">
-            <div className="p-6 bg-black/30 rounded-xl border border-white/[0.06]">
-              <div className="max-w-none overflow-x-hidden break-words text-slate-300 text-sm leading-relaxed">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    h1: ({ children }) => (
-                      <h1 className="text-2xl font-bold text-white mt-8 mb-4 pb-3 border-b border-white/[0.1] first:mt-0">{children}</h1>
-                    ),
-                    h2: ({ children }) => (
-                      <h2 className="text-xl font-bold text-white mt-8 mb-3 pb-2 border-b border-white/[0.08] first:mt-0">{children}</h2>
-                    ),
-                    h3: ({ children }) => {
-                      const text = String(children)
-                      const isNumbered = /^\d+\./.test(text)
-                      return isNumbered ? (
-                        <h3 className="text-base font-semibold text-white mt-6 mb-3 pl-4 py-2 border-l-[3px] border-primary/60 bg-primary/[0.04] rounded-r-lg">{children}</h3>
-                      ) : (
-                        <h3 className="text-base font-semibold text-white mt-6 mb-2">{children}</h3>
-                      )
-                    },
-                    h4: ({ children }) => (
-                      <h4 className="text-sm font-semibold text-slate-200 mt-4 mb-2">{children}</h4>
-                    ),
-                    p: ({ children }) => (
-                      <p className="my-2.5 text-slate-300 leading-relaxed">{children}</p>
-                    ),
-                    strong: ({ children }) => (
-                      <strong className="font-bold text-white">{children}</strong>
-                    ),
-                    em: ({ children }) => (
-                      <em className="italic text-slate-200">{children}</em>
-                    ),
-                    a: ({ href, children }) => (
-                      <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary hover:text-blue-400 underline decoration-primary/30 hover:decoration-primary/60 transition-colors">{children}</a>
-                    ),
-                    ul: ({ children }) => (
-                      <ul className="my-3 ml-1 space-y-1.5 list-none">{children}</ul>
-                    ),
-                    ol: ({ children }) => (
-                      <ol className="my-3 ml-1 space-y-1.5 list-decimal list-inside marker:text-slate-500 marker:font-mono">{children}</ol>
-                    ),
-                    li: ({ children }) => (
-                      <li className="text-slate-300 pl-2 leading-relaxed [&>ul]:mt-1.5 [&>ol]:mt-1.5 before:content-['•'] before:text-primary/60 before:mr-2 before:text-xs">{children}</li>
-                    ),
-                    code: ({ className, children, ...props }) => {
-                      const match = /language-(\w+)/.exec(className || '')
-                      const isBlock = String(children).includes('\n') || match
-                      if (isBlock) {
-                        return (
-                          <div className="my-4 rounded-lg border border-white/[0.08] overflow-hidden">
-                            {match && (
-                              <div className="bg-white/[0.04] border-b border-white/[0.06] px-4 py-1.5 text-[11px] font-mono text-slate-500 uppercase tracking-wide">{match[1]}</div>
-                            )}
-                            <pre className="bg-[#0d1117] p-4 overflow-x-auto"><code className="text-[13px] font-mono leading-relaxed text-slate-300">{children}</code></pre>
-                          </div>
-                        )
-                      }
-                      return (
-                        <code className="bg-white/[0.08] text-primary px-1.5 py-0.5 rounded text-[13px] font-mono border border-white/[0.05]">{children}</code>
-                      )
-                    },
-                    pre: ({ children }) => <>{children}</>,
-                    blockquote: ({ children }) => (
-                      <blockquote className="my-4 border-l-[3px] border-primary/50 pl-4 py-1 bg-primary/[0.03] rounded-r-lg text-slate-400 italic [&>p]:my-1">{children}</blockquote>
-                    ),
-                    hr: () => (
-                      <hr className="my-6 border-0 h-px bg-gradient-to-r from-transparent via-white/[0.1] to-transparent" />
-                    ),
-                    table: ({ children }) => (
-                      <div className="my-5 overflow-x-auto rounded-lg border border-white/[0.08]">
-                        <table className="w-full border-collapse text-sm">{children}</table>
-                      </div>
-                    ),
-                    thead: ({ children }) => (
-                      <thead className="bg-white/[0.05]">{children}</thead>
-                    ),
-                    th: ({ children }) => (
-                      <th className="px-4 py-2.5 text-left text-xs font-semibold text-slate-300 uppercase tracking-wider border-b border-white/[0.1]">{children}</th>
-                    ),
-                    td: ({ children }) => {
-                      const text = String(children).toLowerCase().trim()
-                      const severityColors: Record<string, string> = {
-                        critical: 'text-red-400 font-semibold',
-                        high: 'text-orange-400 font-semibold',
-                        medium: 'text-yellow-400 font-medium',
-                        low: 'text-blue-400',
-                        info: 'text-sky-400',
-                        question: 'text-purple-400',
-                        suggestion: 'text-emerald-400',
-                      }
-                      const severityClass = severityColors[text] || ''
-                      const hasBadge = !!severityColors[text]
-                      return (
-                        <td className={cn('px-4 py-2.5 text-sm border-b border-white/[0.05] text-slate-400', severityClass)}>
-                          {hasBadge ? (
-                            <span className={cn('inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border', {
-                              'bg-red-500/10 border-red-500/20': text === 'critical',
-                              'bg-orange-500/10 border-orange-500/20': text === 'high',
-                              'bg-yellow-500/10 border-yellow-500/20': text === 'medium',
-                              'bg-blue-500/10 border-blue-500/20': text === 'low',
-                              'bg-sky-500/10 border-sky-500/20': text === 'info',
-                              'bg-purple-500/10 border-purple-500/20': text === 'question',
-                              'bg-emerald-500/10 border-emerald-500/20': text === 'suggestion',
-                            })}>{children}</span>
-                          ) : children}
-                        </td>
-                      )
-                    },
-                    tr: ({ children }) => (
-                      <tr className="hover:bg-white/[0.02] transition-colors">{children}</tr>
-                    ),
-                  }}
-                >
-                  {review.reviewText}
-                </ReactMarkdown>
-              </div>
-            </div>
-          </div>
+          {/* Latest review content */}
+          <ReviewContent review={latest} />
 
-          {/* Meta footer */}
-          <div className="px-5 pb-4 flex items-center gap-4 text-xs text-slate-500">
-            {review.project && (
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-[14px]">folder</span>
-                {review.project.name}
-              </span>
-            )}
-            {review.githubCommentId && (
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-[14px]">tag</span>
-                <span className="font-mono">{review.githubCommentId}</span>
-              </span>
-            )}
-            <span className="flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px]">schedule</span>
-              {new Date(review.createdAt).toLocaleString('nl-NL', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </span>
-          </div>
+          {/* Previous reviews (history) */}
+          {previous.length > 0 && (
+            <div className="border-t border-white/[0.06]">
+              <div className="px-5 py-2 bg-white/[0.02]">
+                <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                  Eerdere reviews
+                </span>
+              </div>
+              {previousWithVersions.map(({ review: prevReview, version }) => (
+                <HistoryItem
+                  key={prevReview.id}
+                  review={prevReview}
+                  versionNumber={version}
+                  isExpanded={expandedHistoryIds.has(prevReview.id)}
+                  onToggle={() => toggleHistory(prevReview.id)}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Dialogs */}
           <CommentDialog
@@ -547,11 +715,13 @@ function ReviewCard({
   )
 }
 
+// ---------- Main Page ----------
+
 export default function ReviewsPage() {
   const [reviews, setReviews] = useState<PrReview[]>([])
   const [stats, setStats] = useState<ReviewStats | null>(null)
   const [loading, setLoading] = useState(true)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [expandedGroup, setExpandedGroup] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
@@ -596,6 +766,9 @@ export default function ReviewsPage() {
     loadData()
   }, [loadData])
   useAutoRefresh(loadData)
+
+  // Group reviews by PR
+  const groups = groupReviews(reviews)
 
   // Unique repos from stats
   const repos = stats?.byRepo?.map(r => r.repo) || []
@@ -670,11 +843,14 @@ export default function ReviewsPage() {
         {/* Result count */}
         <span className="text-xs text-slate-500 ml-auto">
           {total} review{total !== 1 ? 's' : ''}
+          {groups.length < reviews.length && (
+            <> across {groups.length} PR{groups.length !== 1 ? 's' : ''}</>
+          )}
         </span>
       </div>
 
-      {/* Reviews List */}
-      {reviews.length === 0 ? (
+      {/* Reviews List (grouped) */}
+      {groups.length === 0 ? (
         <div className="text-center py-16 text-slate-500">
           <div className="flex flex-col items-center gap-3">
             <span className="material-symbols-outlined text-[48px] text-slate-600">rate_review</span>
@@ -686,12 +862,12 @@ export default function ReviewsPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-3 pb-4">
-          {reviews.map(review => (
-            <ReviewCard
-              key={review.id}
-              review={review}
-              isExpanded={expandedId === review.id}
-              onToggle={() => setExpandedId(expandedId === review.id ? null : review.id)}
+          {groups.map(group => (
+            <GroupedReviewCard
+              key={group.key}
+              group={group}
+              isExpanded={expandedGroup === group.key}
+              onToggle={() => setExpandedGroup(expandedGroup === group.key ? null : group.key)}
             />
           ))}
         </div>
@@ -705,7 +881,7 @@ export default function ReviewsPage() {
             disabled={page === 1}
             className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            ← Previous
+            ??? Previous
           </button>
           <span className="text-sm text-slate-400 px-4">
             Page {page} of {totalPages}
@@ -715,10 +891,11 @@ export default function ReviewsPage() {
             disabled={page === totalPages}
             className="px-4 py-2 rounded-xl text-sm font-medium bg-white/5 border border-white/[0.08] text-slate-300 hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            Next →
+            Next ???
           </button>
         </div>
       )}
     </div>
   )
 }
+

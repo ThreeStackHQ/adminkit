@@ -48,7 +48,7 @@ async function githubApi(method: string, path: string, token: string, body?: any
 
 // ---------- existing routes ----------
 
-// GET /api/reviews — List all PR reviews (paginated, newest first)
+// GET /api/reviews ??? List all PR reviews (paginated, newest first)
 router.get('/', async (req, res) => {
   try {
     const { repo, rating, page = '1', limit = '50' } = req.query
@@ -104,11 +104,12 @@ router.get('/', async (req, res) => {
   }
 })
 
-// GET /api/reviews/stats — Stats: total reviews, by rating, by repo
+// GET /api/reviews/stats ??? Stats: total reviews, by rating, by repo
 router.get('/stats', async (req, res) => {
   try {
-    const [totalResult, ratingResult, repoResult] = await Promise.all([
+    const [totalResult, uniquePRsResult, ratingResult, repoResult] = await Promise.all([
       db.select({ count: sql<number>`count(*)::int` }).from(prReviews),
+      db.select({ count: sql<number>`count(distinct (${prReviews.prNumber}::text || '-' || ${prReviews.repoFullName}))::int` }).from(prReviews),
       db
         .select({
           rating: prReviews.rating,
@@ -128,20 +129,21 @@ router.get('/stats', async (req, res) => {
     ])
 
     const total = totalResult[0]?.count || 0
+    const uniquePRs = uniquePRsResult[0]?.count || 0
     const byRating: Record<string, number> = {}
     for (const row of ratingResult) {
       byRating[row.rating || 'unknown'] = row.count
     }
     const byRepo = repoResult.map((r) => ({ repo: r.repo, count: r.count }))
 
-    res.json({ total, byRating, byRepo })
+    res.json({ total, uniquePRs, byRating, byRepo })
   } catch (error) {
     console.error('[Reviews API] Error fetching stats:', error)
     res.status(500).json({ error: 'Failed to fetch review stats' })
   }
 })
 
-// GET /api/reviews/:id — Single review detail
+// GET /api/reviews/:id ??? Single review detail
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params
@@ -171,7 +173,7 @@ router.get('/:id', async (req, res) => {
 
 // ---------- NEW: GitHub action endpoints ----------
 
-// POST /api/reviews/:id/approve — Approve the PR on GitHub
+// POST /api/reviews/:id/approve ??? Approve the PR on GitHub
 router.post('/:id/approve', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
@@ -192,7 +194,7 @@ router.post('/:id/approve', async (req, res) => {
   }
 })
 
-// POST /api/reviews/:id/changes — Request changes on the PR
+// POST /api/reviews/:id/changes ??? Request changes on the PR
 router.post('/:id/changes', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
@@ -215,7 +217,7 @@ router.post('/:id/changes', async (req, res) => {
   }
 })
 
-// POST /api/reviews/:id/merge — Merge the PR on GitHub
+// POST /api/reviews/:id/merge ??? Merge the PR on GitHub
 router.post('/:id/merge', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
@@ -223,6 +225,13 @@ router.post('/:id/merge', async (req, res) => {
 
     const token = await getGitHubToken()
     const [owner, repo] = review.repoFullName.split('/')
+
+    // Check if PR has been approved
+    const ghReviews = await githubApi('GET', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token) as any[]
+    const hasApproval = ghReviews?.some((r: any) => r.state === 'APPROVED' && !['QuintBot', 'codevier-bot'].includes(r.user?.login))
+    if (!hasApproval) {
+      return res.status(400).json({ error: 'PR moet eerst approved zijn voor merge. Gebruik de Approve knop.' })
+    }
 
     await githubApi('PUT', `/repos/${owner}/${repo}/pulls/${review.prNumber}/merge`, token, {
       merge_method: req.body.merge_method || 'squash',
@@ -236,7 +245,7 @@ router.post('/:id/merge', async (req, res) => {
   }
 })
 
-// POST /api/reviews/:id/comment — Add a comment to the PR
+// POST /api/reviews/:id/comment ??? Add a comment to the PR
 router.post('/:id/comment', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
@@ -259,7 +268,7 @@ router.post('/:id/comment', async (req, res) => {
   }
 })
 
-// POST /api/reviews/:id/re-review — Trigger a new Quint review
+// POST /api/reviews/:id/re-review ??? Trigger a new Quint review
 router.post('/:id/re-review', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
@@ -295,7 +304,7 @@ router.post('/:id/re-review', async (req, res) => {
       },
     }
 
-    // Fire and forget — the review agent is async
+    // Fire and forget ??? the review agent is async
     handlePRForReview(payload).catch((err: Error) => {
       console.error('[Reviews API] Re-review failed:', err)
     })
@@ -307,7 +316,7 @@ router.post('/:id/re-review', async (req, res) => {
   }
 })
 
-// POST /api/reviews/:id/close — Close the PR on GitHub
+// POST /api/reviews/:id/close ??? Close the PR on GitHub
 router.post('/:id/close', async (req, res) => {
   try {
     const review = await getReviewById(req.params.id)
@@ -328,3 +337,4 @@ router.post('/:id/close', async (req, res) => {
 })
 
 export { router as reviewsRouter }
+
