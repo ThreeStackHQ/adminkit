@@ -22,7 +22,7 @@ export async function approveReport(reportId: string, approverId: string) {
 
   // Send DM to reporter about approval
   const updatedReportType = (updated as any).type || 'bug'
-  const reportRef = formatReportNumber(updatedReportType, updated.reportNumber!)
+  const reportRef = (updated as any).displayId || formatReportNumber(updatedReportType, updated.reportNumber!)
   const dmMessage = DM_MESSAGES.approved(updatedReportType, reportRef)
   
   // Send DM (async, don't wait)
@@ -72,7 +72,7 @@ export async function rejectReport(reportId: string, rejecterId: string, reason?
 
   // Send DM to reporter about rejection
   const updatedReportType = (updated as any).type || 'bug'
-  const reportRef = formatReportNumber(updatedReportType, updated.reportNumber!)
+  const reportRef = (updated as any).displayId || formatReportNumber(updatedReportType, updated.reportNumber!)
   const dmMessage = DM_MESSAGES.rejected(updatedReportType, reportRef)
   
   // Send DM (async, don't wait)
@@ -91,6 +91,7 @@ async function notifyQuintReport(report: any, project: any, fields: any, type: s
         type: type === 'feature' ? 'feature_request' : 'bug_report',
         reportId: report.id,
         reportNumber: report.reportNumber,
+        displayId: report.displayId || null,
         project: project?.name || fields.project,
         projectId: project?.id,
         description: fields.description || report.description,

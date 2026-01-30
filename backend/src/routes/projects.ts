@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { db, projects, businessUnits, epics, tasks } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { generateDisplayId } from '../utils/displayId.js'
 
 export const projectsRouter = Router()
 
@@ -85,6 +86,16 @@ projectsRouter.post('/', async (req, res) => {
       return res.status(409).json({ error: 'Project slug already exists' })
     }
 
+    // Generate display ID if business unit is set
+    let displayId: string | null = null
+    if (businessUnitId) {
+      try {
+        displayId = await generateDisplayId(businessUnitId, 'P')
+      } catch (e) {
+        console.error('Failed to generate display ID:', e)
+      }
+    }
+
     const [newProject] = await db
       .insert(projects)
       .values({
@@ -94,6 +105,7 @@ projectsRouter.post('/', async (req, res) => {
         businessUnitId: businessUnitId ?? null,
         businessUnit,
         supportEnabled: supportEnabled ?? false,
+        displayId,
       } as any)
       .returning()
 

@@ -126,6 +126,7 @@ export async function updateReportEmbed(report: {
   discordMessageId: string | null
   type: string
   reportNumber: number
+  displayId?: string | null
   description: string
   reporterDiscordId: string
   reporterDiscordName: string
@@ -135,7 +136,7 @@ export async function updateReportEmbed(report: {
   const reportType = report.type as 'bug' | 'feature'
   const isBug = reportType === 'bug'
   const channelId = isBug ? '1466751092086931551' : '1466751093907394742'
-  const reportRef = formatReportNumber(reportType, report.reportNumber)
+  const reportRef = report.displayId || formatReportNumber(reportType, report.reportNumber)
   const emoji = isBug ? '🐛' : '💡'
   const label = isBug ? 'Bug Report' : 'Feature Request'
 

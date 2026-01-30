@@ -21,6 +21,7 @@ import { quintAuth } from '../middleware/quint-auth.js'
 import { verifyToken } from '../middleware/auth.js'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
+import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 
 export const quintRouter = Router()
 
@@ -270,6 +271,16 @@ quintRouter.post('/projects', async (req, res) => {
     // Generate slug from name if not provided
     const slug = data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
+    // Generate display ID
+    let projectDisplayId: string | null = null
+    if (data.businessUnitId) {
+      try {
+        projectDisplayId = await generateDisplayId(data.businessUnitId, 'P')
+      } catch (e) {
+        console.error('Failed to generate display ID for project:', e)
+      }
+    }
+
     const [created] = await db
       .insert(projects)
       .values({
@@ -287,6 +298,7 @@ quintRouter.post('/projects', async (req, res) => {
         coolifyFrontendUuid: data.coolifyFrontendUuid ?? null,
         coolifyBackendUuid: data.coolifyBackendUuid ?? null,
         coolifyDbUuid: data.coolifyDbUuid ?? null,
+        displayId: projectDisplayId,
       } as any)
       .returning()
 
@@ -475,6 +487,15 @@ quintRouter.post('/epics', async (req, res) => {
       return res.status(404).json({ error: 'Project not found' })
     }
 
+    // Generate display ID
+    let epicDisplayId: string | null = null
+    try {
+      const buId = await getBusinessUnitIdFromProject(projectId)
+      epicDisplayId = await generateDisplayId(buId, 'E')
+    } catch (e) {
+      console.error('Failed to generate display ID for epic:', e)
+    }
+
     const [created] = await db
       .insert(epics)
       .values({
@@ -482,6 +503,7 @@ quintRouter.post('/epics', async (req, res) => {
         title,
         description: description ?? null,
         status: status ?? 'planned',
+        displayId: epicDisplayId,
       } as any)
       .returning()
 
@@ -747,6 +769,15 @@ quintRouter.post('/tasks', async (req, res) => {
       }
     }
 
+    // Generate display ID
+    let taskDisplayId: string | null = null
+    try {
+      const buId = await getBusinessUnitIdFromProject(projectId)
+      taskDisplayId = await generateDisplayId(buId, 'T')
+    } catch (e) {
+      console.error('Failed to generate display ID for task:', e)
+    }
+
     const [newTask] = await db
       .insert(tasks)
       .values({
@@ -757,6 +788,7 @@ quintRouter.post('/tasks', async (req, res) => {
         description: description ?? null,
         priority: priority ?? 'medium',
         isCodeTask: isCodeTask ?? true,
+        displayId: taskDisplayId,
       } as any)
       .returning()
 

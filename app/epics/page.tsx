@@ -14,6 +14,7 @@ interface EpicTask {
 
 interface Epic {
   id: string
+  displayId: string | null
   title: string
   description: string | null
   status: string
@@ -181,6 +182,7 @@ function EpicsContent() {
                       <div className="flex items-start justify-between gap-4">
                         <div>
                           <h3 className="text-white font-medium leading-tight group-hover:text-primary transition-colors">
+                            {epic.displayId && <span className="text-slate-500 font-mono text-xs mr-1.5">{epic.displayId}</span>}
                             {epic.title}
                           </h3>
                           <p className="text-slate-500 text-xs mt-0.5">

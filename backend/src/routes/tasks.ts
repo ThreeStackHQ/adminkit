@@ -5,6 +5,7 @@ import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportEmbed } from '../utils/discordDm.js'
+import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 
 export const tasksRouter = Router()
 
@@ -124,6 +125,15 @@ tasksRouter.post('/', async (req, res) => {
       }
     }
 
+    // Generate display ID
+    let displayId: string | null = null
+    try {
+      const buId = await getBusinessUnitIdFromProject(projectId)
+      displayId = await generateDisplayId(buId, 'T')
+    } catch (e) {
+      console.error('Failed to generate display ID for task:', e)
+    }
+
     const [newTask] = await db
       .insert(tasks)
       .values({
@@ -133,6 +143,7 @@ tasksRouter.post('/', async (req, res) => {
         description: description ?? null,
         priority: priority ?? 'medium',
         isCodeTask: isCodeTask ?? true,
+        displayId,
       } as any)
       .returning()
 
@@ -283,7 +294,7 @@ async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: strin
 
     for (const report of linkedReports) {
       const reportType = (report as any).type || 'bug'
-      const reportRef = formatReportNumber(reportType, report.reportNumber!)
+      const reportRef = (report as any).displayId || formatReportNumber(reportType, report.reportNumber!)
       const message = DM_MESSAGES.taskUpdate(reportType, reportRef, newStatus)
       
       // 1. Send DM to reporter
@@ -296,6 +307,7 @@ async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: strin
         discordMessageId: (report as any).discordMessageId,
         type: reportType,
         reportNumber: report.reportNumber!,
+        displayId: (report as any).displayId || null,
         description: report.description,
         reporterDiscordId: report.reporterDiscordId,
         reporterDiscordName: report.reporterDiscordName,

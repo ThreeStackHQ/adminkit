@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api'
 
 interface Project {
   id: string
+  displayId: string | null
   name: string
   slug: string
   description: string | null
@@ -114,6 +115,7 @@ export default function ProjectsPage() {
                     </div>
                     <div>
                       <h3 className="text-white font-medium leading-tight">
+                        {project.displayId && <span className="text-slate-500 font-mono text-xs mr-1.5">{project.displayId}</span>}
                         {project.name}
                       </h3>
                       <p className="text-slate-500 text-xs mt-0.5">

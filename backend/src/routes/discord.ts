@@ -5,6 +5,7 @@ import { bugReports, projects, users, supportCodes } from '../db/schema.js'
 import { eq, and } from 'drizzle-orm'
 import { dmReporter, formatReportNumber, DM_MESSAGES } from '../utils/discordDm.js'
 import { approveReport, rejectReport } from '../utils/reportActions.js'
+import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 
 const router = Router()
 
@@ -265,6 +266,18 @@ router.post('/interactions', async (req, res) => {
           })
         }
 
+        // Generate display ID for the report
+        let reportDisplayId: string | null = null
+        if (matchedProject?.id) {
+          try {
+            const buId = await getBusinessUnitIdFromProject(matchedProject.id)
+            const displayType = type === 'bug' ? 'B' : 'F'
+            reportDisplayId = await generateDisplayId(buId, displayType as any)
+          } catch (e) {
+            console.error('[Discord] Failed to generate display ID:', e)
+          }
+        }
+
         // Create report
         const [report] = await db.insert(bugReports).values({
           type: type as any,
@@ -276,10 +289,11 @@ router.post('/interactions', async (req, res) => {
           stepsToReproduce: fields.steps || null,
           supportCode: fields.support_code || null,
           status: status as any,
+          displayId: reportDisplayId,
         } as any).returning()
 
         // Build PUBLIC embed (no email, no support code — privacy)
-        const reportRef = formatReportNumber(type, report.reportNumber!)
+        const reportRef = (report as any).displayId || formatReportNumber(type, report.reportNumber!)
         // All reports are pending — color indicates verification level
         const color = isVerified ? 0x3498db : 0xf0883e  // blue = verified user, orange = unverified
         const statusText = isVerified

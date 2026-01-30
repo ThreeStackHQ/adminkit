@@ -98,6 +98,7 @@ export const businessUnits = pgTable('business_units', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: varchar('name', { length: 255 }).notNull(),
   slug: varchar('slug', { length: 100 }).notNull().unique(),
+  code: varchar('code', { length: 5 }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -108,6 +109,7 @@ export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   businessUnitId: uuid('business_unit_id').references(() => businessUnits.id),
   businessUnit: varchar('business_unit', { length: 20 }).notNull().default('codevier'),
+  displayId: varchar('display_id', { length: 20 }).unique(),
   name: varchar('name', { length: 255 }).notNull(),
   slug: varchar('slug', { length: 100 }).notNull(),
   description: text('description'),
@@ -145,6 +147,7 @@ export const epics = pgTable('epics', {
   projectId: uuid('project_id')
     .references(() => projects.id, { onDelete: 'cascade' })
     .notNull(),
+  displayId: varchar('display_id', { length: 20 }).unique(),
   title: varchar('title', { length: 500 }).notNull(),
   description: text('description'),
   status: epicStatusEnum('status').default('planned').notNull(),
@@ -170,6 +173,7 @@ export const tasks = pgTable('tasks', {
     .notNull(),
   epicId: uuid('epic_id').references(() => epics.id, { onDelete: 'set null' }),
   assigneeId: uuid('assignee_id').references(() => users.id),
+  displayId: varchar('display_id', { length: 20 }).unique(),
 
   title: varchar('title', { length: 500 }).notNull(),
   description: text('description'),
@@ -520,6 +524,7 @@ export const bugReports = pgTable('bug_reports', {
   id: uuid('id').primaryKey().defaultRandom(),
   type: bugReportTypeEnum('type').default('bug').notNull(),
   reportNumber: integer('report_number').notNull(),
+  displayId: varchar('display_id', { length: 20 }).unique(),
   projectId: uuid('project_id').references(() => projects.id),
   reporterDiscordId: text('reporter_discord_id').notNull(),
   reporterDiscordName: text('reporter_discord_name'),

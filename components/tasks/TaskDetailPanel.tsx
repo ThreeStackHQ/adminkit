@@ -13,6 +13,7 @@ interface TaskComment {
 
 interface TaskDetail {
   id: string
+  displayId: string | null
   title: string
   description: string | null
   status: string
@@ -136,7 +137,10 @@ export function TaskDetailPanel({
             {/* Header */}
             <div className="px-5 py-4 border-b border-white/[0.08] flex items-start gap-3 shrink-0">
               <div className="flex-1 min-w-0">
-                <h2 className="text-base font-semibold text-white leading-snug">{task.title}</h2>
+                <h2 className="text-base font-semibold text-white leading-snug">
+                  {task.displayId && <span className="text-slate-500 font-mono text-xs mr-1.5">{task.displayId}</span>}
+                  {task.title}
+                </h2>
                 <div className="flex items-center gap-2 mt-1.5">
                   <span className={cn('text-[10px] px-2 py-0.5 rounded border font-medium', status.bg, status.text)}>
                     {status.label}

@@ -21,6 +21,7 @@ import { CSS } from '@dnd-kit/utilities'
 
 interface Task {
   id: string
+  displayId: string | null
   title: string
   description: string | null
   status: string
@@ -80,7 +81,7 @@ function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; is
             {task.isCodeTask ? 'code' : 'task'}
           </span>
           <span className={cn('text-[10px] font-mono text-slate-600', isDone && 'line-through')}>
-            {task.project?.name || 'No project'}
+            {task.displayId ? `${task.displayId} · ` : ''}{task.project?.name || 'No project'}
           </span>
         </div>
         <span

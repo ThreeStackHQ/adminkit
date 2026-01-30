@@ -49,10 +49,11 @@ router.get('/', async (req, res) => {
       orderBy: [desc(bugReports.createdAt)]
     })
 
-    // Format the response to include report number and project name
+    // Format the response to include display_id and project name
     const formattedReports = reports.map(report => ({
       id: report.id,
-      reportNumber: `${report.type.toUpperCase()}-${String(report.reportNumber).padStart(3, '0')}`,
+      reportNumber: (report as any).displayId || `${report.type.toUpperCase()}-${String(report.reportNumber).padStart(3, '0')}`,
+      displayId: (report as any).displayId || null,
       type: report.type,
       description: report.description,
       projectName: report.project?.name || 'Unknown',

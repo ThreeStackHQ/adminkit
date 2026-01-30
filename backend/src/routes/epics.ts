@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
+import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 
 export const epicsRouter = Router()
 
@@ -84,12 +85,22 @@ epicsRouter.post('/', async (req, res) => {
       return res.status(404).json({ error: 'Project not found' })
     }
 
+    // Generate display ID
+    let displayId: string | null = null
+    try {
+      const buId = await getBusinessUnitIdFromProject(projectId)
+      displayId = await generateDisplayId(buId, 'E')
+    } catch (e) {
+      console.error('Failed to generate display ID for epic:', e)
+    }
+
     const [newEpic] = await db
       .insert(epics)
       .values({
         projectId,
         title,
         description: description ?? null,
+        displayId,
       } as any)
       .returning()
 

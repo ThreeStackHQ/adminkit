@@ -9,6 +9,7 @@ import ProjectVariables from '@/components/ProjectVariables'
 
 interface Task {
   id: string
+  displayId: string | null
   title: string
   status: string
   priority: string
@@ -17,6 +18,7 @@ interface Task {
 
 interface Epic {
   id: string
+  displayId: string | null
   title: string
   description: string | null
   status: string
@@ -24,6 +26,7 @@ interface Epic {
 
 interface Project {
   id: string
+  displayId: string | null
   name: string
   slug: string
   description: string | null
@@ -302,7 +305,10 @@ export default function ProjectDetailPage() {
                           {status.label}
                         </span>
                       </div>
-                      <p className="text-sm text-slate-200 truncate group-hover:text-primary transition-colors">{task.title}</p>
+                      <p className="text-sm text-slate-200 truncate group-hover:text-primary transition-colors">
+                        {task.displayId && <span className="text-slate-500 font-mono text-[10px] mr-1">{task.displayId}</span>}
+                        {task.title}
+                      </p>
                     </div>
                     {task.assignee && (
                       <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-[9px] font-medium text-white flex-shrink-0">
@@ -342,7 +348,10 @@ export default function ProjectDetailPage() {
                   <div key={epic.id} className={cn('flex flex-col gap-1.5', progress === 100 && 'opacity-60')}>
                     <div className="flex justify-between items-end">
                       <div>
-                        <span className="text-sm text-white">{epic.title}</span>
+                        <span className="text-sm text-white">
+                          {epic.displayId && <span className="text-slate-500 font-mono text-[10px] mr-1">{epic.displayId}</span>}
+                          {epic.title}
+                        </span>
                         <p className="text-xs text-slate-500">
                           {epicDone}/{epicTasks.length} tasks
                         </p>
