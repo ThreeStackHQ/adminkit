@@ -156,6 +156,12 @@ tasksRouter.post('/', async (req, res) => {
       await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, newTask.id))
     }
 
+    // Log to #quint-log
+    discordNotifier.notifyQuintLog(
+      `Task created: ${newTask.displayId || ''} ${newTask.title}`,
+      `Project: ${project?.name || 'unknown'} • Status: ${newTask.status} • Priority: ${newTask.priority}`
+    ).catch(() => {})
+
     res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)

@@ -2,6 +2,7 @@ import { db } from '../db/index.js'
 import { bugReports, projects, tasks } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 import { dmReporter, formatReportNumber, DM_MESSAGES } from './discordDm.js'
+import * as discordNotifier from '../services/discordNotifier.js'
 
 const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
 
@@ -32,6 +33,9 @@ export async function approveReport(reportId: string, approverId: string) {
   const project = updated.projectId
     ? await db.query.projects.findFirst({ where: eq(projects.id, updated.projectId) })
     : null
+
+  // Post to project #issues channel
+  discordNotifier.notifyBugReportApproved(updated, project).catch(console.error)
 
   // Notify Quint to analyze the report and create a proper task
   // Quint will analyze the description, screenshots, and create a well-written task

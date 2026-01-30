@@ -204,6 +204,19 @@ function getBuPrefix(project: any): string {
 
 // ---- Public API ----
 
+// Helper: format display ID prefix for titles
+function taskLabel(task: any): string {
+  const id = task.displayId ? `${task.displayId} ` : ''
+  return `${id}${task.title}`
+}
+
+function epicLabel(epic: any): string {
+  const id = epic.displayId ? `${epic.displayId} ` : ''
+  return `${id}${epic.title}`
+}
+
+// ---- Tasks ----
+
 export async function notifyTaskCreated(task: any, project: any): Promise<string | null> {
   const channelId = await getProjectChannelAsync(project, 'tasks')
   const fields: Array<{ name: string; value: string; inline: boolean }> = [
@@ -215,7 +228,7 @@ export async function notifyTaskCreated(task: any, project: any): Promise<string
   }
   
   return postEmbed(channelId, {
-    title: `📋 ${task.title}`,
+    title: `📋 ${taskLabel(task)}`,
     description: task.description || undefined,
     color: COLORS.created,
     footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
@@ -228,22 +241,23 @@ export async function notifyTaskUpdated(task: any, project: any, changes: Record
   
   let title = ''
   let color = COLORS.updated
+  const label = taskLabel(task)
   
   if (changes.status === 'done') {
-    title = `✅ Done: ${task.title}`
+    title = `✅ Done: ${label}`
     color = COLORS.done
   } else if (changes.status === 'cancelled') {
-    title = `🚫 Cancelled: ${task.title}`
+    title = `🚫 Cancelled: ${label}`
     color = COLORS.cancelled
   } else if (changes.status) {
     const statusEmoji: Record<string, string> = {
       'todo': '📝', 'in_progress': '🔄', 'review': '👀', 'backlog': '📋'
     }
-    title = `${statusEmoji[changes.status] || '🔄'} ${task.title} → ${changes.status}`
+    title = `${statusEmoji[changes.status] || '🔄'} ${label} → ${changes.status}`
   } else if (changes.assigneeId) {
-    title = `👤 ${task.title} → assigned: ${task.assignee?.name || 'someone'}`
+    title = `👤 ${label} → assigned: ${task.assignee?.name || 'someone'}`
   } else {
-    title = `📝 ${task.title} updated`
+    title = `📝 ${label} updated`
   }
   
   return postEmbed(channelId, {
@@ -254,10 +268,12 @@ export async function notifyTaskUpdated(task: any, project: any, changes: Record
   })
 }
 
+// ---- Epics ----
+
 export async function notifyEpicCreated(epic: any, project: any): Promise<string | null> {
   const channelId = await getProjectChannelAsync(project, 'tasks')
   return postEmbed(channelId, {
-    title: `📦 Epic: ${epic.title}`,
+    title: `📦 Epic: ${epicLabel(epic)}`,
     description: epic.description || undefined,
     color: COLORS.epic,
     footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
@@ -266,17 +282,18 @@ export async function notifyEpicCreated(epic: any, project: any): Promise<string
 
 export async function notifyEpicUpdated(epic: any, project: any, changes: Record<string, any>): Promise<string | null> {
   const channelId = await getProjectChannelAsync(project, 'tasks')
+  const label = epicLabel(epic)
   
   let title = ''
   let color = COLORS.updated
   
   if (changes.status === 'completed') {
-    title = `🎉 Epic voltooid: ${epic.title}`
+    title = `🎉 Epic voltooid: ${label}`
     color = COLORS.done
   } else if (changes.status) {
-    title = `📦 ${epic.title} → ${changes.status}`
+    title = `📦 ${label} → ${changes.status}`
   } else {
-    title = `📦 ${epic.title} updated`
+    title = `📦 ${label} updated`
   }
   
   return postEmbed(channelId, {
@@ -286,6 +303,8 @@ export async function notifyEpicUpdated(epic: any, project: any, changes: Record
     replyTo: epic.discordMessageId || undefined,
   })
 }
+
+// ---- Projects ----
 
 export async function notifyProjectCreated(project: any): Promise<string | null> {
   const channelId = await getProjectChannelAsync(project, 'idea')
@@ -298,5 +317,69 @@ export async function notifyProjectCreated(project: any): Promise<string | null>
       { name: 'Business Unit', value: project.businessUnit || 'codevier', inline: true },
       { name: 'Status', value: project.status || 'draft', inline: true },
     ],
+  })
+}
+
+// ---- Bug Reports / Issues → #issues channel ----
+
+export async function notifyBugReportApproved(report: any, project: any): Promise<string | null> {
+  const channelId = await getProjectChannelAsync(project, 'issues')
+  const isBug = report.type === 'bug'
+  return postEmbed(channelId, {
+    title: `${isBug ? '🐛' : '💡'} ${report.reportNumber}: ${report.description?.substring(0, 80) || 'No description'}`,
+    description: report.description || undefined,
+    color: isBug ? COLORS.cancelled : COLORS.info,
+    footer: `[${getBuPrefix(project)}] ${getProjectName(project)} • Reported by ${report.reporterDiscordName || 'unknown'}`,
+    fields: [
+      { name: 'Type', value: isBug ? 'Bug Report' : 'Feature Request', inline: true },
+      { name: 'Status', value: 'Approved ✅', inline: true },
+    ],
+  })
+}
+
+// ---- Deploys → #deploys channel ----
+
+export async function notifyDeploy(project: any, deploy: {
+  app: string
+  status: 'started' | 'success' | 'failed'
+  url?: string
+  commit?: string
+  duration?: string
+}): Promise<string | null> {
+  const channelId = await getProjectChannelAsync(project, 'deploys')
+  
+  const statusConfig = {
+    started: { emoji: '🚀', color: COLORS.info, label: 'Deploying...' },
+    success: { emoji: '✅', color: COLORS.created, label: 'Deployed' },
+    failed: { emoji: '❌', color: COLORS.cancelled, label: 'Failed' },
+  }
+  const cfg = statusConfig[deploy.status]
+  
+  const fields: Array<{ name: string; value: string; inline: boolean }> = [
+    { name: 'App', value: deploy.app, inline: true },
+    { name: 'Status', value: `${cfg.emoji} ${cfg.label}`, inline: true },
+  ]
+  if (deploy.commit) fields.push({ name: 'Commit', value: deploy.commit.substring(0, 7), inline: true })
+  if (deploy.duration) fields.push({ name: 'Duration', value: deploy.duration, inline: true })
+  
+  return postEmbed(channelId, {
+    title: `${cfg.emoji} Deploy: ${deploy.app}`,
+    description: deploy.url ? `URL: ${deploy.url}` : undefined,
+    color: cfg.color,
+    footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
+    fields,
+  })
+}
+
+// ---- Quint Log → #quint-log channel (global, not per-project) ----
+
+const QUINT_LOG_CHANNEL = '1466684911439056969'
+
+export async function notifyQuintLog(action: string, details?: string): Promise<string | null> {
+  return postEmbed(QUINT_LOG_CHANNEL, {
+    title: `⚡ ${action}`,
+    description: details || undefined,
+    color: COLORS.info,
+    footer: 'Quint AI',
   })
 }

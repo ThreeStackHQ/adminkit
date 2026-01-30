@@ -23,6 +23,7 @@ import { supportCodesRouter } from './routes/supportCodes.js'
 import { reportsRouter } from './routes/reports.js'
 import { uploadsRouter } from './routes/uploads.js'
 import { chatRouter } from './routes/chat.js'
+import { deploysRouter } from './routes/deploys.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 
@@ -71,6 +72,7 @@ app.use('/api/support-codes', supportCodesRouter)
 app.use('/api/reports', reportsRouter)
 app.use('/api/uploads', uploadsRouter)
 app.use('/api/chat', chatRouter)
+app.use('/api/webhooks', deploysRouter)
 
 // 404 handler
 app.use((req, res) => {
