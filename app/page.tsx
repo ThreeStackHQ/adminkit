@@ -12,6 +12,17 @@ import { apiFetch } from '@/lib/api'
 import { usePageContext } from '@/lib/usePageContext'
 import Link from 'next/link'
 
+interface TeamMemberStatus {
+  id: string
+  userName: string
+  status: string
+  statusMessage: string | null
+  currentTaskTitle: string | null
+  currentProjectName: string | null
+  lastHeartbeat: string
+  updatedAt: string
+}
+
 interface LiveStats {
   activeProjects: number
   totalProjects: number
@@ -21,6 +32,7 @@ interface LiveStats {
   pendingReports: number
   boardTasks: BoardTask[]
   sessionsData: SessionData[]
+  teamStatusData: TeamMemberStatus[]
 }
 
 interface BoardTask {
@@ -186,7 +198,10 @@ export default function DashboardPage() {
           <TaskBoard tasks={stats?.boardTasks || []} />
 
           {/* Active Sessions */}
-          <ActiveSessions sessions={stats?.sessionsData || []} />
+          <ActiveSessions
+            sessions={stats?.sessionsData || []}
+            teamStatus={stats?.teamStatusData || []}
+          />
 
           {/* Recent Deploys */}
           <RecentDeploys deploys={deploys} />

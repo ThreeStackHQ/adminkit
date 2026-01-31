@@ -1,6 +1,6 @@
 import { Router } from 'express'
-import { db, projects, tasks, epics, activityLog, taskAssignments, bugReports } from '../db/index.js'
-import { sql, eq } from 'drizzle-orm'
+import { db, projects, tasks, epics, activityLog, taskAssignments, bugReports, quintTeamStatus } from '../db/index.js'
+import { sql, eq, ne } from 'drizzle-orm'
 import pool from '../db/pool.js'
 
 export const statsRouter = Router()
@@ -96,6 +96,30 @@ statsRouter.get('/live', async (req, res) => {
         assigneeName: (t as any).assignee?.name || null,
       }))
 
+    // Team status from QuintCoder heartbeats
+    let teamStatusData: any[] = []
+    try {
+      const teamMembers = await db.query.quintTeamStatus.findMany({
+        with: { user: true, currentTask: true, currentProject: true },
+      })
+      teamStatusData = teamMembers.map((m) => ({
+        id: m.id,
+        userName: m.user?.name || m.user?.email || 'Unknown',
+        status: m.status,
+        statusMessage: m.statusMessage,
+        currentTaskTitle: m.currentTask?.title || null,
+        currentProjectName: m.currentProject?.name || null,
+        lastHeartbeat: m.lastHeartbeat,
+        updatedAt: m.updatedAt,
+      }))
+
+      // Count coding sessions as active sessions too
+      const codingSessions = teamMembers.filter((m) => m.status === 'coding')
+      activeSessions += codingSessions.length
+    } catch {
+      // table might not exist yet
+    }
+
     res.json({
       activeProjects,
       totalProjects: allProjects.length,
@@ -105,6 +129,7 @@ statsRouter.get('/live', async (req, res) => {
       pendingReports,
       boardTasks,
       sessionsData,
+      teamStatusData,
     })
   } catch (error) {
     console.error('Error fetching live stats:', error)
