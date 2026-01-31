@@ -3,6 +3,7 @@
  * Posts rich embeds to project-specific Discord channels.
  * Uses reply threading to keep updates linked to original messages.
  * Auto-provisions Discord channels for projects that don't have them yet.
+ * Creates private threads for task and report discussions.
  */
 import pool from '../db/pool.js'
 
@@ -12,6 +13,9 @@ const GUILD_ID = '1466680539330248756'
 
 // Fallback channels (global)
 const GENERAL_CHANNEL = '1466684916665421949'
+
+// CodeVier Team Role ID — members with this role get auto-invited to private threads
+const CODEVIER_TEAM_ROLE_ID = '1466751089528279102'
 
 // Track in-flight provisioning to avoid duplicates
 const provisioningInProgress = new Set<string>()
@@ -221,6 +225,128 @@ function getBuPrefix(project: any): string {
   return map[buLower] || bu.substring(0, 2).toUpperCase()
 }
 
+// ---- Private Thread Helpers ----
+
+/**
+ * Create a private thread in a channel.
+ * Uses POST /channels/{channel_id}/threads with type 12 (PRIVATE_THREAD).
+ * Posts a reference link to the original message inside the thread.
+ */
+async function createPrivateThread(
+  channelId: string,
+  messageId: string,
+  threadName: string,
+): Promise<string | null> {
+  if (!DISCORD_BOT_TOKEN) return null
+
+  try {
+    const res = await fetch(`${DISCORD_API}/channels/${channelId}/threads`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: threadName.substring(0, 100), // Discord limit: 100 chars
+        type: 12, // PRIVATE_THREAD
+        auto_archive_duration: 10080, // 7 days
+      }),
+      signal: AbortSignal.timeout(10000),
+    })
+
+    if (!res.ok) {
+      const err = await res.text()
+      console.error(`[DiscordNotifier] Failed to create private thread: ${res.status} ${err}`)
+      return null
+    }
+
+    const thread = await res.json() as any
+    console.log(`[DiscordNotifier] Private thread created: ${thread.name} (${thread.id})`)
+
+    // Post a reference to the original message in the thread
+    await postEmbed(thread.id, {
+      title: '📌 Gekoppeld bericht',
+      description: `Dit is de discussie-thread. [Spring naar het originele bericht](https://discord.com/channels/${GUILD_ID}/${channelId}/${messageId})`,
+      color: 0x586069,
+    })
+
+    // Invite CodeVier Team members to the thread (async, best-effort)
+    inviteTeamMembersToThread(thread.id).catch((err: any) => {
+      console.error(`[DiscordNotifier] Failed to invite team members:`, err.message)
+    })
+
+    return thread.id
+  } catch (error: any) {
+    console.error(`[DiscordNotifier] Error creating private thread:`, error.message)
+    return null
+  }
+}
+
+/**
+ * Fetch guild members with the CodeVier Team role and add them to a thread.
+ */
+async function inviteTeamMembersToThread(threadId: string): Promise<void> {
+  if (!DISCORD_BOT_TOKEN) return
+
+  try {
+    let after = '0'
+    const teamMembers: string[] = []
+
+    // Paginate through guild members (100 per page, max 10 pages)
+    for (let i = 0; i < 10; i++) {
+      const res = await fetch(
+        `${DISCORD_API}/guilds/${GUILD_ID}/members?limit=100&after=${after}`,
+        {
+          headers: { 'Authorization': `Bot ${DISCORD_BOT_TOKEN}` },
+          signal: AbortSignal.timeout(10000),
+        }
+      )
+
+      if (!res.ok) {
+        console.error(`[DiscordNotifier] Failed to fetch guild members: ${res.status}`)
+        break
+      }
+
+      const members = await res.json() as any[]
+      if (members.length === 0) break
+
+      for (const member of members) {
+        if (member.roles?.includes(CODEVIER_TEAM_ROLE_ID) && member.user?.id) {
+          teamMembers.push(member.user.id)
+        }
+      }
+
+      after = members[members.length - 1].user.id
+      if (members.length < 100) break
+      await new Promise(r => setTimeout(r, 200))
+    }
+
+    console.log(`[DiscordNotifier] Found ${teamMembers.length} CodeVier Team members to invite to thread`)
+
+    // Add each team member to the thread
+    for (const userId of teamMembers) {
+      try {
+        const addRes = await fetch(
+          `${DISCORD_API}/channels/${threadId}/thread-members/${userId}`,
+          {
+            method: 'PUT',
+            headers: { 'Authorization': `Bot ${DISCORD_BOT_TOKEN}` },
+            signal: AbortSignal.timeout(5000),
+          }
+        )
+        if (!addRes.ok) {
+          console.error(`[DiscordNotifier] Failed to add ${userId} to thread: ${addRes.status}`)
+        }
+      } catch {
+        // Best-effort, continue with others
+      }
+      await new Promise(r => setTimeout(r, 300))
+    }
+  } catch (error: any) {
+    console.error(`[DiscordNotifier] Error inviting team members:`, error.message)
+  }
+}
+
 // ---- Public API ----
 
 // Helper: format display ID prefix for titles
@@ -236,7 +362,11 @@ function epicLabel(epic: any): string {
 
 // ---- Tasks ----
 
-export async function notifyTaskCreated(task: any, project: any): Promise<string | null> {
+/**
+ * Notify Discord about a new task and create a private discussion thread.
+ * Returns { messageId, threadId } — both nullable.
+ */
+export async function notifyTaskCreated(task: any, project: any): Promise<{ messageId: string | null; threadId: string | null }> {
   const channelId = await getProjectChannelAsync(project, 'tasks')
   const fields: Array<{ name: string; value: string; inline: boolean }> = [
     { name: 'Status', value: task.status || 'backlog', inline: true },
@@ -246,13 +376,24 @@ export async function notifyTaskCreated(task: any, project: any): Promise<string
     fields.push({ name: 'Assigned', value: task.assignee.name, inline: true })
   }
   
-  return postEmbed(channelId, {
+  const messageId = await postEmbed(channelId, {
     title: `📋 ${taskLabel(task)}`,
     description: task.description || undefined,
     color: COLORS.created,
     footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
     fields,
   })
+
+  // Create a private thread for discussion on this task
+  let threadId: string | null = null
+  if (messageId) {
+    const displayId = task.displayId || 'TASK'
+    const shortTitle = (task.title || '').substring(0, 60)
+    const threadName = `💬 [${displayId}] ${shortTitle}`
+    threadId = await createPrivateThread(channelId, messageId, threadName)
+  }
+
+  return { messageId, threadId }
 }
 
 export async function notifyTaskUpdated(task: any, project: any, changes: Record<string, any>): Promise<string | null> {
@@ -341,11 +482,17 @@ export async function notifyProjectCreated(project: any): Promise<string | null>
 
 // ---- Bug Reports / Issues → #issues channel ----
 
-export async function notifyBugReportApproved(report: any, project: any): Promise<string | null> {
+/**
+ * Notify Discord about an approved bug report and create a private discussion thread.
+ * Returns { messageId, threadId } — both nullable.
+ */
+export async function notifyBugReportApproved(report: any, project: any): Promise<{ messageId: string | null; threadId: string | null }> {
   const channelId = await getProjectChannelAsync(project, 'issues')
   const isBug = report.type === 'bug'
-  return postEmbed(channelId, {
-    title: `${isBug ? '🐛' : '💡'} ${report.reportNumber}: ${report.description?.substring(0, 80) || 'No description'}`,
+  const reportRef = report.displayId || `${isBug ? 'BUG' : 'FEAT'}-${String(report.reportNumber).padStart(3, '0')}`
+  
+  const messageId = await postEmbed(channelId, {
+    title: `${isBug ? '🐛' : '💡'} ${reportRef}: ${report.description?.substring(0, 80) || 'No description'}`,
     description: report.description || undefined,
     color: isBug ? COLORS.cancelled : COLORS.info,
     footer: `[${getBuPrefix(project)}] ${getProjectName(project)} • Reported by ${report.reporterDiscordName || 'unknown'}`,
@@ -354,6 +501,16 @@ export async function notifyBugReportApproved(report: any, project: any): Promis
       { name: 'Status', value: 'Approved ✅', inline: true },
     ],
   })
+
+  // Create a private thread for discussion on this report
+  let threadId: string | null = null
+  if (messageId) {
+    const shortDesc = (report.description || '').substring(0, 50)
+    const threadName = `🔒 [${reportRef}] ${shortDesc}`
+    threadId = await createPrivateThread(channelId, messageId, threadName)
+  }
+
+  return { messageId, threadId }
 }
 
 // ---- Deploys → #deploys channel ----

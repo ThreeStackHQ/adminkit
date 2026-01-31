@@ -22,6 +22,9 @@ interface DiscordPayload {
     id: string
     bot?: boolean
   }
+  member?: {
+    roles: string[]
+  }
   content: string
   attachments?: Array<{
     id: string
@@ -49,6 +52,9 @@ class DiscordBot {
     '1466751092086931551', // #bug-reports
     '1466751093907394742', // #feature-requests
   ]
+
+  // CodeVier Team Role — members with this role bypass auto-moderation
+  private readonly CODEVIER_TEAM_ROLE = '1466751089528279102'
 
   constructor() {
     const token = process.env.DISCORD_BOT_TOKEN
@@ -216,6 +222,12 @@ class DiscordBot {
     }
 
     console.log(`[DiscordBot] User message detected in monitored channel: ${message.channel_id}`)
+
+    // Skip auto-moderation for CodeVier Team members
+    if (message.member?.roles?.includes(this.CODEVIER_TEAM_ROLE)) {
+      console.log(`[DiscordBot] Skipping moderation for CodeVier Team member: ${message.author.id}`)
+      return
+    }
     
     try {
       // Check if this is a reply with attachments — capture them BEFORE auto-deleting

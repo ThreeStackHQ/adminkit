@@ -191,6 +191,7 @@ export const tasks = pgTable('tasks', {
 
   // Discord integration
   discordMessageId: text('discord_message_id'), // Discord message ID for reply threading
+  discordThreadId: text('discord_thread_id'), // Discord private thread ID for discussion
 
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -563,6 +564,8 @@ export const bugReports = pgTable('bug_reports', {
   taskId: uuid('task_id').references(() => tasks.id),
   approvedBy: text('approved_by'),
   discordMessageId: text('discord_message_id'),
+  discordChannelId: text('discord_channel_id'),
+  discordThreadId: text('discord_thread_id'), // Discord private thread ID for discussion
   attachments: jsonb('attachments').$type<{url: string, filename: string, contentType: string}[]>(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
