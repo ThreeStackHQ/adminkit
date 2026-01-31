@@ -402,8 +402,9 @@ async function postGitHubComment(
 }
 
 /**
- * Notify the PR author in OpsHub if they have an account.
- * Looks up the user by their GitHub username.
+ * Notify the PR author AND all team members in OpsHub about a completed review.
+ * The PR author gets a personalized message; other team members get an info notification.
+ * Quint (the reviewer) is excluded from notifications.
  */
 async function notifyPRAuthor(
   githubUsername: string,
@@ -413,29 +414,36 @@ async function notifyPRAuthor(
   prUrl: string
 ): Promise<void> {
   try {
-    // Find user by GitHub username
-    const user = await db.query.users.findFirst({
+    const QUINT_USER_ID = process.env.QUINT_USER_ID || 'a831cd23-d448-4989-afed-f9b7688a2056'
+
+    // Find PR author by GitHub username
+    const prAuthor = await db.query.users.findFirst({
       where: eq(users.githubUsername, githubUsername),
     })
 
-    if (!user) {
-      console.log(`[PRReview] No OpsHub user found for GitHub user ${githubUsername}`)
-      return
+    // Get all team members
+    const allUsers = await db.query.users.findMany()
+
+    for (const user of allUsers) {
+      // Skip Quint (the reviewer)
+      if (user.id === QUINT_USER_ID) continue
+
+      const isAuthor = prAuthor && user.id === prAuthor.id
+      await db.insert(notifications).values({
+        userId: user.id,
+        title: `PR Review: #${prNumber} ${prTitle}`,
+        message: isAuthor
+          ? `Quint has reviewed your PR #${prNumber} in ${repoFullName}. Check the GitHub comment for details.`
+          : `Quint reviewed PR #${prNumber} "${prTitle}" in ${repoFullName}.`,
+        type: 'info',
+        source: 'pr-review',
+        sourceUrl: prUrl,
+      } as any)
+
+      console.log(`[PRReview] Notified ${user.name || user.email} about PR #${prNumber}`)
     }
-
-    // Create notification
-    await db.insert(notifications).values({
-      userId: user.id,
-      title: `PR Review: #${prNumber} ${prTitle}`,
-      message: `Quint has reviewed your PR #${prNumber} in ${repoFullName}. Check the GitHub comment for details.`,
-      type: 'info',
-      source: 'pr-review',
-      sourceUrl: prUrl,
-    } as any)
-
-    console.log(`[PRReview] Notified user ${user.name || user.email} about PR #${prNumber}`)
   } catch (error: any) {
     // Don't fail the review if notification fails
-    console.error(`[PRReview] Failed to notify PR author:`, error.message)
+    console.error(`[PRReview] Failed to notify team about PR review:`, error.message)
   }
 }
