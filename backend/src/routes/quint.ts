@@ -27,6 +27,7 @@ import * as discordNotifier from '../services/discordNotifier.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 import { eventBus } from '../services/eventBus.js'
 import { getQuintStatus, onQuintStatusChange, setQuintStatusWithReset } from '../services/quintStatus.js'
+import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask } from '../services/quintCodingTrigger.js'
 
 export const quintRouter = Router()
 
@@ -876,6 +877,9 @@ quintRouter.post('/tasks', async (req, res) => {
       await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, newTask.id))
     }
 
+    // Check if new task is assigned to Quint → trigger auto-coding
+    checkAndTriggerCodingForNewTask(newTask.id, newTask.assigneeId, newTask.isCodeTask ?? true)
+
     res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
@@ -891,6 +895,13 @@ quintRouter.patch('/tasks/:id', async (req, res) => {
 
     if (!validation.success) {
       return res.status(400).json({ error: validation.error.errors })
+    }
+
+    // Fetch previous assignee BEFORE update (needed for coding trigger)
+    let previousAssigneeId: string | null = null
+    if (validation.data.assigneeId !== undefined) {
+      const existing = await db.query.tasks.findFirst({ where: eq(tasks.id, id) })
+      previousAssigneeId = existing?.assigneeId ?? null
     }
 
     const updateData: any = { ...validation.data }
@@ -927,6 +938,9 @@ quintRouter.patch('/tasks/:id', async (req, res) => {
     if (discordMsgId && !updated.discordMessageId) {
       await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, id))
     }
+
+    // Check if task was assigned to Quint → trigger auto-coding
+    checkAndTriggerCoding(id, validation.data, previousAssigneeId)
 
     res.json(updated)
   } catch (error) {
