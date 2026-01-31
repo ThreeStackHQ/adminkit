@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/api'
 import { EpicDialog } from '@/components/epics/EpicDialog'
 import { usePageContext } from '@/lib/usePageContext'
 import { useAutoRefresh, triggerRefresh } from '@/lib/useAutoRefresh'
+import { getEpicIcon } from '@/lib/icons'
 
 interface EpicTask {
   id: string
@@ -169,6 +170,8 @@ function EpicsContent() {
             const completedTasks = epic.tasks.filter((t) => t.status === 'done').length
             const progress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
 
+            const epicIcon = getEpicIcon(epic.title)
+
             return (
               <div
                 key={epic.id}
@@ -177,8 +180,8 @@ function EpicsContent() {
               >
                 <div className="p-3 sm:p-5">
                   <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center flex-shrink-0 border border-purple-500/20">
-                      <span className="material-symbols-outlined text-[20px] text-purple-400">rocket_launch</span>
+                    <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 border', epicIcon.bgColor, epicIcon.borderColor)}>
+                      <span className={cn('material-symbols-outlined text-[20px]', epicIcon.color)}>{epicIcon.icon}</span>
                     </div>
 
                     <div className="flex-1 min-w-0">
