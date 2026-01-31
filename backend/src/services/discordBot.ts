@@ -8,6 +8,9 @@ import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 
 const BASE_URL = process.env.BASE_URL || 'https://api.codevier.com'
 
+// Quint's Clawdbot Discord bot user ID (separate bot from OpsHub)
+const QUINT_BOT_DISCORD_ID = process.env.QUINT_DISCORD_BOT_ID || '1466676320179191900'
+
 interface DiscordMessage {
   op: number
   d?: any
@@ -44,8 +47,10 @@ class DiscordBot {
   private heartbeatInterval: NodeJS.Timeout | null = null
   private sequence: number | null = null
   private sessionId: string | null = null
+  private selfUserId: string | null = null
   private botToken: string
   private isReconnecting = false
+  private channelNameCache = new Map<string, string>()
   
   // Channel IDs for auto-moderation
   private readonly MONITORED_CHANNELS = [
@@ -186,8 +191,9 @@ class DiscordBot {
   private handleDispatch(eventType: string, data: any): void {
     switch (eventType) {
       case 'READY':
-        console.log(`[DiscordBot] Ready! Logged in as ${data.user.username}#${data.user.discriminator}`)
+        console.log(`[DiscordBot] Ready! Logged in as ${data.user.username}#${data.user.discriminator} (ID: ${data.user.id})`)
         this.sessionId = data.session_id
+        this.selfUserId = data.user.id
         break
       
       case 'MESSAGE_CREATE':
@@ -205,13 +211,41 @@ class DiscordBot {
   }
 
   private async handleMessageCreate(message: DiscordPayload): Promise<void> {
-    // Ignore bot messages
+    // --- Quint bot activity tracking ---
     if (message.author.bot) {
+      // Detect Quint's Clawdbot posting via its own Discord bot
+      if (message.author.id === QUINT_BOT_DISCORD_ID) {
+        const channelName = await this.getChannelName(message.channel_id)
+        console.log(`[DiscordBot] Quint bot activity detected in #${channelName}`)
+        setQuintStatusWithReset({
+          status: 'chatting',
+          platform: 'discord',
+          activity: `Chat in #${channelName}`,
+        }, 15_000)
+      }
+      // Ignore all bot messages for further processing (moderation etc.)
       return
     }
 
+    // --- User message: check if Quint might respond (thinking detection) ---
+    // In DMs to the OpsHub bot, Quint won't respond (DMs disabled), so skip.
+    // In guild channels where Quint is active, a user message may trigger Quint.
+    const guildId = (message as any).guild_id as string | undefined
+    if (guildId) {
+      // Quint is active in guild 1466680539330248756 — detect user @mentions or channel activity
+      // If user mentions Quint's bot, show thinking
+      if (message.content?.includes(`<@${QUINT_BOT_DISCORD_ID}>`)) {
+        const channelName = await this.getChannelName(message.channel_id)
+        setQuintStatus({
+          status: 'thinking',
+          platform: 'discord',
+          activity: `Denkt na in #${channelName}...`,
+        })
+      }
+    }
+
     // DMs handled by Clawdbot gateway directly — skip to avoid double-processing
-    if (!(message as any).guild_id) {
+    if (!guildId) {
       // await this.handleDM(message)  // DISABLED: causes duplicate responses
       return
     }
@@ -419,6 +453,36 @@ class DiscordBot {
         '⚠️ Er ging iets mis bij het verwerken van je bericht. Probeer het later opnieuw.'
       ).catch(() => {})
     }
+  }
+
+  /**
+   * Resolve a channel ID to a human-readable name via Discord API.
+   * Caches results to avoid excessive API calls.
+   */
+  private async getChannelName(channelId: string): Promise<string> {
+    // Check cache first
+    const cached = this.channelNameCache.get(channelId)
+    if (cached) return cached
+
+    try {
+      const response = await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
+        headers: {
+          'Authorization': `Bot ${this.botToken}`,
+          'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+        },
+      })
+      if (response.ok) {
+        const channel = await response.json() as { name?: string; type?: number }
+        const name = channel.name || `channel-${channelId}`
+        this.channelNameCache.set(channelId, name)
+        return name
+      }
+    } catch (err) {
+      console.error(`[DiscordBot] Failed to resolve channel name for ${channelId}:`, err)
+    }
+
+    // Fallback: use channel ID
+    return `channel-${channelId}`
   }
 
   private async triggerTyping(channelId: string): Promise<void> {
