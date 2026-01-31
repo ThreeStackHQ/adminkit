@@ -1,6 +1,4 @@
 import { Router } from 'express'
-import { randomUUID } from 'crypto'
-import WebSocket from 'ws'
 import pool from '../db/pool.js'
 import { sendTelegramMessage } from '../services/telegramBot.js'
 import { setQuintStatus, setQuintStatusWithReset } from '../services/quintStatus.js'
@@ -259,32 +257,19 @@ async function fetchPageData(page?: string, context?: Record<string, string>): P
   }
 }
 
-// Convert HTTP URL to WS URL if needed (Coolify env provides http:// but we need ws://)
-function toWsUrl(url: string): string {
-  return url.replace(/^http:\/\//, 'ws://').replace(/^https:\/\//, 'wss://')
+// Gateway URL — use HTTP for OpenAI-compatible API (simpler + more reliable than WebSocket)
+function toHttpUrl(url: string): string {
+  return url.replace(/^ws:\/\//, 'http://').replace(/^wss:\/\//, 'https://')
 }
 
-const GATEWAY_URL = toWsUrl(process.env.QUINT_GATEWAY_URL || process.env.GATEWAY_URL || 'ws://localhost:18789')
+const GATEWAY_URL = toHttpUrl(process.env.QUINT_GATEWAY_URL || process.env.GATEWAY_URL || 'http://localhost:18789')
 const GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN || process.env.GATEWAY_TOKEN || ''
-const PROTOCOL_VERSION = 3
 const CHAT_TIMEOUT_MS = 120_000 // 2 minutes max wait for response
 
 interface ChatRequest {
   message: string
   context?: Record<string, string>
   sessionKey?: string
-}
-
-interface GatewayFrame {
-  type: 'req' | 'res' | 'event'
-  id?: string
-  method?: string
-  params?: any
-  ok?: boolean
-  payload?: any
-  error?: any
-  event?: string
-  seq?: number
 }
 
 /**
@@ -301,164 +286,61 @@ interface GatewayFrame {
  */
 export { getUserDirectory }
 
-export async function sendToQuint(message: string, sessionKey: string, _timeout?: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(GATEWAY_URL, { maxPayload: 25 * 1024 * 1024 })
-    const pendingRequests = new Map<string, { resolve: (v: any) => void; reject: (e: Error) => void }>()
-    const idempotencyKey = randomUUID()
-    let connected = false
-    let connectSent = false
-    let responseText = ''
-    let settled = false
+/**
+ * Send a message to Quint via the OpenAI-compatible HTTP API.
+ * Much simpler and more reliable than the WebSocket protocol.
+ * 
+ * Uses POST /v1/chat/completions on the Clawdbot gateway.
+ */
+export async function sendToQuint(message: string, sessionKey: string, timeoutMs?: number): Promise<string> {
+  const effectiveTimeout = timeoutMs || CHAT_TIMEOUT_MS
+  const apiUrl = `${GATEWAY_URL}/v1/chat/completions`
 
-    const cleanup = () => {
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close()
-      }
-    }
+  console.log(`[sendToQuint] POST ${apiUrl} (timeout: ${effectiveTimeout}ms, session: ${sessionKey})`)
 
-    const settle = (error?: Error, result?: string) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      cleanup()
-      if (error) reject(error)
-      else resolve(result || '')
-    }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), effectiveTimeout)
 
-    const timer = setTimeout(() => {
-      settle(new Error('Gateway timeout'))
-    }, CHAT_TIMEOUT_MS)
-
-    function sendRequest(method: string, params: any): Promise<any> {
-      return new Promise((res, rej) => {
-        const id = randomUUID()
-        pendingRequests.set(id, { resolve: res, reject: rej })
-        const frame: GatewayFrame = { type: 'req', id, method, params }
-        ws.send(JSON.stringify(frame))
-      })
-    }
-
-    function sendConnectRequest(nonce?: string) {
-      if (connectSent) return
-      connectSent = true
-
-      const params: any = {
-        minProtocol: PROTOCOL_VERSION,
-        maxProtocol: PROTOCOL_VERSION,
-        client: {
-          id: 'gateway-client',
-          version: '1.0.0',
-          platform: 'linux',
-          mode: 'backend',
-        },
-        caps: [],
-        auth: {
-          token: GATEWAY_TOKEN,
-        },
-      }
-
-      sendRequest('connect', params)
-        .then((helloOk) => {
-          connected = true
-          // Now send the chat message
-          sendChatMessage()
-        })
-        .catch((err) => {
-          settle(new Error(`Gateway connect failed: ${err.message}`))
-        })
-    }
-
-    function sendChatMessage() {
-      const chatParams = {
-        sessionKey,
-        message,
-        idempotencyKey,
-      }
-
-      sendRequest('chat.send', chatParams)
-        .then((result) => {
-          // Initial ack - wait for chat events for the actual response
-          // If status is "ok" and no agent run, response may come via chat events
-        })
-        .catch((err) => {
-          settle(new Error(`Chat send failed: ${err.message}`))
-        })
-    }
-
-    ws.on('open', () => {
-      // Wait a bit for potential connect.challenge event, then send connect
-      setTimeout(() => {
-        if (!connectSent) {
-          sendConnectRequest()
-        }
-      }, 500)
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${GATEWAY_TOKEN}`,
+        'Content-Type': 'application/json',
+        ...(sessionKey ? { 'x-clawdbot-session-key': sessionKey } : {}),
+      },
+      body: JSON.stringify({
+        model: 'clawdbot:main',
+        messages: [{ role: 'user', content: message }],
+      }),
+      signal: controller.signal,
     })
 
-    ws.on('message', (data) => {
-      try {
-        const frame: GatewayFrame = JSON.parse(data.toString())
+    clearTimeout(timer)
 
-        // Handle event frames
-        if (frame.type === 'event') {
-          if (frame.event === 'connect.challenge') {
-            const nonce = frame.payload?.nonce
-            sendConnectRequest(nonce)
-            return
-          }
+    if (!res.ok) {
+      const errorText = await res.text()
+      throw new Error(`Gateway HTTP ${res.status}: ${errorText.substring(0, 200)}`)
+    }
 
-          if (frame.event === 'chat') {
-            const payload = frame.payload
-            if (!payload || payload.runId !== idempotencyKey) return
+    const data = await res.json() as {
+      choices?: Array<{ message?: { content?: string } }>
+    }
 
-            if (payload.state === 'delta') {
-              // Accumulate streaming text
-              const text = payload.message?.content?.[0]?.text
-              if (text) responseText = text
-            } else if (payload.state === 'final') {
-              const text = payload.message?.content?.[0]?.text
-              if (text) responseText = text
-              settle(undefined, responseText)
-            } else if (payload.state === 'error') {
-              settle(new Error(payload.errorMessage || 'Chat error'))
-            }
-          }
-          return
-        }
+    const content = data?.choices?.[0]?.message?.content
+    if (!content) {
+      throw new Error('Empty response from Quint')
+    }
 
-        // Handle response frames
-        if (frame.type === 'res' && frame.id) {
-          const pending = pendingRequests.get(frame.id)
-          if (!pending) return
-
-          // For chat.send, the initial response is just an ack with status "started"
-          // Keep the pending request alive for chat.send until we get a final event
-          const status = frame.payload?.status
-          if (status === 'started' || status === 'accepted' || status === 'in_flight') {
-            // Don't resolve yet - wait for chat events
-            return
-          }
-
-          pendingRequests.delete(frame.id)
-          if (frame.ok) {
-            pending.resolve(frame.payload)
-          } else {
-            pending.reject(new Error(frame.error?.message || 'Gateway request failed'))
-          }
-        }
-      } catch (err) {
-        // Ignore parse errors
-      }
-    })
-
-    ws.on('error', (err) => {
-      settle(new Error(`Gateway connection error: ${err.message}`))
-    })
-
-    ws.on('close', (code, reason) => {
-      settle(new Error(`Gateway closed: ${code} ${reason?.toString() || ''}`))
-    })
-  })
+    console.log(`[sendToQuint] Got response (${content.length} chars)`)
+    return content
+  } catch (err: any) {
+    clearTimeout(timer)
+    if (err.name === 'AbortError') {
+      throw new Error(`Gateway timeout (${effectiveTimeout}ms)`)
+    }
+    throw err
+  }
 }
 
 // POST /api/chat — Send a message to Quint
@@ -539,27 +421,17 @@ chatRouter.post('/', async (req, res) => {
 // GET /api/chat/health — Check if gateway is reachable
 chatRouter.get('/health', async (_req, res) => {
   try {
-    const ws = new WebSocket(GATEWAY_URL, { maxPayload: 1024 * 1024 })
-    
-    const result = await new Promise<{ status: string }>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        ws.close()
-        reject(new Error('timeout'))
-      }, 5000)
+    const healthRes = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+      method: 'OPTIONS',
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null)
 
-      ws.on('open', () => {
-        clearTimeout(timer)
-        ws.close()
-        resolve({ status: 'reachable' })
-      })
-
-      ws.on('error', (err) => {
-        clearTimeout(timer)
-        reject(err)
-      })
-    })
-
-    res.json({ gateway: result.status, url: GATEWAY_URL })
+    // Any response (even 405) means the gateway is reachable
+    if (healthRes) {
+      res.json({ gateway: 'reachable', url: GATEWAY_URL })
+    } else {
+      res.json({ gateway: 'unreachable', url: GATEWAY_URL })
+    }
   } catch (error: any) {
     res.json({ gateway: 'unreachable', url: GATEWAY_URL, error: error.message })
   }
