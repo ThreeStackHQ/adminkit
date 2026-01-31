@@ -27,7 +27,7 @@ import * as discordNotifier from '../services/discordNotifier.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 import { eventBus } from '../services/eventBus.js'
 import { getQuintStatus, onQuintStatusChange, setQuintStatusWithReset } from '../services/quintStatus.js'
-import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask } from '../services/quintCodingTrigger.js'
+import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask, triggerQuintCoding, getQuintUserId, isQuintUser } from '../services/quintCodingTrigger.js'
 import { handlePRForReview } from '../services/prReviewAgent.js'
 import { prReviews } from '../db/index.js'
 import * as settings from '../services/platformSettingsService.js'
@@ -1805,5 +1805,67 @@ quintRouter.post('/reviews/trigger', async (req, res) => {
   } catch (error) {
     console.error('Error triggering PR review:', error)
     res.status(500).json({ error: 'Failed to trigger PR review' })
+  }
+})
+
+// ============================================
+// Task Retry (re-trigger coding for stuck tasks)
+// ============================================
+
+// POST /api/quint/tasks/:id/retry — Retry a Quint task (re-trigger coding)
+quintRouter.post('/tasks/:id/retry', quintAuth, async (req, res) => {
+  try {
+    const id = req.params.id as string
+
+    // Fetch the task
+    const task = await db.query.tasks.findFirst({
+      where: eq(tasks.id, id),
+      with: { project: true },
+    })
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    // Verify assignee is Quint
+    if (!isQuintUser(task.assigneeId)) {
+      return res.status(400).json({ error: 'Task is not assigned to Quint' })
+    }
+
+    // Reset assigneeId to null, then back to Quint to trigger coding
+    const quintId = getQuintUserId()
+
+    await db
+      .update(tasks)
+      .set({ assigneeId: null, updatedAt: new Date() } as any)
+      .where(eq(tasks.id, id))
+
+    await db
+      .update(tasks)
+      .set({ assigneeId: quintId, updatedAt: new Date() } as any)
+      .where(eq(tasks.id, id))
+
+    // Trigger coding directly
+    triggerQuintCoding(id).catch((err: any) => {
+      console.error(`[QuintRetry] Failed to trigger coding for task ${id}:`, err)
+    })
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: task.projectId,
+        action: 'quint.task.retried',
+        details: { taskId: id, title: task.title },
+      } as any)
+      .catch(() => {})
+
+    // Emit event
+    eventBus.emit('tasks', { action: 'retried', taskId: id })
+
+    res.json({ success: true, message: `Coding retry triggered for task ${id}` })
+  } catch (error) {
+    console.error('Error retrying task:', error)
+    res.status(500).json({ error: 'Failed to retry task' })
   }
 })
