@@ -52,3 +52,14 @@ export function signToken(user: { id: string; email: string; name: string | null
 export function verifyToken(token: string): AuthUser {
   return jwt.verify(token, JWT_SECRET) as AuthUser
 }
+
+/**
+ * Express middleware that requires an authenticated user.
+ * Relies on optionalAuth having already populated req.user.
+ */
+export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Unauthorized' })
+  }
+  next()
+}

@@ -1,12 +1,12 @@
 import { Router } from 'express'
-import { eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db, aiChannelSettings } from '../db/index.js'
-import { verifyToken } from '../middleware/auth.js'
+import { requireAuth } from '../middleware/auth.js'
 
 export const aiModelsRouter = Router()
 
 // GET /api/ai/channels — list all channel model configs
-aiModelsRouter.get('/channels', verifyToken, async (_req, res) => {
+aiModelsRouter.get('/channels', requireAuth, async (_req, res) => {
   const rows = await db.query.aiChannelSettings.findMany({
     orderBy: (t, { asc }) => [asc(t.channelType), asc(t.channelId)],
   })
@@ -14,7 +14,7 @@ aiModelsRouter.get('/channels', verifyToken, async (_req, res) => {
 })
 
 // POST /api/ai/bootstrap — ensure known channels have a config row
-aiModelsRouter.post('/bootstrap', verifyToken, async (_req, res) => {
+aiModelsRouter.post('/bootstrap', requireAuth, async (_req, res) => {
   const seeds: Array<Partial<typeof aiChannelSettings.$inferInsert>> = [
     {
       channelType: 'opshub',
@@ -72,7 +72,7 @@ aiModelsRouter.post('/bootstrap', verifyToken, async (_req, res) => {
 })
 
 // POST /api/ai/channels — create new config
-aiModelsRouter.post('/channels', verifyToken, async (req, res) => {
+aiModelsRouter.post('/channels', requireAuth, async (req, res) => {
   const { channelType, channelId, label, primaryModel, fallbackModel, enabled } = req.body || {}
 
   if (!channelType || !primaryModel) {
@@ -95,7 +95,7 @@ aiModelsRouter.post('/channels', verifyToken, async (req, res) => {
 })
 
 // PATCH /api/ai/channels/:id — update config
-aiModelsRouter.patch('/channels/:id', verifyToken, async (req, res) => {
+aiModelsRouter.patch('/channels/:id', requireAuth, async (req, res) => {
   const { id } = req.params
   const existing = await db.query.aiChannelSettings.findFirst({ where: eq(aiChannelSettings.id, id) })
   if (!existing) return res.status(404).json({ error: 'Not found' })
@@ -117,7 +117,7 @@ aiModelsRouter.patch('/channels/:id', verifyToken, async (req, res) => {
 })
 
 // DELETE /api/ai/channels/:id — optional cleanup
-aiModelsRouter.delete('/channels/:id', verifyToken, async (req, res) => {
+aiModelsRouter.delete('/channels/:id', requireAuth, async (req, res) => {
   const { id } = req.params
   await db.delete(aiChannelSettings).where(eq(aiChannelSettings.id, id))
   res.json({ ok: true })
