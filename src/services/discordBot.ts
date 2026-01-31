@@ -51,6 +51,7 @@ class DiscordBot {
   private botToken: string
   private isReconnecting = false
   private channelNameCache = new Map<string, string>()
+  private selfSentMessageIds = new Set<string>()
   
   // Channel IDs for auto-moderation
   private readonly MONITORED_CHANNELS = [
@@ -213,8 +214,15 @@ class DiscordBot {
   private async handleMessageCreate(message: DiscordPayload): Promise<void> {
     // --- Quint bot activity tracking ---
     if (message.author.bot) {
-      // Detect Quint's Clawdbot posting via its own Discord bot
-      if (message.author.id === QUINT_BOT_DISCORD_ID) {
+      // OpsHub and Quint share the same Discord bot token/account.
+      // Detect Quint's Clawdbot responses (from the Clawdbot server) vs
+      // OpsHub's own moderation messages (from this backend).
+      // Exclude: self-sent messages, monitored channels (auto-moderation only).
+      if (
+        message.author.id === QUINT_BOT_DISCORD_ID &&
+        !this.selfSentMessageIds.delete(message.id) &&
+        !this.MONITORED_CHANNELS.includes(message.channel_id)
+      ) {
         const channelName = await this.getChannelName(message.channel_id)
         console.log(`[DiscordBot] Quint bot activity detected in #${channelName}`)
         setQuintStatusWithReset({
@@ -330,6 +338,15 @@ class DiscordBot {
     if (!response.ok) {
       throw new Error(`Failed to send channel message: ${response.status} ${response.statusText}`)
     }
+    // Track self-sent messages to avoid false Quint status triggers
+    try {
+      const data = await response.clone().json() as { id?: string }
+      if (data.id) {
+        this.selfSentMessageIds.add(data.id)
+        // Auto-clean after 30s to prevent memory leaks
+        setTimeout(() => this.selfSentMessageIds.delete(data.id!), 30_000)
+      }
+    } catch { /* best effort */ }
   }
 
   private async deleteMessage(channelId: string, messageId: string): Promise<void> {
