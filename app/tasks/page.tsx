@@ -14,12 +14,12 @@ import {
   DragOverlay,
   DragStartEvent,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
+  useDraggable,
   useDroppable,
 } from '@dnd-kit/core'
-import { useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 
 interface Task {
   id: string
@@ -129,15 +129,16 @@ function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; is
 }
 
 function DraggableTask({ task, onDetail, onEdit }: { task: Task; onDetail: (task: Task) => void; onEdit: (task: Task) => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
     data: { task },
   })
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
+  const style: React.CSSProperties = {
+    transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
     opacity: isDragging ? 0.3 : 1,
+    zIndex: isDragging ? 50 : undefined,
+    position: 'relative' as const,
   }
 
   return (
@@ -229,7 +230,8 @@ function TasksContent() {
   }, [showArchived])
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
   )
 
   useEffect(() => { loadData() }, [loadData])
@@ -335,33 +337,33 @@ function TasksContent() {
   }
 
   return (
-    <div className="flex flex-col gap-6 h-full -m-8">
+    <div className="flex flex-col gap-4 sm:gap-6 h-full -m-4 sm:-m-6 lg:-m-8">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-center gap-4 px-8 pt-8">
+      <header className="flex flex-wrap justify-between items-center gap-3 sm:gap-4 px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">Tasks</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Tasks</h1>
           <p className="text-sm text-slate-400">
             Manage and track all tasks across projects
           </p>
         </div>
         <button
           onClick={() => { setEditingTask(null); setDialogOpen(true) }}
-          className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
+          className="flex items-center gap-2 h-9 px-3 sm:px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
-          New Task
+          <span className="hidden sm:inline">New Task</span>
         </button>
       </header>
 
       {/* Tabs */}
-      <div className="border-b border-white/[0.08] px-8">
-        <div className="flex gap-6">
+      <div className="border-b border-white/[0.08] px-4 sm:px-6 lg:px-8 overflow-x-auto">
+        <div className="flex gap-4 sm:gap-6">
           {tabs.map((tab) => (
             <button
               key={tab}
               onClick={() => { setActiveTab(tab); setSelectedProject('') }}
               className={cn(
-                'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors',
+                'pb-3 pt-1 px-1 text-sm font-medium border-b-2 transition-colors whitespace-nowrap',
                 activeTab === tab
                   ? 'border-primary text-white'
                   : 'border-transparent text-slate-400 hover:text-white'
@@ -374,8 +376,8 @@ function TasksContent() {
       </div>
 
       {/* Filters */}
-      <div className="flex items-center gap-3 px-8 -mt-2">
-        <div className="relative flex-1 max-w-xs">
+      <div className="flex items-center gap-2 sm:gap-3 px-4 sm:px-6 lg:px-8 -mt-2 flex-wrap">
+        <div className="relative flex-1 min-w-[150px] max-w-xs">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[18px]">
             search
           </span>
@@ -444,11 +446,11 @@ function TasksContent() {
 
       {/* Kanban Board */}
       {loading ? (
-        <div className="text-center py-12 text-slate-500 px-8">Loading tasks...</div>
+        <div className="text-center py-12 text-slate-500 px-4 sm:px-6 lg:px-8">Loading tasks...</div>
       ) : (
         <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-          <div className="flex-1 overflow-x-auto overflow-y-hidden px-8 pb-8">
-            <div className="flex gap-4 h-full">
+          <div className="flex-1 overflow-x-auto overflow-y-hidden px-4 pb-4 sm:px-6 sm:pb-6 lg:px-8 lg:pb-8">
+            <div className="flex gap-3 sm:gap-4 h-full snap-x snap-mandatory lg:snap-none">
               {columns.map((column) => {
                 const columnTasks = filteredTasks.filter((t) => t.status === column.id)
 
@@ -456,7 +458,7 @@ function TasksContent() {
                   <div
                     key={column.id}
                     className={cn(
-                      'flex-1 min-w-[240px] flex flex-col rounded-xl bg-white/[0.02] border border-white/[0.08] border-t-2',
+                      'flex-1 min-w-[260px] sm:min-w-[240px] snap-center flex flex-col rounded-xl bg-white/[0.02] border border-white/[0.08] border-t-2',
                       column.color
                     )}
                   >
@@ -492,7 +494,7 @@ function TasksContent() {
       )}
 
       {/* Archived Tasks Section */}
-      <div className="px-8 pb-8">
+      <div className="px-4 pb-4 sm:px-6 sm:pb-6 lg:px-8 lg:pb-8">
         <button
           onClick={() => setShowArchived(!showArchived)}
           className={cn(
