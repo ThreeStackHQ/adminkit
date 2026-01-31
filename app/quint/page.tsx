@@ -55,6 +55,9 @@ const QUINT_UUID = 'a831cd23-d448-4989-afed-f9b7688a2056'
 
 interface QueueItem {
   taskId: string
+  displayId?: string
+  title?: string
+  projectName?: string
   addedAt: string
   status: 'queued' | 'processing' | 'done' | 'failed'
   error?: string
@@ -224,7 +227,7 @@ function FailedTasksAlert({
 // Component: Coding Queue
 // ============================================
 
-function CodingQueue({ queue, tasks: allTasks }: { queue: QueueState; tasks: QuintTask[] }) {
+function CodingQueue({ queue }: { queue: QueueState }) {
   const activeItems = queue.items.filter(q => q.status === 'queued' || q.status === 'processing')
   const recentItems = queue.items.filter(q => q.status === 'done' || q.status === 'failed').slice(0, 3)
 
@@ -232,9 +235,10 @@ function CodingQueue({ queue, tasks: allTasks }: { queue: QueueState; tasks: Qui
     return null
   }
 
-  function getTaskTitle(taskId: string): string {
-    const task = allTasks.find(t => t.id === taskId)
-    return task ? `${task.displayId || ''} ${task.title}`.trim() : taskId.substring(0, 8)
+  function getTaskLabel(item: QueueItem): string {
+    if (item.displayId && item.title) return `${item.displayId} ${item.title}`
+    if (item.title) return item.title
+    return item.taskId.substring(0, 8)
   }
 
   return (
@@ -260,11 +264,12 @@ function CodingQueue({ queue, tasks: allTasks }: { queue: QueueState; tasks: Qui
             </div>
             <div className="flex-1 min-w-0">
               <span className="text-sm text-slate-200 truncate block">
-                {getTaskTitle(item.taskId)}
+                {getTaskLabel(item)}
               </span>
-              <span className="text-[10px] text-slate-600">
-                {item.status === 'processing' ? `Bezig sinds ${timeAgo(item.startedAt || item.addedAt)}` : `Wacht sinds ${timeAgo(item.addedAt)}`}
-              </span>
+              <div className="flex items-center gap-2 text-[10px] text-slate-600">
+                <span>{item.status === 'processing' ? `Bezig sinds ${timeAgo(item.startedAt || item.addedAt)}` : `Wacht sinds ${timeAgo(item.addedAt)}`}</span>
+                {item.projectName && <><span>·</span><span>{item.projectName}</span></>}
+              </div>
             </div>
             <span className={cn(
               'text-[10px] px-2 py-0.5 rounded-full border font-medium',
@@ -288,7 +293,7 @@ function CodingQueue({ queue, tasks: allTasks }: { queue: QueueState; tasks: Qui
             </div>
             <div className="flex-1 min-w-0">
               <span className="text-sm text-slate-400 truncate block">
-                {getTaskTitle(item.taskId)}
+                {getTaskLabel(item)}
               </span>
               {item.error && (
                 <span className="text-[10px] text-red-400/70 truncate block">{item.error}</span>
@@ -812,7 +817,7 @@ export default function QuintDashboard() {
       </div>
 
       {/* Coding Queue */}
-      <CodingQueue queue={queue} tasks={tasks} />
+      <CodingQueue queue={queue} />
 
       {/* Main Content: Tasks + Activity & Reviews */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

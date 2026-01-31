@@ -36,6 +36,9 @@ const QUINT_USER_ID = process.env.QUINT_USER_ID || 'a831cd23-d448-4989-afed-f9b7
 // ─── Task Queue ─────────────────────────────────────────────────
 interface QueueItem {
   taskId: string
+  displayId?: string
+  title?: string
+  projectName?: string
   addedAt: Date
   status: 'queued' | 'processing' | 'done' | 'failed'
   error?: string
@@ -75,7 +78,21 @@ function enqueue(taskId: string): void {
     return
   }
   cleanupQueue()
-  queue.push({ taskId, addedAt: new Date(), status: 'queued' })
+
+  // Fetch task info for display (async, non-blocking)
+  const item: QueueItem = { taskId, addedAt: new Date(), status: 'queued' }
+  queue.push(item)
+
+  db.query.tasks.findFirst({ where: eq(tasks.id, taskId), with: { project: true } })
+    .then(task => {
+      if (task) {
+        item.displayId = task.displayId || undefined
+        item.title = task.title
+        item.projectName = (task as any).project?.name || undefined
+      }
+    })
+    .catch(() => {})
+
   console.log(`[QuintQueue] Enqueued ${taskId} (queue length: ${queue.filter(q => q.status === 'queued').length})`)
   eventBus.emit('quint-queue', { action: 'enqueued', taskId, queueLength: queue.filter(q => q.status === 'queued').length })
   processNext()

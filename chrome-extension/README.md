@@ -1,75 +1,116 @@
-# CodeVier Meeting Recorder
+# OpsHub Meeting Recorder — Chrome Extension
 
-Chrome extension that captures tab audio (Google Meet, Teams, any browser tab) and uploads it to OpsHub for automatic transcription and analysis.
+Record audio from any browser tab (Google Meet, Zoom, Teams, etc.) and automatically upload it to CodeVier OpsHub for transcription and AI analysis.
 
-## Install (Developer Mode)
+## Features
+
+- 🎙️ **Tab Audio Capture** — Records audio from the active browser tab
+- ⏱️ **Live Timer** — Shows recording duration with visual indicator
+- 🚀 **Auto-Upload** — Sends recording to OpsHub API when you stop
+- 📋 **Project Selection** — Optionally assign to an OpsHub project
+- 🔴 **Badge Indicator** — "REC" badge on the extension icon while recording
+- ⚙️ **Configurable** — Set API URL and key in the settings page
+
+## Installation
 
 1. Open Chrome and navigate to `chrome://extensions/`
-2. Enable **Developer mode** (toggle in top-right)
+2. Enable **Developer mode** (toggle in top-right corner)
 3. Click **Load unpacked**
-4. Select this `chrome-extension/` folder
-5. The extension icon appears in your toolbar
+4. Select this `chrome-extension` folder
+5. The extension icon should appear in your toolbar
+
+## Setup
+
+1. Click the extension icon → **Settings** (or right-click icon → Options)
+2. Enter your **API URL** (default: `https://api.codevier.com`)
+3. Enter your **API Key** (your X-Quint-Key token)
+4. Click **Save Settings**
 
 ## Usage
 
-1. **Open** your meeting tab (Google Meet, Teams, etc.)
-2. **Click** the CodeVier Meeting Recorder extension icon
-3. (Optional) Enter a meeting title and select language
-4. Click **Start Recording** — tab audio capture begins
-5. The popup shows a timer and live audio level indicator
+1. Open a meeting in your browser (Google Meet, Zoom web, etc.)
+2. Click the OpsHub Recorder extension icon
+3. Optionally set a **meeting title** and **project**
+4. Click **Start Recording**
+5. The extension will capture all audio from the tab
 6. When done, click **Stop Recording**
-7. The audio is uploaded to OpsHub automatically
-8. Click the link to view your transcribed meeting
+7. The recording is automatically uploaded to OpsHub
+8. OpsHub will transcribe (Whisper) → analyze (AI) → create action items
 
-## Settings
-
-Click the ⚙️ gear icon to configure:
-
-- **API URL** — OpsHub API endpoint (default: `https://api.codevier.com`)
-- **Default Language** — `nl` (Dutch) or `en` (English)
-- **Default Project ID** — Optional UUID to associate meetings with a project
-
-## Technical Details
-
-- **Manifest V3** — Uses modern Chrome extension architecture
-- **Tab Capture API** — Records audio directly from the browser tab
-- **Offscreen Document** — Keeps recording alive when popup is closed
-- **Audio Format** — WebM/Opus (small file size, high quality)
-- **Upload** — Multipart form data to `/api/meetings/upload`
-
-## Architecture
+## How It Works
 
 ```
-popup.js  →  background.js  →  offscreen.js
-(UI)          (orchestrator)     (recorder + uploader)
+Tab Audio → chrome.tabCapture → MediaRecorder (webm/opus)
+                                      ↓
+                                Stop Recording
+                                      ↓
+                            POST /api/meetings/upload
+                                      ↓
+                        OpsHub: Whisper → AI → Action Items
 ```
 
-1. Popup sends start/stop commands to background service worker
-2. Background obtains tab capture stream ID and creates offscreen document
-3. Offscreen document handles MediaRecorder and API upload
-4. State updates flow back: offscreen → background → popup
+### Technical Details
 
-## File Structure
+- **Manifest V3** with offscreen document for recording
+- **MediaRecorder API** with `audio/webm;codecs=opus` codec
+- Audio captured via `chrome.tabCapture.getMediaStreamId()`
+- Recording happens in an offscreen document (required since service workers can't use MediaRecorder)
+- Settings stored in `chrome.storage.sync` (synced across Chrome installations)
+
+## Files
 
 ```
 chrome-extension/
-├── manifest.json        # Extension manifest (V3)
-├── background.js        # Service worker (orchestration)
-├── offscreen.html       # Offscreen document shell
-├── offscreen.js         # Audio recording + upload logic
-├── popup.html           # Extension popup UI
-├── popup.js             # Popup state management
-├── popup.css            # Dark theme styles
-├── icons/
-│   ├── icon16.png       # Toolbar icon
-│   ├── icon48.png       # Extensions page icon
-│   ├── icon128.png      # Chrome Web Store icon
-│   └── generate-icons.js # Icon generator script
-└── README.md
+├── manifest.json          # Extension manifest (V3)
+├── background.js          # Service worker — manages state + badge
+├── offscreen.html/js      # Offscreen doc — actual MediaRecorder
+├── popup.html/css/js      # Popup UI — controls + upload
+├── options.html/js        # Settings page
+├── icons/                 # Extension icons (16/48/128px)
+└── README.md              # This file
+```
+
+## API Integration
+
+The extension uploads to:
+
+```
+POST {apiUrl}/api/meetings/upload
+Headers:
+  X-Quint-Key: {apiKey}
+Body (multipart/form-data):
+  audio: <file.webm>
+  title: "Meeting DD-MM-YYYY"
+  language: "nl"
+  projectId: <optional>
+```
+
+Projects are fetched from:
+```
+GET {apiUrl}/api/projects
+Headers:
+  X-Quint-Key: {apiKey}
 ```
 
 ## Requirements
 
-- Chrome 116+ (for Manifest V3 tabCapture support)
-- Tab must be active when starting recording
-- No build tools needed — plain HTML/JS/CSS
+- Chrome 116+ (for offscreen document API)
+- Valid OpsHub API key
+
+## Troubleshooting
+
+**"API key not configured"**
+→ Click Settings and enter your API key
+
+**Recording doesn't start**
+→ Make sure you're on a regular webpage (not chrome:// pages)
+→ Check that the tab has audio playing
+
+**Upload fails**
+→ Verify your API URL and key in Settings
+→ Check that the OpsHub server is reachable
+→ Maximum file size is 500MB
+
+**No audio in recording**
+→ Ensure the meeting/tab is actually producing audio
+→ Try unmuting the tab if it's muted

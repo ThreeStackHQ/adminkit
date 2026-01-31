@@ -1,194 +1,165 @@
 /**
- * CodeVier Meeting Recorder - Background Service Worker
+ * OpsHub Meeting Recorder — Background Service Worker
  * 
- * Orchestrates tab audio capture via offscreen document.
- * Flow: popup → background → offscreen (recording + upload)
+ * Manages recording state, badge updates, and coordinates between
+ * the popup UI and the offscreen document that does actual recording.
  */
 
-// ── State ──────────────────────────────────────────────
+// ── State ──────────────────────────────────────────────────────────────────────
 let recordingState = {
   isRecording: false,
   tabId: null,
+  tabTitle: '',
   startTime: null,
-  title: '',
-  language: 'nl',
-  projectId: '',
-  lastError: null,
-  lastMeeting: null
+  streamId: null
 };
 
-// ── Offscreen Document Management ──────────────────────
+// ── Badge helpers ──────────────────────────────────────────────────────────────
+function setBadgeRecording() {
+  chrome.action.setBadgeText({ text: 'REC' });
+  chrome.action.setBadgeBackgroundColor({ color: '#e53935' });
+}
+
+function clearBadge() {
+  chrome.action.setBadgeText({ text: '' });
+}
+
+// ── Offscreen document management ──────────────────────────────────────────────
 async function ensureOffscreenDocument() {
-  const contexts = await chrome.runtime.getContexts({
-    contextTypes: ['OFFSCREEN_DOCUMENT']
+  const existingContexts = await chrome.runtime.getContexts({
+    contextTypes: ['OFFSCREEN_DOCUMENT'],
+    documentUrls: [chrome.runtime.getURL('offscreen.html')]
   });
-  if (contexts.length > 0) return;
+  if (existingContexts.length > 0) return;
 
   await chrome.offscreen.createDocument({
     url: 'offscreen.html',
-    reasons: ['USER_MEDIA', 'AUDIO_PLAYBACK'],
-    justification: 'Recording tab audio for meeting transcription'
+    reasons: ['USER_MEDIA'],
+    justification: 'Recording tab audio via MediaRecorder'
   });
 }
 
 async function closeOffscreenDocument() {
-  try {
-    const contexts = await chrome.runtime.getContexts({
-      contextTypes: ['OFFSCREEN_DOCUMENT']
-    });
-    if (contexts.length > 0) {
-      await chrome.offscreen.closeDocument();
-    }
-  } catch (e) {
-    // Already closed
+  const existingContexts = await chrome.runtime.getContexts({
+    contextTypes: ['OFFSCREEN_DOCUMENT'],
+    documentUrls: [chrome.runtime.getURL('offscreen.html')]
+  });
+  if (existingContexts.length > 0) {
+    await chrome.offscreen.closeDocument();
   }
 }
 
-// ── Message Handling ───────────────────────────────────
+// ── Message handler ────────────────────────────────────────────────────────────
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   switch (message.type) {
+    case 'get-state':
+      sendResponse({ ...recordingState });
+      return false;
+
     case 'start-recording':
-      handleStartRecording(message).then(sendResponse);
-      return true;
+      handleStartRecording(message)
+        .then(result => sendResponse(result))
+        .catch(err => sendResponse({ success: false, error: err.message }));
+      return true; // async
 
     case 'stop-recording':
-      handleStopRecording().then(sendResponse);
-      return true;
+      handleStopRecording()
+        .then(result => sendResponse(result))
+        .catch(err => sendResponse({ success: false, error: err.message }));
+      return true; // async
 
-    case 'retry-upload':
-      forwardToOffscreen({ type: 'offscreen-retry-upload' });
+    case 'recording-stopped':
+      // Offscreen doc signals recording has stopped and audio is ready
+      recordingState.isRecording = false;
+      recordingState.tabId = null;
+      recordingState.startTime = null;
+      recordingState.streamId = null;
+      clearBadge();
+      // Forward to popup if open
+      chrome.runtime.sendMessage({
+        type: 'recording-data-ready',
+        audioBase64: message.audioBase64,
+        mimeType: message.mimeType
+      }).catch(() => { /* popup might be closed */ });
       sendResponse({ success: true });
-      return false;
-
-    case 'get-state':
-      sendResponse({
-        ...recordingState,
-        state: recordingState.isRecording ? 'recording' : 'idle'
-      });
-      return false;
-
-    // ── Messages from offscreen document ───
-    case 'recording-started':
-      recordingState.isRecording = true;
-      recordingState.startTime = Date.now();
-      recordingState.lastError = null;
-      broadcastToPopup({ type: 'state-update', state: 'recording', startTime: recordingState.startTime });
-      sendResponse({ success: true });
-      return false;
-
-    case 'audio-level':
-      broadcastToPopup({ type: 'audio-level-update', level: message.level });
-      return false;
-
-    case 'upload-progress':
-      broadcastToPopup({ type: 'upload-progress', progress: message.progress });
       return false;
 
     case 'upload-complete':
-      recordingState.isRecording = false;
-      recordingState.startTime = null;
-      recordingState.tabId = null;
-      recordingState.lastMeeting = message.meeting;
-      recordingState.lastError = null;
-      broadcastToPopup({ type: 'state-update', state: 'done', meeting: message.meeting });
-      closeOffscreenDocument();
+      // Forward upload result to popup
+      chrome.runtime.sendMessage({
+        type: 'upload-result',
+        success: message.success,
+        error: message.error,
+        meetingId: message.meetingId
+      }).catch(() => {});
       sendResponse({ success: true });
-      return false;
-
-    case 'upload-error':
-      recordingState.isRecording = false;
-      recordingState.startTime = null;
-      recordingState.lastError = message.error;
-      broadcastToPopup({ type: 'state-update', state: 'error', error: message.error });
-      sendResponse({ success: true });
-      return false;
-
-    case 'recording-error':
-      recordingState.isRecording = false;
-      recordingState.startTime = null;
-      recordingState.tabId = null;
-      recordingState.lastError = message.error;
-      broadcastToPopup({ type: 'state-update', state: 'error', error: message.error });
-      closeOffscreenDocument();
-      sendResponse({ success: true });
-      return false;
-
-    case 'uploading':
-      broadcastToPopup({ type: 'state-update', state: 'uploading' });
       return false;
   }
 });
 
-// ── Start Recording ────────────────────────────────────
+// ── Start recording flow ───────────────────────────────────────────────────────
 async function handleStartRecording(message) {
-  try {
-    // Get the active tab
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab) throw new Error('No active tab found');
-
-    recordingState.tabId = tab.id;
-    recordingState.title = message.title || `Meeting ${new Date().toLocaleDateString('nl-NL')}`;
-    recordingState.language = message.language || 'nl';
-    recordingState.projectId = message.projectId || '';
-    recordingState.lastError = null;
-    recordingState.lastMeeting = null;
-
-    // Get a media stream ID for the active tab
-    const streamId = await chrome.tabCapture.getMediaStreamId({
-      targetTabId: tab.id
-    });
-
-    // Ensure offscreen document exists
-    await ensureOffscreenDocument();
-
-    // Get settings for the offscreen document
-    const settings = await chrome.storage.local.get(['apiUrl', 'defaultLanguage']);
-
-    // Tell offscreen document to start recording
-    forwardToOffscreen({
-      type: 'offscreen-start-recording',
-      streamId: streamId,
-      title: recordingState.title,
-      language: recordingState.language || settings.defaultLanguage || 'nl',
-      projectId: recordingState.projectId,
-      apiUrl: settings.apiUrl || 'https://api.codevier.com'
-    });
-
-    return { success: true };
-  } catch (error) {
-    recordingState.isRecording = false;
-    recordingState.tabId = null;
-    return { success: false, error: error.message };
+  if (recordingState.isRecording) {
+    return { success: false, error: 'Already recording' };
   }
+
+  const tabId = message.tabId;
+  const tabTitle = message.tabTitle || 'Unknown Tab';
+
+  // Get a stream ID for the tab
+  const streamId = await new Promise((resolve, reject) => {
+    chrome.tabCapture.getMediaStreamId({ targetTabId: tabId }, (id) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+      } else {
+        resolve(id);
+      }
+    });
+  });
+
+  // Ensure offscreen document exists
+  await ensureOffscreenDocument();
+
+  // Tell offscreen document to start recording
+  await chrome.runtime.sendMessage({
+    type: 'offscreen-start-recording',
+    streamId: streamId,
+    tabId: tabId
+  });
+
+  // Update state
+  recordingState.isRecording = true;
+  recordingState.tabId = tabId;
+  recordingState.tabTitle = tabTitle;
+  recordingState.startTime = Date.now();
+  recordingState.streamId = streamId;
+
+  setBadgeRecording();
+
+  return { success: true, startTime: recordingState.startTime };
 }
 
-// ── Stop Recording ─────────────────────────────────────
+// ── Stop recording flow ────────────────────────────────────────────────────────
 async function handleStopRecording() {
-  try {
-    forwardToOffscreen({ type: 'offscreen-stop-recording' });
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
+  if (!recordingState.isRecording) {
+    return { success: false, error: 'Not recording' };
   }
-}
 
-// ── Utilities ──────────────────────────────────────────
-function broadcastToPopup(message) {
-  chrome.runtime.sendMessage(message).catch(() => {
-    // Popup is closed, that's fine
+  // Tell offscreen document to stop
+  await chrome.runtime.sendMessage({
+    type: 'offscreen-stop-recording'
   });
+
+  return { success: true };
 }
 
-function forwardToOffscreen(message) {
-  chrome.runtime.sendMessage(message).catch(() => {
-    // Offscreen document might not be ready yet
-  });
-}
-
-// ── Tab Close Detection ────────────────────────────────
+// ── Cleanup on tab close ───────────────────────────────────────────────────────
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (tabId === recordingState.tabId && recordingState.isRecording) {
-    console.log('[background] Recorded tab was closed, stopping recording');
-    handleStopRecording();
+  if (recordingState.isRecording && recordingState.tabId === tabId) {
+    handleStopRecording().catch(console.error);
   }
 });
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+clearBadge();
+console.log('[OpsHub Recorder] Background service worker loaded');
