@@ -53,6 +53,21 @@ interface PrReview {
 
 const QUINT_UUID = 'a831cd23-d448-4989-afed-f9b7688a2056'
 
+interface QueueItem {
+  taskId: string
+  addedAt: string
+  status: 'queued' | 'processing' | 'done' | 'failed'
+  error?: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+interface QueueState {
+  items: QueueItem[]
+  isProcessing: boolean
+  currentTaskId: string | null
+}
+
 const statusLabels: Record<QuintState['status'], string> = {
   idle: 'Online — beschikbaar',
   thinking: 'Denkt na...',
@@ -201,6 +216,90 @@ function FailedTasksAlert({
         </span>
         Retry All
       </button>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Coding Queue
+// ============================================
+
+function CodingQueue({ queue, tasks: allTasks }: { queue: QueueState; tasks: QuintTask[] }) {
+  const activeItems = queue.items.filter(q => q.status === 'queued' || q.status === 'processing')
+  const recentItems = queue.items.filter(q => q.status === 'done' || q.status === 'failed').slice(0, 3)
+
+  if (activeItems.length === 0 && recentItems.length === 0) {
+    return null
+  }
+
+  function getTaskTitle(taskId: string): string {
+    const task = allTasks.find(t => t.id === taskId)
+    return task ? `${task.displayId || ''} ${task.title}`.trim() : taskId.substring(0, 8)
+  }
+
+  return (
+    <div className="bg-[#141414] border border-white/[0.08] rounded-xl overflow-hidden">
+      <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-3">
+        <span className="material-symbols-outlined text-cyan-400 text-[20px]">queue</span>
+        <h3 className="text-sm font-semibold text-white">Coding Queue</h3>
+        {activeItems.length > 0 && (
+          <span className="bg-cyan-500/10 text-cyan-400 px-1.5 py-0.5 rounded text-xs border border-cyan-500/20 font-medium">
+            {activeItems.length} in queue
+          </span>
+        )}
+      </div>
+      <div className="divide-y divide-white/[0.06]">
+        {activeItems.map((item, idx) => (
+          <div key={item.taskId} className="flex items-center gap-3 px-4 py-3">
+            <div className="shrink-0 flex items-center justify-center w-6">
+              {item.status === 'processing' ? (
+                <div className="size-4 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <span className="text-xs font-mono text-slate-600">#{idx + 1}</span>
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <span className="text-sm text-slate-200 truncate block">
+                {getTaskTitle(item.taskId)}
+              </span>
+              <span className="text-[10px] text-slate-600">
+                {item.status === 'processing' ? `Bezig sinds ${timeAgo(item.startedAt || item.addedAt)}` : `Wacht sinds ${timeAgo(item.addedAt)}`}
+              </span>
+            </div>
+            <span className={cn(
+              'text-[10px] px-2 py-0.5 rounded-full border font-medium',
+              item.status === 'processing'
+                ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
+                : 'bg-white/5 border-white/10 text-slate-500'
+            )}>
+              {item.status === 'processing' ? '⚡ coding' : '⏳ queued'}
+            </span>
+          </div>
+        ))}
+        {recentItems.map((item) => (
+          <div key={item.taskId} className="flex items-center gap-3 px-4 py-2 opacity-50">
+            <div className="shrink-0 flex items-center justify-center w-6">
+              <span className={cn(
+                'material-symbols-outlined text-[16px]',
+                item.status === 'done' ? 'text-green-400' : 'text-red-400'
+              )}>
+                {item.status === 'done' ? 'check_circle' : 'error'}
+              </span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <span className="text-sm text-slate-400 truncate block">
+                {getTaskTitle(item.taskId)}
+              </span>
+              {item.error && (
+                <span className="text-[10px] text-red-400/70 truncate block">{item.error}</span>
+              )}
+            </div>
+            <span className="text-[10px] text-slate-600">
+              {item.finishedAt ? timeAgo(item.finishedAt) : ''}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
@@ -526,8 +625,15 @@ export default function QuintDashboard() {
   const [retrying, setRetrying] = useState<Set<string>>(new Set())
   const [reReviewing, setReReviewing] = useState<Set<string>>(new Set())
   const [activeTab, setActiveTab] = useState<'all' | 'active' | 'done'>('all')
+  const [queue, setQueue] = useState<QueueState>({ items: [], isProcessing: false, currentTaskId: null })
 
   // Load data
+  const loadQueue = useCallback(() => {
+    apiFetch<QueueState>('/api/quint/queue')
+      .then(setQueue)
+      .catch(console.error)
+  }, [])
+
   const loadTasks = useCallback(() => {
     apiFetch<QuintTask[]>(`/api/quint/tasks?assigneeId=${QUINT_UUID}`)
       .then(setTasks)
@@ -553,27 +659,31 @@ export default function QuintDashboard() {
     loadTasks()
     loadActivities()
     loadReviews()
-  }, [loadTasks, loadActivities, loadReviews])
+    loadQueue()
+  }, [loadTasks, loadActivities, loadReviews, loadQueue])
 
-  // Auto-refresh every 30 seconds
+  // Auto-refresh every 30 seconds (queue faster: 10s)
   useEffect(() => {
     const interval = setInterval(() => {
       loadTasks()
       loadActivities()
       loadReviews()
+      loadQueue()
     }, 30000)
-    return () => clearInterval(interval)
-  }, [loadTasks, loadActivities, loadReviews])
+    const queueInterval = setInterval(loadQueue, 10000)
+    return () => { clearInterval(interval); clearInterval(queueInterval) }
+  }, [loadTasks, loadActivities, loadReviews, loadQueue])
 
   // Retry a task
   const handleRetry = useCallback(async (taskId: string) => {
     setRetrying(prev => new Set(prev).add(taskId))
     try {
       await apiFetch(`/api/quint/tasks/${taskId}/retry`, { method: 'POST' })
-      // Reload tasks and activities
+      // Reload tasks, activities and queue
       setTimeout(() => {
         loadTasks()
         loadActivities()
+        loadQueue()
       }, 1000)
     } catch (err) {
       console.error('Retry failed:', err)
@@ -659,7 +769,7 @@ export default function QuintDashboard() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => { loadTasks(); loadActivities(); loadReviews() }}
+            onClick={() => { loadTasks(); loadActivities(); loadReviews(); loadQueue() }}
             className="flex items-center gap-2 h-8 px-3 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-medium transition-all border border-white/[0.08]"
           >
             <span className="material-symbols-outlined text-[16px]">refresh</span>
@@ -700,6 +810,9 @@ export default function QuintDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Coding Queue */}
+      <CodingQueue queue={queue} tasks={tasks} />
 
       {/* Main Content: Tasks + Activity & Reviews */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
