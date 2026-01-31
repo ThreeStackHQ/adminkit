@@ -370,6 +370,9 @@ quintRouter.post('/projects', async (req, res) => {
       } as any)
       .returning()
 
+    // Emit event for realtime dashboard updates
+    eventBus.emit('projects', { action: 'created', project: created })
+
     // Log activity
     db.insert(activityLog)
       .values({
@@ -425,6 +428,9 @@ quintRouter.patch('/projects/:id', async (req, res) => {
       return res.status(404).json({ error: 'Project not found' })
     }
 
+    // Emit event for realtime dashboard updates
+    eventBus.emit('projects', { action: 'updated', project: updated })
+
     // Log activity
     db.insert(activityLog)
       .values({
@@ -455,6 +461,9 @@ quintRouter.delete('/projects/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: 'Project not found' })
     }
+
+    // Emit event for realtime dashboard updates
+    eventBus.emit('projects', { action: 'deleted', project: deleted })
 
     // Log activity
     db.insert(activityLog)
@@ -585,6 +594,9 @@ quintRouter.post('/epics', async (req, res) => {
       } as any)
       .catch(() => {})
 
+    // Emit event for realtime dashboard updates
+    eventBus.emit('epics', { action: 'created', epic: created })
+
     // Sync to GitHub milestone
     githubSync.syncEpicCreated(created.id).catch(() => {})
 
@@ -621,6 +633,9 @@ quintRouter.patch('/epics/:id', async (req, res) => {
     if (!updated) {
       return res.status(404).json({ error: 'Epic not found' })
     }
+
+    // Emit event for realtime dashboard updates
+    eventBus.emit('epics', { action: 'updated', epic: updated })
 
     // Log activity
     db.insert(activityLog)
@@ -664,6 +679,9 @@ quintRouter.delete('/epics/:id', async (req, res) => {
       return res.status(404).json({ error: 'Epic not found' })
     }
 
+    // Emit event for realtime dashboard updates
+    eventBus.emit('epics', { action: 'deleted', epic: deleted })
+
     // Log activity
     db.insert(activityLog)
       .values({
@@ -694,6 +712,9 @@ quintRouter.delete('/tasks/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ error: 'Task not found' })
     }
+
+    // Emit event for realtime dashboard updates
+    eventBus.emit('tasks', { action: 'deleted', task: deleted })
 
     db.insert(activityLog)
       .values({
@@ -871,6 +892,9 @@ quintRouter.post('/tasks', async (req, res) => {
       .then(() => {})
       .catch(() => {})
 
+    // Emit event for realtime dashboard updates
+    eventBus.emit('tasks', { action: 'created', task: newTask })
+
     // Sync to GitHub issue
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
@@ -930,6 +954,9 @@ quintRouter.patch('/tasks/:id', async (req, res) => {
       } as any)
       .then(() => {})
       .catch(() => {})
+
+    // Emit event for realtime dashboard updates
+    eventBus.emit('tasks', { action: 'updated', task: updated })
 
     // Sync to GitHub issue
     githubSync.syncTaskUpdated(id, validation.data).catch(() => {})
