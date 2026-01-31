@@ -1,4 +1,4 @@
-import { checkAndTriggerCodingForNewTask } from '../services/quintCodingTrigger.js';
+import { checkAndTriggerCodingForNewTask, checkAndTriggerCoding } from '../services/quintCodingTrigger.js';
 import { Router } from 'express'
 import { db, tasks, projects, epics, bugReports } from '../db/index.js'
 import { eq } from 'drizzle-orm'
@@ -188,6 +188,13 @@ tasksRouter.patch('/:id', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
+    // Fetch previous assignee before updating (needed for coding trigger)
+    let previousAssigneeId: string | null = null
+    if (validation.data.assigneeId !== undefined) {
+      const existing = await db.query.tasks.findFirst({ where: eq(tasks.id, id) })
+      previousAssigneeId = existing?.assigneeId ?? null
+    }
+
     const updateData: any = { ...validation.data }
     updateData.updatedAt = new Date()
 
@@ -199,6 +206,11 @@ tasksRouter.patch('/:id', async (req, res) => {
 
     if (!updated) {
       return res.status(404).json({ error: 'Task not found' })
+    }
+
+    // Check if assignment changed to Quint → trigger auto-coding
+    if (validation.data.assigneeId !== undefined) {
+      checkAndTriggerCoding(id, validation.data, previousAssigneeId)
     }
 
     // Emit to live dashboard
