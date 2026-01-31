@@ -1,7 +1,7 @@
 import { db } from '../db/index.js'
 import { bugReports, projects, tasks } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
-import { dmReporter, formatReportNumber, DM_MESSAGES } from './discordDm.js'
+import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportApprovalEmbed } from './discordDm.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 
 const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
@@ -28,6 +28,16 @@ export async function approveReport(reportId: string, approverId: string) {
   
   // Send DM (async, don't wait)
   dmReporter(updated.reporterDiscordId, dmMessage).catch(console.error)
+
+  // Update the original Discord embed (remove buttons, show approved status)
+  // This syncs the web platform approval back to the Discord message
+  updateReportApprovalEmbed({
+    discordMessageId: (updated as any).discordMessageId,
+    discordChannelId: (updated as any).discordChannelId,
+    type: updatedReportType,
+    reportNumber: updated.reportNumber!,
+    displayId: (updated as any).displayId,
+  }, 'approved', approverId).catch(console.error)
 
   // Get project info
   const project = updated.projectId
@@ -81,6 +91,15 @@ export async function rejectReport(reportId: string, rejecterId: string, reason?
   
   // Send DM (async, don't wait)
   dmReporter(updated.reporterDiscordId, dmMessage).catch(console.error)
+
+  // Update the original Discord embed (remove buttons, show rejected status)
+  updateReportApprovalEmbed({
+    discordMessageId: (updated as any).discordMessageId,
+    discordChannelId: (updated as any).discordChannelId,
+    type: updatedReportType,
+    reportNumber: updated.reportNumber!,
+    displayId: (updated as any).displayId,
+  }, 'rejected', rejecterId).catch(console.error)
 
   return updated
 }

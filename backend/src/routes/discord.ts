@@ -390,9 +390,10 @@ router.post('/interactions', async (req, res) => {
             
             const msg = await resp.json() as any
             if (msg.id) {
-              // Store the message ID on the report for threading
+              // Store the message ID and channel ID on the report for threading + later edits from web platform
+              const channelId = msg.channel_id || interaction.channel_id || interaction.channel?.id || null
               await db.update(bugReports)
-                .set({ discordMessageId: msg.id } as any)
+                .set({ discordMessageId: msg.id, discordChannelId: channelId } as any)
                 .where(eq(bugReports.id, report.id))
             }
           } catch (e: any) {
