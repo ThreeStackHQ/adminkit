@@ -14,6 +14,7 @@ import { eventBus } from '../services/eventBus.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { notifyQuint } from '../services/quintNotifier.js'
 import { sendToQuint } from '../routes/chat.js'
+import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 
 
 // Helper to get GitHub token (reusable)
@@ -86,7 +87,7 @@ async function githubAPI(method: string, path: string, body?: any): Promise<any>
 /**
  * Find the OpsHub task linked to a PR (by branch name pattern: feat/CV-T6-...)
  */
-async function findTaskForPR(prTitle: string, prBranch: string, repoFullName: string): Promise<any | null> {
+export async function findTaskForPR(prTitle: string, prBranch: string, repoFullName: string): Promise<any | null> {
   // Try to extract task display ID from branch name (feat/cv-t6-...) or PR title (CV-T6: ...)
   const patterns = [
     /([A-Z]{2,4}-T\d+)/i,  // CV-T6, SM-T3, etc
@@ -269,6 +270,13 @@ async function handleChangesRequested(repo: any, pr: any, reviewer: string, prAu
       eventBus.emit('tasks', { action: 'updated', task: { ...task, status: 'in_progress' } })
     }
 
+    // Set Quint status to coding (fix mode)
+    setQuintStatus({
+      status: 'coding',
+      platform: 'opshub',
+      activity: `Fixing PR #${pr.number}: ${pr.title}`,
+    })
+
     try {
       // Fetch PR review comments for context
       const reviews = await githubAPI('GET', `/repos/${owner}/${repoName}/pulls/${pr.number}/reviews`)
@@ -317,6 +325,30 @@ async function handleChangesRequested(repo: any, pr: any, reviewer: string, prAu
       const response = await sendToQuint(fixPrompt, sessionKey, CODING_TIMEOUT)
       console.log(`[PRLifecycle] Quint responded to fix request (${response.length} chars)`)
 
+      // After fix: set task back to review (Quint pushed new commits → PR updated)
+      if (task) {
+        await pool.query(
+          `UPDATE tasks SET status = 'review', updated_at = NOW() WHERE id = $1`,
+          [task.id]
+        )
+        eventBus.emit('tasks', { action: 'updated', task: { ...task, status: 'review' } })
+        console.log(`[PRLifecycle] Task ${task.display_id} → review (fix pushed)`)
+      }
+
+      // Log the fix
+      if (project) {
+        await db.insert(activityLog).values({
+          projectId: project.id,
+          action: 'quint.coding.fix_completed',
+          details: { prNumber: pr.number, prTitle: pr.title, taskDisplayId: task?.display_id },
+        } as any).catch(() => {})
+      }
+
+      discordNotifier.notifyQuintLog(
+        `🔧 Fix pushed: PR #${pr.number} ${pr.title}`,
+        `Quint addressed review feedback from ${reviewer}${task ? ` | Task ${task.display_id} → review` : ''}`
+      ).catch(() => {})
+
     } catch (err: any) {
       console.error(`[PRLifecycle] Auto-fix coding failed:`, err.message)
       // Still notify Quint as fallback
@@ -330,6 +362,9 @@ async function handleChangesRequested(repo: any, pr: any, reviewer: string, prAu
         url: pr.html_url,
       }).catch(() => {})
     }
+
+    // Reset Quint status
+    setQuintStatusWithReset({ status: 'idle', platform: null, activity: '' }, 15_000)
   } else {
     // Human author — notify via OpsHub
     if (project) {

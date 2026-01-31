@@ -5,8 +5,9 @@ import crypto from 'crypto'
 import * as githubService from '../services/githubService.js'
 import { setSyncingFromWebhook } from '../services/githubSync.js'
 import { notifyQuint } from '../services/quintNotifier.js'
-import { handleReviewAction } from '../services/prLifecycle.js'
+import { handleReviewAction, findTaskForPR } from '../services/prLifecycle.js'
 import { handlePRForReview } from '../services/prReviewAgent.js'
+import { eventBus } from '../services/eventBus.js'
 
 export const githubRouter = Router()
 
@@ -413,6 +414,19 @@ async function handlePullRequestEvent(payload: any) {
     handlePRForReview(payload).catch((err) => {
       console.error(`[PRReview] Error triggering review for PR #${pull_request.number}:`, err.message)
     })
+  }
+
+  // On synchronize (new commits pushed): update linked task to 'review' if it's in_progress
+  // This handles the case where Quint pushes a fix after changes_requested
+  if (action === 'synchronize') {
+    const prBranch = pull_request.head?.ref || ''
+    findTaskForPR(pull_request.title, prBranch, repository.full_name).then(async (task) => {
+      if (task && task.status === 'in_progress') {
+        await db.update(tasks).set({ status: 'review', updatedAt: new Date() } as any).where(eq(tasks.id, task.id))
+        eventBus.emit('tasks', { action: 'updated', task: { ...task, status: 'review' } })
+        console.log(`[GitHub] Task ${task.display_id} → review (new commits on PR #${pull_request.number})`)
+      }
+    }).catch(() => {})
   }
 
   // Notify Quint about relevant PR events
