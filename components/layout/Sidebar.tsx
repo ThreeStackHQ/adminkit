@@ -32,7 +32,12 @@ const settingsNav: NavItem[] = [
   { name: 'Settings', href: '/settings', icon: 'settings' },
 ]
 
-export function Sidebar() {
+interface SidebarProps {
+  open?: boolean
+  onClose?: () => void
+}
+
+export function Sidebar({ open = false, onClose }: SidebarProps) {
   const pathname = usePathname()
   const [pendingReportsCount, setPendingReportsCount] = useState(0)
   const [unreadNotifCount, setUnreadNotifCount] = useState(0)
@@ -55,20 +60,56 @@ export function Sidebar() {
     return () => clearInterval(interval)
   }, [])
 
+  // Close sidebar on route change (mobile)
+  useEffect(() => {
+    if (open && onClose) {
+      onClose()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+
   return (
-    <aside className="w-56 h-full bg-[#1a1a1a]/80 backdrop-blur-xl border-r border-white/[0.08] flex flex-col shrink-0 z-30 transition-all duration-300">
-      {/* Logo */}
-      <div className="h-16 flex items-center px-6 border-b border-white/[0.08]">
-        <div className="flex items-center gap-3">
-          <img src="/codevier-logo.png" alt="CodeVier" className="size-9 rounded-lg shadow-[0_0_10px_rgba(60,131,246,0.2)]" />
-          <div className="flex flex-col">
-            <h1 className="text-white text-base font-bold leading-none tracking-tight">
-              CodeVier
-            </h1>
-            <p className="text-slate-400 text-xs font-medium mt-1">Ops Hub</p>
+    <>
+      {/* Backdrop overlay — mobile only */}
+      {open && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={cn(
+          // Base styles
+          'w-56 h-full bg-[#1a1a1a]/80 backdrop-blur-xl border-r border-white/[0.08] flex flex-col shrink-0',
+          // Desktop: static in flex flow, always visible
+          'lg:relative lg:translate-x-0 lg:z-30',
+          // Mobile: fixed drawer with slide animation
+          'max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:transition-transform max-lg:duration-300 max-lg:ease-in-out',
+          open ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full'
+        )}
+      >
+        {/* Logo + mobile close button */}
+        <div className="h-16 flex items-center px-6 border-b border-white/[0.08]">
+          <div className="flex items-center gap-3 flex-1">
+            <img src="/codevier-logo.png" alt="CodeVier" className="size-9 rounded-lg shadow-[0_0_10px_rgba(60,131,246,0.2)]" />
+            <div className="flex flex-col">
+              <h1 className="text-white text-base font-bold leading-none tracking-tight">
+                CodeVier
+              </h1>
+              <p className="text-slate-400 text-xs font-medium mt-1">Ops Hub</p>
+            </div>
           </div>
+          {/* Close button — mobile only */}
+          <button
+            onClick={onClose}
+            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+            aria-label="Close sidebar"
+          >
+            <span className="material-symbols-outlined text-xl">close</span>
+          </button>
         </div>
-      </div>
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-6 px-3 flex flex-col gap-1">
@@ -162,5 +203,6 @@ export function Sidebar() {
         </div>
       </div>
     </aside>
+    </>
   )
 }

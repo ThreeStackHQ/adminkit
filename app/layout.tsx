@@ -28,7 +28,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className={`${inter.className} h-screen overflow-hidden flex selection:bg-primary/30`}>
+      <body className={`${inter.className} h-screen overflow-hidden flex selection:bg-primary/30 touch-manipulation`}>
         <AuthGate>
           <AppShell>{children}</AppShell>
         </AuthGate>

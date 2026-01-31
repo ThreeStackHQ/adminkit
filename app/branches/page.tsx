@@ -108,10 +108,10 @@ function BranchCard({ branch }: { branch: Branch }) {
 
   return (
     <div className={cn(
-      'bg-[#141414] border rounded-xl p-4 transition-all hover:border-white/[0.12]',
+      'bg-[#141414] border rounded-xl p-3 sm:p-4 transition-all hover:border-white/[0.12]',
       branch.isDefault ? 'border-primary/30' : 'border-white/[0.08]'
     )}>
-      <div className="flex items-start gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4">
         {/* Branch info */}
         <div className="flex-1 min-w-0">
           {/* Top row: name + badges */}
@@ -121,7 +121,7 @@ function BranchCard({ branch }: { branch: Branch }) {
                 star
               </span>
             )}
-            <span className="font-mono text-sm text-white font-medium truncate max-w-[300px]" title={branch.name}>
+            <span className="font-mono text-sm text-white font-medium truncate max-w-[200px] sm:max-w-[300px]" title={branch.name}>
               {branch.name}
             </span>
             <StatusBadge status={branch.status} />
@@ -206,7 +206,7 @@ function BranchCard({ branch }: { branch: Branch }) {
         </div>
 
         {/* Quick actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
           {!branch.prNumber && !branch.isDefault && newPRUrl && (
             <a
               href={newPRUrl}
@@ -344,13 +344,13 @@ export default function BranchesPage() {
     : branches
 
   return (
-    <div className="flex flex-col gap-6 h-full overflow-y-auto px-6 py-4">
+    <div className="flex flex-col gap-4 sm:gap-6 h-full overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
       {/* Header */}
-      <header className="flex justify-between items-center">
+      <header className="flex flex-wrap justify-between items-center gap-3">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-[28px]">fork_right</span>
-            <h1 className="text-2xl font-bold text-white">Branches</h1>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="material-symbols-outlined text-primary text-[24px] sm:text-[28px]">fork_right</span>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">Branches</h1>
           </div>
           <p className="text-sm text-slate-400">
             Track and manage Git branches across projects
@@ -395,9 +395,9 @@ export default function BranchesPage() {
       )}
 
       {/* Filters Row */}
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
         {/* Status tabs */}
-        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-xl p-1">
+        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-xl p-1 overflow-x-auto">
           {filterTabs.map(filter => (
             <button
               key={filter.id}

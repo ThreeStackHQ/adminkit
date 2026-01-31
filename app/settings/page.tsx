@@ -330,11 +330,11 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-4 sm:gap-6">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-center gap-4">
+      <header className="flex flex-wrap justify-between items-center gap-3 sm:gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">Settings</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Settings</h1>
           <p className="text-sm text-slate-400">
             Configure your account and integrations
           </p>
@@ -342,8 +342,8 @@ export default function SettingsPage() {
       </header>
 
       {/* Tabs */}
-      <div className="border-b border-white/[0.08]">
-        <div className="flex gap-6">
+      <div className="border-b border-white/[0.08] overflow-x-auto">
+        <div className="flex gap-4 sm:gap-6">
           {tabs.map((tab) => (
             <button
               key={tab}

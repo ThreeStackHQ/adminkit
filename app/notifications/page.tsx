@@ -113,10 +113,10 @@ export default function NotificationsPage() {
   return (
     <div className="max-w-3xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-white flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-3xl">notifications</span>
+          <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2 sm:gap-3">
+            <span className="material-symbols-outlined text-primary text-2xl sm:text-3xl">notifications</span>
             Meldingen
           </h1>
           <p className="text-slate-400 text-sm mt-1">
@@ -126,7 +126,7 @@ export default function NotificationsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {/* Filter tabs */}
           <div className="flex bg-white/[0.04] rounded-lg p-0.5 border border-white/[0.06]">
             <button
@@ -190,7 +190,7 @@ export default function NotificationsPage() {
               key={notification.id}
               onClick={() => markAsRead(notification)}
               className={cn(
-                'w-full text-left p-5 rounded-xl border transition-all duration-200 group',
+                'w-full text-left p-3 sm:p-5 rounded-xl border transition-all duration-200 group',
                 notification.read
                   ? 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.04]'
                   : `${typeBg[notification.type] || typeBg.info} hover:brightness-110`

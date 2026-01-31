@@ -157,7 +157,7 @@ export default function ApiKeysPage() {
   // ── Render ──
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-4 sm:gap-6">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-1.5 text-sm">
         <Link href="/settings" className="text-slate-500 hover:text-white transition-colors">
@@ -172,7 +172,7 @@ export default function ApiKeysPage() {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[24px] text-primary">vpn_key</span>
-            <h1 className="text-2xl font-bold text-white">API Keys</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">API Keys</h1>
           </div>
           <p className="text-sm text-slate-400">
             Manage API keys for QuintCoder and other integrations. Keys authenticate as your user account.
@@ -274,7 +274,7 @@ export default function ApiKeysPage() {
               <h3 className="text-white font-medium">Generate New API Key</h3>
             </div>
           </div>
-          <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1.5">Key Name</label>
               <input
@@ -358,7 +358,7 @@ export default function ApiKeysPage() {
               return (
                 <div
                   key={k.id}
-                  className="px-5 py-4 flex items-center gap-4 hover:bg-white/[0.02] transition-colors group"
+                  className="px-3 py-3 sm:px-5 sm:py-4 flex items-center gap-3 sm:gap-4 hover:bg-white/[0.02] transition-colors group"
                 >
                   {/* Icon */}
                   <div
@@ -413,7 +413,7 @@ export default function ApiKeysPage() {
                   </div>
 
                   {/* Revoke button */}
-                  <div className="flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex-shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={() => handleRevoke(k.id, k.name)}
                       disabled={isRevoking}

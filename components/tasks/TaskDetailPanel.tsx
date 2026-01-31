@@ -129,9 +129,9 @@ export function TaskDetailPanel({
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/40 z-40" onClick={onClose} />
 
-      {/* Panel — offset right when Quint sidebar is open */}
+      {/* Panel — full-screen on mobile, offset right when Quint sidebar is open */}
       <div className={cn(
-        "fixed top-0 h-full w-[480px] max-w-full bg-[#121212] border-l border-white/[0.08] z-50 flex flex-col shadow-2xl animate-slide-in transition-[right] duration-300",
+        "fixed top-0 h-full w-full sm:w-[480px] sm:max-w-full bg-[#121212] border-l border-white/[0.08] z-50 flex flex-col shadow-2xl animate-slide-in transition-[right] duration-300",
         quintOpen ? 'right-80' : 'right-0'
       )}>
         {loading || !task ? (

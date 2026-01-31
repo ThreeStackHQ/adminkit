@@ -205,27 +205,28 @@ export default function MeetingsPage() {
   const expandedMeeting = meetings.find(m => m.id === expandedId)
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-white">Meetings</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Meetings</h1>
           <p className="text-sm text-slate-400 mt-1">Upload audio, transcribeer en genereer taken</p>
         </div>
         <button
           onClick={() => setShowUpload(true)}
-          className="flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-lg font-medium transition-colors"
+          className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 bg-primary hover:bg-primary/90 text-white rounded-lg font-medium transition-colors text-sm sm:text-base"
         >
           <span className="material-symbols-outlined text-lg">upload_file</span>
-          Audio Uploaden
+          <span className="hidden sm:inline">Audio Uploaden</span>
+          <span className="sm:hidden">Upload</span>
         </button>
       </div>
 
       {/* Upload Dialog */}
       {showUpload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setShowUpload(false)}>
-          <div className="bg-[#1a1a1a] border border-white/10 rounded-xl p-6 w-full max-w-lg shadow-2xl" onClick={e => e.stopPropagation()}>
-            <h2 className="text-lg font-bold text-white mb-4">Audio Uploaden</h2>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setShowUpload(false)}>
+          <div className="bg-[#1a1a1a] border border-white/10 rounded-t-xl sm:rounded-xl p-4 sm:p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <h2 className="text-base sm:text-lg font-bold text-white mb-4">Audio Uploaden</h2>
 
             {/* Drop zone */}
             <div
@@ -275,7 +276,7 @@ export default function MeetingsPage() {
             </label>
 
             {/* Language + Project */}
-            <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
               <label className="block">
                 <span className="text-sm text-slate-400">Taal</span>
                 <select
@@ -325,10 +326,10 @@ export default function MeetingsPage() {
 
       {/* Meeting Detail Dialog */}
       {expandedMeeting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setExpandedId(null)}>
-          <div className="bg-[#1a1a1a] border border-white/10 rounded-xl w-full max-w-3xl max-h-[85vh] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setExpandedId(null)}>
+          <div className="bg-[#1a1a1a] border border-white/10 rounded-t-xl sm:rounded-xl w-full max-w-3xl max-h-[90vh] sm:max-h-[85vh] overflow-y-auto shadow-2xl" onClick={e => e.stopPropagation()}>
             {/* Detail Header */}
-            <div className="sticky top-0 bg-[#1a1a1a] border-b border-white/10 p-6 pb-4 z-10">
+            <div className="sticky top-0 bg-[#1a1a1a] border-b border-white/10 p-4 sm:p-6 pb-3 sm:pb-4 z-10">
               <div className="flex items-start justify-between">
                 <div>
                   <h2 className="text-lg font-bold text-white">{expandedMeeting.title}</h2>
@@ -348,7 +349,7 @@ export default function MeetingsPage() {
               </div>
             </div>
 
-            <div className="p-6 space-y-6">
+            <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
               {/* Summary */}
               {expandedMeeting.summary && (
                 <div>
@@ -576,7 +577,7 @@ export default function MeetingsPage() {
             <div
               key={meeting.id}
               onClick={() => setExpandedId(meeting.id)}
-              className="bg-[#1a1a1a]/80 border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.04] cursor-pointer transition-all group"
+              className="bg-[#1a1a1a]/80 border border-white/[0.08] rounded-xl p-3 sm:p-5 hover:bg-white/[0.04] cursor-pointer transition-all group"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4 min-w-0">

@@ -345,9 +345,9 @@ function CommentDialog({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="bg-[#1a1a1a] border border-white/[0.1] rounded-xl p-6 w-full max-w-lg shadow-2xl"
+        className="bg-[#1a1a1a] border border-white/[0.1] rounded-t-xl sm:rounded-xl p-4 sm:p-6 w-full max-w-lg shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-white font-semibold text-lg mb-4">{title}</h3>
@@ -383,9 +383,9 @@ function CommentDialog({
 function ReviewContent({ review }: { review: PrReview }) {
   return (
     <>
-      <div className="px-5 py-4">
-        <div className="p-6 bg-black/30 rounded-xl border border-white/[0.06]">
-          <div className="max-w-none overflow-x-hidden break-words text-slate-300 text-sm leading-relaxed">
+      <div className="px-3 py-3 sm:px-5 sm:py-4">
+        <div className="p-3 sm:p-6 bg-black/30 rounded-xl border border-white/[0.06]">
+          <div className="max-w-none overflow-x-auto break-words text-slate-300 text-sm leading-relaxed">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
               {review.reviewText}
             </ReactMarkdown>
@@ -534,11 +534,11 @@ function GroupedReviewCard({
       {/* Card header — click to expand */}
       <button
         onClick={onToggle}
-        className="w-full text-left px-5 py-4 flex items-center gap-4"
+        className="w-full text-left px-3 py-3 sm:px-5 sm:py-4 flex items-start sm:items-center gap-2 sm:gap-4"
       >
         {/* Expand icon */}
         <span className={cn(
-          'material-symbols-outlined text-[18px] text-slate-500 transition-transform',
+          'material-symbols-outlined text-[18px] text-slate-500 transition-transform mt-0.5 sm:mt-0 shrink-0',
           isExpanded && 'rotate-90'
         )}>
           chevron_right
@@ -546,8 +546,8 @@ function GroupedReviewCard({
 
         {/* PR info */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-3 mb-1">
-            <span className="text-sm font-mono text-primary font-semibold">
+          <div className="flex items-center gap-2 sm:gap-3 mb-1 flex-wrap">
+            <span className="text-sm font-mono text-primary font-semibold shrink-0">
               #{latest.prNumber}
             </span>
             <span className="text-sm text-slate-200 truncate">
@@ -609,7 +609,7 @@ function GroupedReviewCard({
           )}
 
           {/* Action bar */}
-          <div className="px-5 py-3 flex items-center gap-2 flex-wrap border-b border-white/[0.06] bg-white/[0.02]">
+          <div className="px-3 py-2 sm:px-5 sm:py-3 flex items-center gap-1.5 sm:gap-2 flex-wrap border-b border-white/[0.06] bg-white/[0.02]">
             <ActionButton
               icon="check_circle"
               label="Approve"
@@ -819,10 +819,10 @@ export default function ReviewsPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6 h-full px-6 py-4">
+      <div className="flex flex-col gap-4 sm:gap-6 h-full px-4 py-3 sm:px-6 sm:py-4">
         <header className="flex justify-between items-center">
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold text-white">PR Reviews</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">PR Reviews</h1>
             <p className="text-sm text-slate-400">AI-powered code reviews by Quint</p>
           </div>
         </header>
@@ -835,11 +835,11 @@ export default function ReviewsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 h-full overflow-y-auto px-6 py-4">
+    <div className="flex flex-col gap-4 sm:gap-6 h-full overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
       {/* Header */}
       <header className="flex justify-between items-center">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">PR Reviews</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">PR Reviews</h1>
           <p className="text-sm text-slate-400">
             AI-powered code reviews by Quint
           </p>
@@ -850,9 +850,9 @@ export default function ReviewsPage() {
       <StatsBar stats={stats} />
 
       {/* Filters */}
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
         {/* Rating Filter */}
-        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-xl p-1">
+        <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-xl p-1 overflow-x-auto">
           {ratingFilters.map(filter => (
             <button
               key={filter.id}

@@ -47,7 +47,7 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {columns.map((col) => {
           const colTasks = tasks.filter((t) => t.status === col.key).slice(0, 5)
           return (
@@ -75,7 +75,7 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
                         key={task.id}
                         onClick={() => router.push(`/tasks?selected=${task.id}`)}
                         className={cn(
-                          'text-left p-3 rounded-lg',
+                          'text-left p-2 sm:p-3 rounded-lg',
                           'bg-white/[0.03] border border-white/[0.06]',
                           'hover:bg-white/[0.06] hover:border-white/[0.1]',
                           'transition-all duration-200',

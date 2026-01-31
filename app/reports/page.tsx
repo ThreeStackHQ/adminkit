@@ -74,9 +74,9 @@ function ReportCard({ report, onApprove, onReject, isProcessing }: {
     : report.description
 
   return (
-    <div className="bg-[#141414] border border-white/[0.08] rounded-lg p-4 hover:border-white/[0.12] transition-colors">
+    <div className="bg-[#141414] border border-white/[0.08] rounded-lg p-3 sm:p-4 hover:border-white/[0.12] transition-colors">
       {/* Header */}
-      <div className="flex items-start justify-between mb-3">
+      <div className="flex items-start justify-between mb-2 sm:mb-3 gap-2">
         <div className="flex items-center gap-2">
           <span className="text-lg">
             {report.type === 'bug' ? '🐛' : '💡'}
@@ -343,10 +343,10 @@ export default function ReportsPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-6 h-full">
+      <div className="flex flex-col gap-4 sm:gap-6 h-full">
         <header className="flex justify-between items-center">
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold text-white">Reports</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">Reports</h1>
             <p className="text-sm text-slate-400">
               Manage incoming bug reports and feature requests
             </p>
@@ -358,11 +358,11 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 h-full">
+    <div className="flex flex-col gap-4 sm:gap-6 h-full">
       {/* Header */}
       <header className="flex justify-between items-center">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">Reports</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Reports</h1>
           <p className="text-sm text-slate-400">
             Manage incoming bug reports and feature requests
           </p>
@@ -370,8 +370,8 @@ export default function ReportsPage() {
       </header>
 
       {/* Status Tabs */}
-      <div className="border-b border-white/[0.08]">
-        <div className="flex gap-6">
+      <div className="border-b border-white/[0.08] overflow-x-auto">
+        <div className="flex gap-4 sm:gap-6">
           {statusTabs.map(tab => (
             <button
               key={tab.id}
@@ -393,7 +393,7 @@ export default function ReportsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
         {/* Type Filter */}
         <div className="flex items-center gap-1 bg-[#1a1a1a] border border-white/[0.08] rounded-lg p-1">
           {typeFilters.map(filter => (
@@ -442,7 +442,7 @@ export default function ReportsPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 pb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 pb-8">
           {filteredReports.map(report => (
             <ReportCard
               key={report.id}

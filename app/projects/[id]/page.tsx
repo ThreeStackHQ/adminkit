@@ -142,7 +142,7 @@ export default function ProjectDetailPage() {
   const githubUrl = project.githubRepo ? `https://github.com/${project.githubOwner}/${project.githubRepo}` : null
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-4 sm:gap-6">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-1.5 text-sm">
         <Link href="/" className="text-slate-500 hover:text-white transition-colors">Dashboard</Link>
@@ -157,7 +157,7 @@ export default function ProjectDetailPage() {
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">{project.name}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">{project.name}</h1>
           <div className="flex items-center gap-3 text-sm text-slate-500">
             {project.businessUnit && (
               <span className="flex items-center gap-1">

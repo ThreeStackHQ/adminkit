@@ -188,7 +188,7 @@ export default function CredentialsPage() {
   }
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-4 sm:gap-6">
       {/* Breadcrumbs */}
       <div className="flex items-center gap-1.5 text-sm">
         <Link href="/settings" className="text-slate-500 hover:text-white transition-colors">
@@ -203,7 +203,7 @@ export default function CredentialsPage() {
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[24px] text-primary">shield_lock</span>
-            <h1 className="text-2xl font-bold text-white">Credentials Vault</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">Credentials Vault</h1>
           </div>
           <p className="text-sm text-slate-400">
             Manage organization-wide API keys, tokens, and secrets. All values are AES-256 encrypted.
@@ -248,7 +248,7 @@ export default function CredentialsPage() {
               </h3>
             </div>
           </div>
-          <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1.5">Name</label>
               <input
@@ -369,7 +369,7 @@ export default function CredentialsPage() {
               return (
                 <div
                   key={cred.id}
-                  className="px-5 py-4 flex items-center gap-4 hover:bg-white/[0.02] transition-colors group"
+                  className="px-3 py-3 sm:px-5 sm:py-4 flex items-center gap-3 sm:gap-4 hover:bg-white/[0.02] transition-colors group"
                 >
                   {/* Category icon */}
                   <div
@@ -417,7 +417,7 @@ export default function CredentialsPage() {
                   </span>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1 flex-shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={() => handleReveal(cred.id)}
                       disabled={isRevealing}

@@ -103,18 +103,18 @@ function ReleaseCard({
       {/* Card header */}
       <button
         onClick={onToggle}
-        className="w-full text-left px-5 py-4 flex items-center gap-4"
+        className="w-full text-left px-3 py-3 sm:px-5 sm:py-4 flex items-start sm:items-center gap-2 sm:gap-4 flex-wrap sm:flex-nowrap"
       >
         {/* Expand icon */}
         <span className={cn(
-          'material-symbols-outlined text-[18px] text-slate-500 transition-transform',
+          'material-symbols-outlined text-[18px] text-slate-500 transition-transform mt-1 sm:mt-0 shrink-0',
           isExpanded && 'rotate-90'
         )}>
           chevron_right
         </span>
 
         {/* Version badge */}
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary font-mono font-bold text-sm shrink-0">
+        <span className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary font-mono font-bold text-sm shrink-0">
           <span className="material-symbols-outlined text-[16px]">sell</span>
           {release.version}
         </span>
@@ -161,7 +161,7 @@ function ReleaseCard({
         </div>
 
         {/* Deploy status badges */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto mt-2 sm:mt-0 ml-7 sm:ml-0">
           <DeployBadge deployed={release.deployedStaging} label="Staging" timestamp={release.deployedStagingAt} />
           <DeployBadge deployed={release.deployedProduction} label="Prod" timestamp={release.deployedProductionAt} />
         </div>
@@ -364,14 +364,14 @@ function CreateReleaseDialog({
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="bg-[#1a1a1a] border border-white/[0.1] rounded-xl p-6 w-full max-w-lg shadow-2xl"
+        className="bg-[#1a1a1a] border border-white/[0.1] rounded-t-xl sm:rounded-xl p-4 sm:p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 mb-6">
+        <div className="flex items-center gap-3 mb-4 sm:mb-6">
           <span className="material-symbols-outlined text-primary text-[24px]">new_releases</span>
-          <h3 className="text-white font-semibold text-lg">New Release</h3>
+          <h3 className="text-white font-semibold text-base sm:text-lg">New Release</h3>
         </div>
 
         {error && (
@@ -398,7 +398,7 @@ function CreateReleaseDialog({
           </label>
 
           {/* Version + Tag */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
               <span className="text-sm text-slate-400 mb-1 block">Version *</span>
               <input
@@ -559,13 +559,13 @@ export default function ReleasesPage() {
   const totalPages = Math.ceil(total / 20)
 
   return (
-    <div className="flex flex-col gap-6 h-full overflow-y-auto px-6 py-4">
+    <div className="flex flex-col gap-4 sm:gap-6 h-full overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
       {/* Header */}
-      <header className="flex justify-between items-center">
+      <header className="flex flex-wrap justify-between items-center gap-3">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary text-[28px]">sell</span>
-            <h1 className="text-2xl font-bold text-white">Releases</h1>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="material-symbols-outlined text-primary text-[24px] sm:text-[28px]">sell</span>
+            <h1 className="text-xl sm:text-2xl font-bold text-white">Releases</h1>
           </div>
           <p className="text-sm text-slate-400">
             Track versions, changelogs and deployment status

@@ -144,7 +144,7 @@ export function EpicDialog({ open, onClose, onSaved, epic }: EpicDialogProps) {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1.5">Project</label>
             <select

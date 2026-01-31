@@ -166,11 +166,11 @@ export default function DashboardPage() {
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {/* Header */}
-      <header className="shrink-0 flex flex-wrap justify-between items-center gap-4 px-6 py-4">
-        <div className="flex items-center gap-4">
+      <header className="shrink-0 flex flex-wrap justify-between items-center gap-3 sm:gap-4 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="flex items-center gap-3 sm:gap-4">
           <div className="flex flex-col gap-0.5">
-            <h1 className="text-xl font-bold text-white">Live Dashboard</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-lg sm:text-xl font-bold text-white">Live Dashboard</h1>
+            <p className="text-xs text-slate-400 hidden sm:block">
               Real-time overview of operations and team activity
             </p>
           </div>
@@ -179,18 +179,18 @@ export default function DashboardPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/projects"
-            className="flex items-center gap-2 h-8 px-3 bg-primary hover:bg-blue-600 text-white rounded-lg text-xs font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
+            className="flex items-center gap-2 h-8 px-2.5 sm:px-3 bg-primary hover:bg-blue-600 text-white rounded-lg text-xs font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
-            New Project
+            <span className="hidden sm:inline">New Project</span>
           </Link>
         </div>
       </header>
 
       {/* Main Layout */}
-      <div className="flex-1 overflow-hidden flex">
+      <div className="flex-1 overflow-hidden flex flex-col lg:flex-row">
         {/* Left content area */}
-        <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6 space-y-4 sm:space-y-5">
           {/* Stats Cards */}
           <StatsCards stats={stats} />
 

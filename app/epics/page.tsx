@@ -109,11 +109,11 @@ function EpicsContent() {
   })
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-4 sm:gap-6">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-center gap-4">
+      <header className="flex flex-wrap justify-between items-center gap-3 sm:gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">Epics</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Epics</h1>
           <p className="text-sm text-slate-400">
             Track major features and milestones across projects
           </p>
@@ -129,8 +129,8 @@ function EpicsContent() {
 
       {/* Tabs + Project Filter */}
       <div className="border-b border-white/[0.08]">
-        <div className="flex items-center justify-between">
-          <div className="flex gap-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex gap-4 sm:gap-6 overflow-x-auto">
             {tabs.map((tab) => (
               <button
                 key={tab}
@@ -175,7 +175,7 @@ function EpicsContent() {
                 onClick={() => router.push(`/tasks?epic=${epic.id}`)}
                 className="group bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] hover:border-primary/50 transition-all duration-200 cursor-pointer"
               >
-                <div className="p-5">
+                <div className="p-3 sm:p-5">
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center flex-shrink-0 border border-purple-500/20">
                       <span className="material-symbols-outlined text-[20px] text-purple-400">rocket_launch</span>

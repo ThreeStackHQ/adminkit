@@ -68,24 +68,24 @@ export default function ProjectsPage() {
       : projects.filter((p) => p.businessUnit?.name === activeTab)
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-6">
+    <div className="max-w-[1200px] mx-auto flex flex-col gap-4 sm:gap-6">
       {/* Header */}
-      <header className="flex flex-wrap justify-between items-center gap-4">
+      <header className="flex flex-wrap justify-between items-center gap-3 sm:gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-white">Projects</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Projects</h1>
           <p className="text-sm text-slate-400">
             Manage and monitor all your projects
           </p>
         </div>
-        <button className="flex items-center gap-2 h-9 px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
+        <button className="flex items-center gap-2 h-9 px-3 sm:px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
           <span className="material-symbols-outlined text-[18px]">add</span>
-          New Project
+          <span className="hidden sm:inline">New Project</span>
         </button>
       </header>
 
       {/* Tabs */}
-      <div className="border-b border-white/[0.08]">
-        <div className="flex gap-6">
+      <div className="border-b border-white/[0.08] overflow-x-auto">
+        <div className="flex gap-4 sm:gap-6">
           {tabs.map((tab) => (
             <button
               key={tab}
