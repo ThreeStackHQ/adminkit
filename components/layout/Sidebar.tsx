@@ -41,8 +41,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const pathname = usePathname()
   const [pendingReportsCount, setPendingReportsCount] = useState(0)
   const [unreadNotifCount, setUnreadNotifCount] = useState(0)
+  const [pendingReviewsCount, setPendingReviewsCount] = useState(0)
 
-  // Fetch pending reports count + unread notifications
+  // Fetch pending reports count + unread notifications + pending reviews
   useEffect(() => {
     const fetchCounts = async () => {
       try {
@@ -52,6 +53,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       try {
         const notif = await apiFetch<{ count: number }>('/api/notifications/unread-count')
         setUnreadNotifCount(notif.count)
+      } catch {}
+      try {
+        const reviews = await apiFetch<{ count: number }>('/api/reviews/pending-count')
+        setPendingReviewsCount(reviews.count)
       } catch {}
     }
 
@@ -119,8 +124,11 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {platformNav.map((item) => {
           const isActive = pathname === item.href
           const showBadge = (item.name === 'Reports' && pendingReportsCount > 0) ||
-            (item.name === 'Meldingen' && unreadNotifCount > 0)
-          const badgeCount = item.name === 'Reports' ? pendingReportsCount : unreadNotifCount
+            (item.name === 'Meldingen' && unreadNotifCount > 0) ||
+            (item.name === 'Reviews' && pendingReviewsCount > 0)
+          const badgeCount = item.name === 'Reports' ? pendingReportsCount
+            : item.name === 'Reviews' ? pendingReviewsCount
+            : unreadNotifCount
           return (
             <Link
               key={item.name}

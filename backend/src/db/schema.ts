@@ -717,6 +717,7 @@ export const prReviews = pgTable('pr_reviews', {
   rating: varchar('rating', { length: 50 }), // 'looks_good', 'suggestions', 'issues_found'
   projectId: uuid('project_id').references(() => projects.id),
   githubCommentId: text('github_comment_id'),
+  humanReviewed: boolean('human_reviewed').default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 

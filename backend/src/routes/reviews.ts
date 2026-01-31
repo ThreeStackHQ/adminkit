@@ -49,6 +49,21 @@ async function githubApi(method: string, path: string, token: string, body?: any
 // ---------- existing routes ----------
 
 // GET /api/reviews ??? List all PR reviews (paginated, newest first)
+// GET /api/reviews/pending-count — Count reviews awaiting human action
+router.get('/pending-count', async (req, res) => {
+  try {
+    const result = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(prReviews)
+      .where(eq(prReviews.humanReviewed, false))
+    res.json({ count: result[0]?.count || 0 })
+  } catch (error) {
+    console.error('[Reviews API] Error fetching pending count:', error)
+    res.status(500).json({ error: 'Failed to fetch pending count' })
+  }
+})
+
+// GET /api/reviews — List all reviews
 router.get('/', async (req, res) => {
   try {
     const { repo, rating, page = '1', limit = '50' } = req.query
@@ -187,6 +202,7 @@ router.post('/:id/approve', async (req, res) => {
       body: req.body.body || '',
     })
 
+    await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
     res.json({ success: true, message: `PR #${review.prNumber} approved` })
   } catch (error: any) {
     console.error('[Reviews API] Approve error:', error)
@@ -210,6 +226,7 @@ router.post('/:id/changes', async (req, res) => {
       body: req.body.body,
     })
 
+    await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
     res.json({ success: true, message: `Changes requested on PR #${review.prNumber}` })
   } catch (error: any) {
     console.error('[Reviews API] Request changes error:', error)
@@ -238,6 +255,7 @@ router.post('/:id/merge', async (req, res) => {
       commit_title: req.body.commit_title || undefined,
     })
 
+    await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
     res.json({ success: true, message: `PR #${review.prNumber} merged` })
   } catch (error: any) {
     console.error('[Reviews API] Merge error:', error)
@@ -350,6 +368,7 @@ router.post('/:id/close', async (req, res) => {
       state: 'closed',
     })
 
+    await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
     res.json({ success: true, message: `PR #${review.prNumber} closed` })
   } catch (error: any) {
     console.error('[Reviews API] Close error:', error)
