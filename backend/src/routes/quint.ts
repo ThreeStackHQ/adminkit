@@ -903,10 +903,13 @@ quintRouter.post('/tasks', async (req, res) => {
     // Sync to GitHub issue
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
-    // Send Discord notification
-    const discordMsgId = await discordNotifier.notifyTaskCreated(newTask, project)
-    if (discordMsgId) {
-      await db.update(tasks).set({ discordMessageId: discordMsgId } as any).where(eq(tasks.id, newTask.id))
+    // Send Discord notification + create private thread
+    const discordResult = await discordNotifier.notifyTaskCreated(newTask, project)
+    if (discordResult.messageId) {
+      await db.update(tasks).set({ 
+        discordMessageId: discordResult.messageId,
+        ...(discordResult.threadId ? { discordThreadId: discordResult.threadId } : {})
+      } as any).where(eq(tasks.id, newTask.id))
     }
 
     // Check if new task is assigned to Quint → trigger auto-coding
