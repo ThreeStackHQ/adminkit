@@ -5,6 +5,7 @@ import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportApprovalEmbed 
 import * as discordNotifier from '../services/discordNotifier.js'
 
 const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
+const QUINT_WEBHOOK_TOKEN = process.env.QUINT_WEBHOOK_TOKEN || ''
 
 export async function approveReport(reportId: string, approverId: string) {
   // Update report status
@@ -105,29 +106,74 @@ export async function rejectReport(reportId: string, rejecterId: string, reason?
 }
 
 async function notifyQuintReport(report: any, project: any, fields: any, type: string) {
-  if (!QUINT_WEBHOOK_URL) return
+  if (!QUINT_WEBHOOK_URL) {
+    console.warn('[Reports] QUINT_WEBHOOK_URL not set — skipping Quint notification')
+    return
+  }
+
+  const reportRef = report.displayId || formatReportNumber(type, report.reportNumber)
+  const reportType = type === 'feature' ? 'Feature Request' : 'Bug Report'
+  const projectName = project?.name || fields.project || 'Unknown'
+  const description = fields.description || report.description || '(geen beschrijving)'
+  const steps = fields.steps || report.stepsToReproduce || ''
+  const reporter = report.reporterDiscordName || fields.email || 'onbekend'
+  const attachmentList = fields.attachments || []
+
+  // Build a human-readable message for Quint to process
+  const parts = [
+    `📋 **Approved ${reportType}: ${reportRef}**`,
+    ``,
+    `**Project:** ${projectName}${project?.id ? ` (ID: ${project.id})` : ''}`,
+    `**Melder:** ${reporter}`,
+    `**Type:** ${type}`,
+    ``,
+    `**Beschrijving:**`,
+    description,
+  ]
+
+  if (steps) {
+    parts.push(``, `**Stappen om te reproduceren:**`, steps)
+  }
+
+  if (attachmentList.length > 0) {
+    parts.push(``, `**Bijlagen:** ${attachmentList.length} bestand(en)`)
+  }
+
+  parts.push(
+    ``,
+    `---`,
+    `**Actie:** Maak een taak aan in OpsHub voor dit report.`,
+    `- Gebruik de beschrijving hierboven om een duidelijke taak-titel en beschrijving te schrijven`,
+    `- Koppel de taak aan project "${projectName}"${project?.id ? ` (projectId: ${project.id})` : ''}`,
+    `- Zet de juiste prioriteit op basis van de inhoud`,
+    `- Report ID: ${report.id}`,
+  )
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (QUINT_WEBHOOK_TOKEN) {
+    headers['Authorization'] = `Bearer ${QUINT_WEBHOOK_TOKEN}`
+  }
+
   try {
-    await fetch(QUINT_WEBHOOK_URL, {
+    const resp = await fetch(QUINT_WEBHOOK_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
-        type: type === 'feature' ? 'feature_request' : 'bug_report',
-        reportId: report.id,
-        reportNumber: report.reportNumber,
-        displayId: report.displayId || null,
-        project: project?.name || fields.project,
-        projectId: project?.id,
-        description: fields.description || report.description,
-        stepsToReproduce: fields.steps || report.stepsToReproduce,
-        reporterEmail: fields.email || report.reporterEmail,
-        reporterDiscord: report.reporterDiscordName,
-        attachments: fields.attachments || [],
-        // Quint should: analyze the report + screenshots, create a proper task 
-        // with a good title and description, and link it to this report
-        action: 'create_task',
+        message: parts.join('\n'),
+        name: 'OpsHub Report',
+        sessionKey: `hook:opshub:report-${report.id}`,
+        deliver: false,
+        timeoutSeconds: 60,
       }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(10000),
     })
+
+    if (!resp.ok) {
+      const body = await resp.text().catch(() => '')
+      console.error(`[Reports] Quint webhook returned ${resp.status}: ${body}`)
+    } else {
+      console.log(`[Reports] Quint webhook accepted for ${reportRef}`)
+    }
   } catch (e: any) {
     console.error('[Reports] Failed to notify Quint:', e.message)
   }

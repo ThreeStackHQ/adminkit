@@ -10,7 +10,6 @@ import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displa
 const router = Router()
 
 const DISCORD_PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY || ''
-const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
 
 // ============================================
 // Modal definitions
