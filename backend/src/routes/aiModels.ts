@@ -1,0 +1,66 @@
+import { Router } from 'express'
+import { eq } from 'drizzle-orm'
+import { db, aiChannelSettings } from '../db/index.js'
+import { verifyToken } from '../middleware/auth.js'
+
+export const aiModelsRouter = Router()
+
+// GET /api/ai/channels — list all channel model configs
+aiModelsRouter.get('/channels', verifyToken, async (_req, res) => {
+  const rows = await db.query.aiChannelSettings.findMany({
+    orderBy: (t, { asc }) => [asc(t.channelType), asc(t.channelId)],
+  })
+  res.json(rows)
+})
+
+// POST /api/ai/channels — create new config
+aiModelsRouter.post('/channels', verifyToken, async (req, res) => {
+  const { channelType, channelId, label, primaryModel, fallbackModel, enabled } = req.body || {}
+
+  if (!channelType || !primaryModel) {
+    return res.status(400).json({ error: 'channelType and primaryModel are required' })
+  }
+
+  const [created] = await db
+    .insert(aiChannelSettings)
+    .values({
+      channelType,
+      channelId: channelId || null,
+      label: label || null,
+      primaryModel,
+      fallbackModel: fallbackModel || null,
+      enabled: enabled !== false,
+    } as any)
+    .returning()
+
+  res.status(201).json(created)
+})
+
+// PATCH /api/ai/channels/:id — update config
+aiModelsRouter.patch('/channels/:id', verifyToken, async (req, res) => {
+  const { id } = req.params
+  const existing = await db.query.aiChannelSettings.findFirst({ where: eq(aiChannelSettings.id, id) })
+  if (!existing) return res.status(404).json({ error: 'Not found' })
+
+  const { channelType, channelId, label, primaryModel, fallbackModel, enabled } = req.body || {}
+
+  const patch: any = {
+    updatedAt: new Date(),
+  }
+  if (channelType !== undefined) patch.channelType = channelType
+  if (channelId !== undefined) patch.channelId = channelId || null
+  if (label !== undefined) patch.label = label
+  if (primaryModel !== undefined) patch.primaryModel = primaryModel
+  if (fallbackModel !== undefined) patch.fallbackModel = fallbackModel || null
+  if (enabled !== undefined) patch.enabled = !!enabled
+
+  const [updated] = await db.update(aiChannelSettings).set(patch).where(eq(aiChannelSettings.id, id)).returning()
+  res.json(updated)
+})
+
+// DELETE /api/ai/channels/:id — optional cleanup
+aiModelsRouter.delete('/channels/:id', verifyToken, async (req, res) => {
+  const { id } = req.params
+  await db.delete(aiChannelSettings).where(eq(aiChannelSettings.id, id))
+  res.json({ ok: true })
+})

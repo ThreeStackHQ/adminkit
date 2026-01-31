@@ -32,6 +32,7 @@ import { meetingsRouter } from './routes/meetings.js'
 import { timeEntriesRouter } from './routes/timeEntries.js'
 import { branchesRouter } from './routes/branches.js'
 import { releasesRouter } from './routes/releases.js'
+import { aiModelsRouter } from './routes/aiModels.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 import { startTelegramBot } from './services/telegramBot.js'
@@ -91,6 +92,7 @@ app.use('/api/meetings', meetingsRouter)
 app.use('/api', timeEntriesRouter)
 app.use('/api/branches', branchesRouter)
 app.use('/api/releases', releasesRouter)
+app.use('/api/ai', aiModelsRouter)
 
 // 404 handler
 app.use((req, res) => {

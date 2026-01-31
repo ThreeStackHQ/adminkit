@@ -131,6 +131,9 @@ export const projects = pgTable('projects', {
   frontendUrl: varchar('frontend_url', { length: 500 }),
   backendUrl: varchar('backend_url', { length: 500 }),
 
+  // Icon (Material Symbols icon name, e.g. "dashboard", "code", "rocket_launch")
+  icon: text('icon'),
+
   // Support
   supportEnabled: boolean('support_enabled').default(false).notNull(),
 
@@ -153,6 +156,9 @@ export const epics = pgTable('epics', {
   title: varchar('title', { length: 500 }).notNull(),
   description: text('description'),
   status: epicStatusEnum('status').default('planned').notNull(),
+
+  // Icon (Material Symbols icon name, e.g. "rocket_launch", "api", "shield")
+  icon: text('icon'),
 
   // GitHub Milestone sync
   githubMilestoneId: integer('github_milestone_id'),
@@ -181,6 +187,9 @@ export const tasks = pgTable('tasks', {
   description: text('description'),
   status: taskStatusEnum('status').default('backlog').notNull(),
   priority: taskPriorityEnum('priority').default('medium').notNull(),
+
+  // Icon (Material Symbols icon name, e.g. "bug_report", "build", "code")
+  icon: text('icon'),
 
   // Task classification
   isCodeTask: boolean('is_code_task').default(true).notNull(),
@@ -812,6 +821,24 @@ export type PrReview = typeof prReviews.$inferSelect
 export type NewPrReview = typeof prReviews.$inferInsert
 export type TimeEntry = typeof timeEntries.$inferSelect
 export type NewTimeEntry = typeof timeEntries.$inferInsert
+
+// ============================================
+// Table: ai_channel_settings
+// ============================================
+export const aiChannelSettings = pgTable('ai_channel_settings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  channelType: text('channel_type').notNull(), // telegram, discord, opshub, quintcoder, webchat, etc.
+  channelId: text('channel_id'), // e.g. telegram chat id, discord channel id, or 'global'
+  label: text('label'), // Friendly name for UI
+  primaryModel: text('primary_model').notNull(),
+  fallbackModel: text('fallback_model'),
+  enabled: boolean('enabled').notNull().default(true),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+export type AiChannelSetting = typeof aiChannelSettings.$inferSelect
+export type NewAiChannelSetting = typeof aiChannelSettings.$inferInsert
 
 // ============================================
 // Table: meetings

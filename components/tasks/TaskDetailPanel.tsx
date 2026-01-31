@@ -22,6 +22,7 @@ interface TaskDetail {
   status: string
   priority: string
   isCodeTask: boolean
+  icon: string | null
   createdAt: string
   project: { id: string; name: string } | null
   epic: { id: string; title: string } | null
@@ -76,7 +77,6 @@ export function TaskDetailPanel({
   const [activeTab, setActiveTab] = useState<'details' | 'time'>('details')
   const scrollRef = useRef<HTMLDivElement>(null)
   const { isOpen: quintOpen } = useQuintContext()
-  const [activeTab, setActiveTab] = useState<'details' | 'time'>('details')
 
   useEffect(() => {
     setLoading(true)
@@ -230,7 +230,7 @@ export function TaskDetailPanel({
                   <div>
                     <span className="text-slate-500 text-xs">Type</span>
                     {(() => {
-                      const typeIcon = getTaskTypeIcon(task.title, task.isCodeTask)
+                      const typeIcon = getTaskTypeIcon(task.title, task.isCodeTask, task.icon)
                       return (
                         <p className="text-slate-300 text-xs mt-0.5 flex items-center gap-1">
                           <span className={cn('material-symbols-outlined text-[12px]', typeIcon.color)}>
