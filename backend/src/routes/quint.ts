@@ -28,6 +28,9 @@ import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displa
 import { eventBus } from '../services/eventBus.js'
 import { getQuintStatus, onQuintStatusChange, setQuintStatusWithReset } from '../services/quintStatus.js'
 import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask } from '../services/quintCodingTrigger.js'
+import { handlePRForReview } from '../services/prReviewAgent.js'
+import { prReviews } from '../db/index.js'
+import * as settings from '../services/platformSettingsService.js'
 
 export const quintRouter = Router()
 
@@ -1660,5 +1663,120 @@ quintRouter.patch('/task-assignments/:id', async (req, res) => {
   } catch (error) {
     console.error('Error updating task assignment:', error)
     res.status(500).json({ error: 'Failed to update task assignment' })
+  }
+})
+
+// ============================================
+// PR Reviews (Quint API)
+// ============================================
+
+// GET /api/quint/reviews — List PR reviews
+quintRouter.get('/reviews', async (req, res) => {
+  try {
+    const { projectId, repoFullName, limit } = req.query
+    const maxResults = Math.min(Number(limit) || 20, 50)
+
+    let whereClause = undefined
+    if (projectId) {
+      whereClause = eq(prReviews.projectId, projectId as string)
+    } else if (repoFullName) {
+      whereClause = eq(prReviews.repoFullName, repoFullName as string)
+    }
+
+    const results = await db.query.prReviews.findMany({
+      where: whereClause,
+      orderBy: (prReviews, { desc }) => [desc(prReviews.createdAt)],
+      limit: maxResults,
+      with: { project: true },
+    })
+
+    res.json(results.map(r => ({
+      id: r.id,
+      prNumber: r.prNumber,
+      prTitle: r.prTitle,
+      prAuthor: r.prAuthor,
+      prUrl: r.prUrl,
+      repoFullName: r.repoFullName,
+      rating: r.rating,
+      reviewText: r.reviewText,
+      createdAt: r.createdAt,
+      project: (r as any).project
+        ? { id: (r as any).project.id, name: (r as any).project.name }
+        : null,
+    })))
+  } catch (error) {
+    console.error('Error fetching reviews:', error)
+    res.status(500).json({ error: 'Failed to fetch reviews' })
+  }
+})
+
+// POST /api/quint/reviews/trigger — Trigger a PR review by repo + PR number
+quintRouter.post('/reviews/trigger', async (req, res) => {
+  try {
+    const schema = z.object({
+      owner: z.string(),
+      repo: z.string(),
+      prNumber: z.number().int().positive(),
+    })
+    const validation = schema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { owner, repo, prNumber } = validation.data
+
+    // Get GitHub token
+    let token = await settings.get('GITHUB_ORG_TOKEN')
+    if (!token) token = process.env.GITHUB_TOKEN || process.env.GITHUB_ORG_TOKEN || ''
+    if (!token) {
+      return res.status(500).json({ error: 'No GitHub token configured' })
+    }
+
+    // Fetch PR details from GitHub
+    const prRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${prNumber}`, {
+      headers: {
+        Authorization: `token ${token}`,
+        Accept: 'application/vnd.github+json',
+      },
+      signal: AbortSignal.timeout(10000),
+    })
+
+    if (!prRes.ok) {
+      const errText = await prRes.text()
+      return res.status(prRes.status).json({ error: `GitHub API: ${errText}` })
+    }
+
+    const prData: any = await prRes.json()
+
+    // Build synthetic webhook payload
+    const payload = {
+      action: 'opened',
+      number: prNumber,
+      pull_request: {
+        number: prNumber,
+        title: prData.title,
+        body: prData.body || null,
+        draft: prData.draft,
+        user: { login: prData.user.login },
+        html_url: prData.html_url,
+        head: { sha: prData.head.sha },
+        labels: prData.labels || [],
+      },
+      repository: {
+        name: repo,
+        full_name: `${owner}/${repo}`,
+        owner: { login: owner },
+      },
+    }
+
+    // Fire and forget
+    handlePRForReview(payload).catch((err) => {
+      console.error(`[QuintAPI] PR review trigger failed for ${owner}/${repo}#${prNumber}:`, err.message)
+    })
+
+    res.json({ success: true, message: `PR review triggered for ${owner}/${repo}#${prNumber}` })
+  } catch (error) {
+    console.error('Error triggering PR review:', error)
+    res.status(500).json({ error: 'Failed to trigger PR review' })
   }
 })
