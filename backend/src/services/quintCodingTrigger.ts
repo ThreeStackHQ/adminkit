@@ -174,7 +174,8 @@ export async function triggerQuintCoding(taskId: string): Promise<void> {
 
     let quintResponded = false
     try {
-      const response = await sendToQuint(prompt, sessionKey)
+      const CODING_TIMEOUT = 30 * 60 * 1000 // 30 minutes for coding sessions
+      const response = await sendToQuint(prompt, sessionKey, CODING_TIMEOUT)
       quintResponded = true
       console.log(`[QuintCodingTrigger] Quint responded (${response.length} chars)`)
 
