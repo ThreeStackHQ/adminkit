@@ -1,11 +1,12 @@
 /**
- * Quint Auto-Coding Trigger v2
+ * Quint Auto-Coding Trigger v3
  * 
- * Key improvements over v1:
- * - Extended timeout for coding sessions (10 min instead of 2 min)
- * - Post-coding auto-PR: creates PR from container changes automatically  
- * - Monitoring: logs whether PR was created
- * - Uses exec to run auto-pr.sh after coding session
+ * v3: Sequential task queue — one task at a time to avoid git conflicts
+ * and LLM rate limits. Dashboard can read queue state via getQueue().
+ * 
+ * Flow:
+ *   triggerQuintCoding(taskId) → adds to queue → processNext()
+ *   processNext() picks first item, runs it, then calls processNext() again
  */
 
 import { exec } from 'child_process'
@@ -31,6 +32,84 @@ const execAsync = promisify(exec)
 
 // Quint's user ID — configurable via env var
 const QUINT_USER_ID = process.env.QUINT_USER_ID || 'a831cd23-d448-4989-afed-f9b7688a2056'
+
+// ─── Task Queue ─────────────────────────────────────────────────
+interface QueueItem {
+  taskId: string
+  addedAt: Date
+  status: 'queued' | 'processing' | 'done' | 'failed'
+  error?: string
+  startedAt?: Date
+  finishedAt?: Date
+}
+
+const queue: QueueItem[] = []
+let isProcessing = false
+
+/** Get current queue state (for dashboard API) */
+export function getQueue(): { items: QueueItem[]; isProcessing: boolean; currentTaskId: string | null } {
+  const current = queue.find(q => q.status === 'processing')
+  return {
+    items: queue.map(q => ({ ...q })),
+    isProcessing,
+    currentTaskId: current?.taskId || null,
+  }
+}
+
+/** Remove completed/failed items older than 1 hour */
+function cleanupQueue() {
+  const cutoff = Date.now() - 60 * 60 * 1000
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const item = queue[i]
+    if ((item.status === 'done' || item.status === 'failed') && item.finishedAt && item.finishedAt.getTime() < cutoff) {
+      queue.splice(i, 1)
+    }
+  }
+}
+
+/** Add task to queue and kick off processing */
+function enqueue(taskId: string): void {
+  // Don't add duplicates
+  if (queue.some(q => q.taskId === taskId && (q.status === 'queued' || q.status === 'processing'))) {
+    console.log(`[QuintQueue] Task ${taskId} already in queue, skipping`)
+    return
+  }
+  cleanupQueue()
+  queue.push({ taskId, addedAt: new Date(), status: 'queued' })
+  console.log(`[QuintQueue] Enqueued ${taskId} (queue length: ${queue.filter(q => q.status === 'queued').length})`)
+  eventBus.emit('quint-queue', { action: 'enqueued', taskId, queueLength: queue.filter(q => q.status === 'queued').length })
+  processNext()
+}
+
+/** Process next item in queue (sequential) */
+async function processNext(): Promise<void> {
+  if (isProcessing) return
+  const next = queue.find(q => q.status === 'queued')
+  if (!next) return
+
+  isProcessing = true
+  next.status = 'processing'
+  next.startedAt = new Date()
+  eventBus.emit('quint-queue', { action: 'started', taskId: next.taskId })
+
+  try {
+    await executeTask(next.taskId)
+    next.status = 'done'
+    next.finishedAt = new Date()
+    console.log(`[QuintQueue] ✅ Task ${next.taskId} completed`)
+  } catch (err: any) {
+    next.status = 'failed'
+    next.error = err.message
+    next.finishedAt = new Date()
+    console.error(`[QuintQueue] ❌ Task ${next.taskId} failed: ${err.message}`)
+  }
+
+  isProcessing = false
+  eventBus.emit('quint-queue', { action: next.status, taskId: next.taskId })
+
+  // Process next in queue
+  processNext()
+}
 
 /**
  * Check if a user ID is Quint's.
@@ -70,11 +149,18 @@ async function createAutoPR(displayId: string, title: string): Promise<string | 
 
 /**
  * Main trigger: called when a task is assigned to Quint.
- * Runs async — does NOT block the API response.
+ * Adds task to the sequential queue — does NOT block the API response.
  */
 export async function triggerQuintCoding(taskId: string): Promise<void> {
+  enqueue(taskId)
+}
+
+/**
+ * Execute a single coding task (called by the queue processor).
+ */
+async function executeTask(taskId: string): Promise<void> {
   try {
-    console.log(`[QuintCodingTrigger] Triggered for task ${taskId}`)
+    console.log(`[QuintCodingTrigger] Executing task ${taskId}`)
 
     // 1. Fetch full task context
     const task = await db.query.tasks.findFirst({

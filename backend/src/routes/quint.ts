@@ -27,7 +27,7 @@ import * as discordNotifier from '../services/discordNotifier.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 import { eventBus } from '../services/eventBus.js'
 import { getQuintStatus, onQuintStatusChange, setQuintStatusWithReset } from '../services/quintStatus.js'
-import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask, triggerQuintCoding, getQuintUserId, isQuintUser } from '../services/quintCodingTrigger.js'
+import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask, triggerQuintCoding, getQuintUserId, isQuintUser, getQueue } from '../services/quintCodingTrigger.js'
 import { handlePRForReview } from '../services/prReviewAgent.js'
 import { prReviews } from '../db/index.js'
 import * as settings from '../services/platformSettingsService.js'
@@ -41,6 +41,11 @@ export const quintRouter = Router()
 // GET /api/quint/status — Current Quint state
 quintRouter.get('/status', (_req, res) => {
   res.json(getQuintStatus())
+})
+
+// GET /api/quint/queue — Coding task queue state (public)
+quintRouter.get('/queue', (_req, res) => {
+  res.json(getQueue())
 })
 
 // POST /api/quint/status — Update Quint state (from external platforms like Telegram)
