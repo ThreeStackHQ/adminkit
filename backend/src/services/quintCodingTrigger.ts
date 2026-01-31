@@ -235,12 +235,25 @@ export async function triggerQuintCoding(taskId: string): Promise<void> {
       console.log(`[QuintCodingTrigger] No container changes detected for auto-PR`)
     }
 
-    // Reset Quint status
+    // Reset Quint status (in-memory + DB)
     setQuintStatusWithReset({ status: 'idle', platform: null, activity: '' }, 15_000)
+    await db.update(quintTeamStatus).set({
+      status: 'idle',
+      currentTaskId: null,
+      statusMessage: '',
+      updatedAt: new Date(),
+    } as any).where(eq(quintTeamStatus.userId, QUINT_USER_ID)).catch(() => {})
+    console.log(`[QuintCodingTrigger] Status reset to idle`)
 
   } catch (error: any) {
     console.error(`[QuintCodingTrigger] Error:`, error.message)
     setQuintStatusWithReset({ status: 'idle', platform: null, activity: '' }, 5_000)
+    await db.update(quintTeamStatus).set({
+      status: 'idle',
+      currentTaskId: null,
+      statusMessage: '',
+      updatedAt: new Date(),
+    } as any).where(eq(quintTeamStatus.userId, QUINT_USER_ID)).catch(() => {})
   }
 }
 
