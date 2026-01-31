@@ -262,7 +262,7 @@ function toHttpUrl(url: string): string {
   return url.replace(/^ws:\/\//, 'http://').replace(/^wss:\/\//, 'https://')
 }
 
-const GATEWAY_URL = toHttpUrl(process.env.QUINT_GATEWAY_URL || process.env.GATEWAY_URL || 'http://localhost:18789')
+const GATEWAY_URL = toHttpUrl(process.env.QUINT_GATEWAY_URL || process.env.GATEWAY_URL || 'http://localhost:41937')
 const GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN || process.env.GATEWAY_TOKEN || ''
 const CHAT_TIMEOUT_MS = 120_000 // 2 minutes max wait for response
 
