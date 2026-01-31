@@ -291,9 +291,13 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
   }
 
   prompt += `\n## Instructions\n`
-  prompt += `Implement this task. Branch: \`${branchName}\`\n`
-  prompt += `When done: commit, push, and create a PR titled "${displayId}: ${task.title}".\n`
-  prompt += `Then update the task status to 'review' via the OpsHub API.\n`
+  prompt += `Implement this task on a feature branch.\n`
+  prompt += `1. Create and checkout branch: \`${branchName}\`\n`
+  prompt += `2. Implement the changes\n`
+  prompt += `3. Commit and push to \`${branchName}\` (NEVER push to master/main directly)\n`
+  prompt += `4. Create a PR titled "${displayId}: ${task.title}" targeting master\n`
+  prompt += `5. Update the task status to 'review' via the OpsHub API\n`
+  prompt += `\n⚠️ **IMPORTANT:** Always work on a feature branch. Direct pushes to master are forbidden.\n`
 
   return prompt
 }
