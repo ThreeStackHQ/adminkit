@@ -13,6 +13,64 @@ aiModelsRouter.get('/channels', verifyToken, async (_req, res) => {
   res.json(rows)
 })
 
+// POST /api/ai/bootstrap — ensure known channels have a config row
+aiModelsRouter.post('/bootstrap', verifyToken, async (_req, res) => {
+  const seeds: Array<Partial<typeof aiChannelSettings.$inferInsert>> = [
+    {
+      channelType: 'opshub',
+      channelId: null,
+      label: 'OpsHub backend',
+    },
+    {
+      channelType: 'telegram',
+      channelId: '345735817',
+      label: 'Telegram DM Ruud',
+    },
+    {
+      channelType: 'quintcoder',
+      channelId: 'global',
+      label: 'QuintCoder VS Code',
+    },
+    {
+      channelType: 'discord',
+      channelId: '1466730628958388410',
+      label: '#support-codevier',
+    },
+    {
+      channelType: 'discord',
+      channelId: '1466751092086931551',
+      label: '#feature-requests',
+    },
+  ]
+
+  const created: any[] = []
+
+  for (const seed of seeds) {
+    const existing = await db.query.aiChannelSettings.findFirst({
+      where: and(
+        eq(aiChannelSettings.channelType, seed.channelType as any),
+        seed.channelId ? eq(aiChannelSettings.channelId, seed.channelId as any) : sql`ai_channel_settings.channel_id IS NULL`,
+      ),
+    })
+    if (existing) continue
+
+    const [row] = await db
+      .insert(aiChannelSettings)
+      .values({
+        channelType: seed.channelType,
+        channelId: seed.channelId || null,
+        label: seed.label || null,
+        primaryModel: 'anthropic/claude-opus-4-5',
+        fallbackModel: 'openai-codex/gpt-5.1',
+        enabled: true,
+      } as any)
+      .returning()
+    created.push(row)
+  }
+
+  res.json({ created })
+})
+
 // POST /api/ai/channels — create new config
 aiModelsRouter.post('/channels', verifyToken, async (req, res) => {
   const { channelType, channelId, label, primaryModel, fallbackModel, enabled } = req.body || {}

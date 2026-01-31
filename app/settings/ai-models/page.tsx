@@ -38,6 +38,8 @@ export default function AiModelsPage() {
   async function load() {
     setLoading(true)
     try {
+      // Bootstrap known channels on first load (idempotent)
+      await apiFetch('/api/ai/bootstrap', { method: 'POST' }).catch(() => {})
       const data = await apiFetch<AiChannelSetting[]>('/api/ai/channels')
       setRows(data)
     } catch (err) {
