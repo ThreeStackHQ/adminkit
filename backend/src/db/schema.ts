@@ -197,6 +197,33 @@ export const tasks = pgTable('tasks', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+
+// ============================================
+// Table: time_entries
+// ============================================
+export const timeEntrySourceEnum = pgEnum('time_entry_source', [
+  'manual',
+  'timer',
+  'quint',
+  'quintcoder',
+])
+
+export const timeEntries = pgTable('time_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  taskId: uuid('task_id')
+    .references(() => tasks.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'set null' }),
+  startedAt: timestamp('started_at').notNull(),
+  endedAt: timestamp('ended_at'),
+  duration: integer('duration').notNull(), // in minutes
+  description: text('description'),
+  source: timeEntrySourceEnum('source').default('manual').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
 // ============================================
 // Table: moltbot_sessions
 // ============================================
@@ -424,6 +451,18 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
     references: [users.id],
   }),
   comments: many(comments),
+  timeEntries: many(timeEntries),
+}))
+
+export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
+  task: one(tasks, {
+    fields: [timeEntries.taskId],
+    references: [tasks.id],
+  }),
+  user: one(users, {
+    fields: [timeEntries.userId],
+    references: [users.id],
+  }),
 }))
 
 export const moltbotSessionsRelations = relations(
@@ -771,6 +810,8 @@ export type TaskAssignment = typeof taskAssignments.$inferSelect
 export type NewTaskAssignment = typeof taskAssignments.$inferInsert
 export type PrReview = typeof prReviews.$inferSelect
 export type NewPrReview = typeof prReviews.$inferInsert
+export type TimeEntry = typeof timeEntries.$inferSelect
+export type NewTimeEntry = typeof timeEntries.$inferInsert
 
 // ============================================
 // Table: meetings

@@ -111,7 +111,7 @@ async function notifyQuintReport(report: any, project: any, fields: any, type: s
     return
   }
 
-  const reportRef = report.displayId || formatReportNumber(type, report.reportNumber)
+  const reportRef = report.displayId || formatReportNumber(type as 'bug' | 'feature', report.reportNumber)
   const reportType = type === 'feature' ? 'Feature Request' : 'Bug Report'
   const projectName = project?.name || fields.project || 'Unknown'
   const description = fields.description || report.description || '(geen beschrijving)'

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { useQuintContext } from '@/lib/quint-context'
 import { getTaskPriorityIcon, getTaskTypeIcon } from '@/lib/icons'
+import { TimeTracking } from './TimeTracking'
 
 interface TaskComment {
   id: string
@@ -72,8 +73,10 @@ export function TaskDetailPanel({
   const [commentText, setCommentText] = useState('')
   const [posting, setPosting] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [activeTab, setActiveTab] = useState<'details' | 'time'>('details')
   const scrollRef = useRef<HTMLDivElement>(null)
   const { isOpen: quintOpen } = useQuintContext()
+  const [activeTab, setActiveTab] = useState<'details' | 'time'>('details')
 
   useEffect(() => {
     setLoading(true)
@@ -170,8 +173,45 @@ export function TaskDetailPanel({
               </button>
             </div>
 
+            {/* Tab bar */}
+            <div className="flex border-b border-white/[0.08] shrink-0">
+              <button
+                onClick={() => setActiveTab('details')}
+                className={cn(
+                  'px-4 py-2.5 text-xs font-medium transition-colors relative',
+                  activeTab === 'details'
+                    ? 'text-white'
+                    : 'text-slate-500 hover:text-slate-300'
+                )}
+              >
+                Details
+                {activeTab === 'details' && (
+                  <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
+                )}
+              </button>
+              <button
+                onClick={() => setActiveTab('time')}
+                className={cn(
+                  'px-4 py-2.5 text-xs font-medium transition-colors relative flex items-center gap-1.5',
+                  activeTab === 'time'
+                    ? 'text-white'
+                    : 'text-slate-500 hover:text-slate-300'
+                )}
+              >
+                <span className="material-symbols-outlined text-[14px]">schedule</span>
+                Time
+                {activeTab === 'time' && (
+                  <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
+                )}
+              </button>
+            </div>
+
             {/* Scrollable content */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto">
+              {activeTab === 'time' ? (
+                <TimeTracking taskId={taskId} />
+              ) : (
+              <>
               {/* Metadata */}
               <div className="px-5 py-4 border-b border-white/[0.08]">
                 <div className="grid grid-cols-2 gap-3 text-sm">
@@ -265,6 +305,8 @@ export function TaskDetailPanel({
                   </button>
                 </div>
               </div>
+              </>
+              )}
             </div>
 
             {/* Footer */}
