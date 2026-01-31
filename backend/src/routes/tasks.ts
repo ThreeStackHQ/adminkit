@@ -17,6 +17,7 @@ const createTaskSchema = z.object({
   epicId: z.string().uuid().optional(),
   title: z.string().min(1).max(500),
   description: z.string().optional(),
+  icon: z.string().max(100).optional(),
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   isCodeTask: z.boolean().optional(),
 })
@@ -24,6 +25,7 @@ const createTaskSchema = z.object({
 const updateTaskSchema = z.object({
   title: z.string().min(1).max(500).optional(),
   description: z.string().optional(),
+  icon: z.string().max(100).nullable().optional(),
   status: z
     .enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled', 'archived'])
     .optional(),
@@ -105,7 +107,7 @@ tasksRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { projectId, epicId, title, description, priority, isCodeTask } = validation.data
+    const { projectId, epicId, title, description, icon, priority, isCodeTask } = validation.data
 
     // Verify project exists — load with business unit for Discord channel routing
     const project = await db.query.projects.findFirst({
@@ -144,6 +146,7 @@ tasksRouter.post('/', async (req, res) => {
         epicId: epicId ?? null,
         title,
         description: description ?? null,
+        icon: icon ?? null,
         priority: priority ?? 'medium',
         isCodeTask: isCodeTask ?? true,
         displayId,

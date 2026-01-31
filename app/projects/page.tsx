@@ -16,6 +16,7 @@ interface Project {
   slug: string
   description: string | null
   status: string
+  icon: string | null
   githubRepo: string | null
   githubOwner: string | null
   frontendUrl: string | null
@@ -99,7 +100,7 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProjects.map((project) => {
             const status = statusConfig[project.status] || statusConfig.draft
-            const iconCfg = getProjectIcon(project.slug)
+            const iconCfg = getProjectIcon(project.slug, project.icon)
 
             return (
               <div

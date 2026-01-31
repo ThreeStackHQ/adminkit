@@ -26,6 +26,7 @@ interface Epic {
   title: string
   description: string | null
   status: string
+  icon: string | null
 }
 
 interface Project {
@@ -35,6 +36,7 @@ interface Project {
   slug: string
   description: string | null
   status: string
+  icon: string | null
   githubRepo: string | null
   githubOwner: string | null
   frontendUrl: string | null
@@ -159,7 +161,7 @@ export default function ProjectDetailPage() {
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
         <div className="flex gap-4 items-start">
           {(() => {
-            const iconCfg = getProjectIcon(project.slug)
+            const iconCfg = getProjectIcon(project.slug, project.icon)
             return (
               <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center border border-white/[0.08] shrink-0">
                 <span className={cn('material-symbols-outlined text-[24px]', iconCfg.color)}>
@@ -406,7 +408,7 @@ export default function ProjectDetailPage() {
                 const epicDone = epicTasks.filter((t) => t.status === 'done').length
                 const progress = epicTasks.length > 0 ? Math.round((epicDone / epicTasks.length) * 100) : 0
                 const epicStatusColor = epic.status === 'completed' ? 'text-green-400' : epic.status === 'in_progress' ? 'text-primary' : 'text-slate-600'
-                const epicIcon = getEpicIcon(epic.title)
+                const epicIcon = getEpicIcon(epic.title, epic.icon)
 
                 return (
                   <Link

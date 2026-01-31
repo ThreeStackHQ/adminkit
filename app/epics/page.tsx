@@ -21,6 +21,7 @@ interface Epic {
   title: string
   description: string | null
   status: string
+  icon: string | null
   githubMilestoneNumber: number | null
   project: {
     id: string
@@ -170,7 +171,7 @@ function EpicsContent() {
             const completedTasks = epic.tasks.filter((t) => t.status === 'done').length
             const progress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
 
-            const epicIcon = getEpicIcon(epic.title)
+            const epicIcon = getEpicIcon(epic.title, epic.icon)
 
             return (
               <div

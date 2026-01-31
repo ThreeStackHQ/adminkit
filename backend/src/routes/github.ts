@@ -429,6 +429,20 @@ async function handlePullRequestEvent(payload: any) {
     }).catch(() => {})
   }
 
+  // Auto-close task when PR is merged
+  if (action === 'closed' && pull_request.merged) {
+    const prBranch = pull_request.head?.ref || ''
+    findTaskForPR(pull_request.title, prBranch, repository.full_name).then(async (task) => {
+      if (task && task.status !== 'done' && task.status !== 'cancelled') {
+        await db.update(tasks).set({ status: 'done', updatedAt: new Date() } as any).where(eq(tasks.id, task.id))
+        eventBus.emit('tasks', { action: 'updated', task: { ...task, status: 'done' } })
+        console.log(`[GitHub] Task ${task.display_id} → done (PR #${pull_request.number} merged)`)
+      }
+    }).catch((err) => {
+      console.error(`[GitHub] Error auto-closing task for PR #${pull_request.number}:`, err.message)
+    })
+  }
+
   // Notify Quint about relevant PR events
   if (['opened', 'closed', 'review_requested'].includes(action)) {
     let type: 'pr_opened' | 'pr_merged' | 'pr_closed' | 'pr_review_requested'

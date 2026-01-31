@@ -30,6 +30,7 @@ interface Task {
   status: string
   priority: string
   isCodeTask: boolean
+  icon: string | null
   project: { id: string; name: string; businessUnitId: string } | null
   epic: { id: string; title: string } | null
   assignee: { id: string; name: string; email: string } | null
@@ -65,7 +66,7 @@ const priorityConfig: Record<string, { label: string; bg: string; border: string
 function TaskCard({ task, isDragging, onClick, onDoubleClick }: { task: Task; isDragging?: boolean; onClick?: () => void; onDoubleClick?: () => void }) {
   const priority = priorityConfig[task.priority] || priorityConfig.medium
   const priorityIcon = getTaskPriorityIcon(task.priority)
-  const typeIcon = getTaskTypeIcon(task.title, task.isCodeTask)
+  const typeIcon = getTaskTypeIcon(task.title, task.isCodeTask, task.icon)
   const isDone = task.status === 'done'
 
   return (

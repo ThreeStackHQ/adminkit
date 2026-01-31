@@ -24,8 +24,12 @@ const PROJECT_ICON_MAP: Record<string, IconConfig> = {
 
 const DEFAULT_PROJECT_ICON: IconConfig = { icon: 'folder_special', color: 'text-slate-400' }
 
-/** Resolve an icon for a project by slug. */
-export function getProjectIcon(slug: string): IconConfig {
+/** Resolve an icon for a project by slug. If dbIcon is set (from DB), use that instead. */
+export function getProjectIcon(slug: string, dbIcon?: string | null): IconConfig {
+  if (dbIcon) {
+    // DB icon overrides the keyword map; use a neutral blue color
+    return { icon: dbIcon, color: 'text-blue-400' }
+  }
   return PROJECT_ICON_MAP[slug] || DEFAULT_PROJECT_ICON
 }
 
@@ -89,8 +93,16 @@ export interface EpicIconConfig {
   borderColor: string
 }
 
-/** Resolve an icon for an epic by matching keywords in its title. */
-export function getEpicIcon(title: string): EpicIconConfig {
+/** Resolve an icon for an epic by matching keywords in its title. If dbIcon is set (from DB), use that instead. */
+export function getEpicIcon(title: string, dbIcon?: string | null): EpicIconConfig {
+  if (dbIcon) {
+    return {
+      icon: dbIcon,
+      color: 'text-purple-400',
+      bgColor: 'bg-purple-500/10',
+      borderColor: 'border-purple-500/20',
+    }
+  }
   const lower = title.toLowerCase()
   for (const rule of EPIC_KEYWORD_RULES) {
     if (rule.keywords.some((kw) => lower.includes(kw))) {
@@ -144,9 +156,12 @@ export interface TaskIconConfig {
 
 /**
  * Resolve an icon for a task based on priority, title keywords, and code/non-code type.
- * Returns the type icon (what the task is about).
+ * Returns the type icon (what the task is about). If dbIcon is set (from DB), use that instead.
  */
-export function getTaskTypeIcon(title: string, isCodeTask: boolean): TaskIconConfig {
+export function getTaskTypeIcon(title: string, isCodeTask: boolean, dbIcon?: string | null): TaskIconConfig {
+  if (dbIcon) {
+    return { icon: dbIcon, color: 'text-blue-400' }
+  }
   const lower = title.toLowerCase()
   for (const rule of TASK_TYPE_RULES) {
     if (rule.keywords.some((kw) => lower.includes(kw))) {

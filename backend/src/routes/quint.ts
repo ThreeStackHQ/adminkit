@@ -316,10 +316,13 @@ quintRouter.get('/projects/:id', async (req, res) => {
 })
 
 // POST /api/quint/projects — Create project
+// icon: Optional Material Symbols icon name (e.g. "dashboard", "code", "rocket_launch").
+// See backend/src/utils/materialIcons.ts for suggested icons.
 const createProjectSchema = z.object({
   name: z.string().min(1).max(255),
   slug: z.string().min(1).max(100).optional(),
   description: z.string().optional(),
+  icon: z.string().max(100).optional(),
   businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).optional(),
   businessUnitId: z.string().uuid().optional(),
   status: z.enum(['draft', 'provisioning', 'active', 'archived', 'failed']).optional(),
@@ -360,6 +363,7 @@ quintRouter.post('/projects', async (req, res) => {
         name: data.name,
         slug,
         description: data.description ?? null,
+        icon: data.icon ?? null,
         businessUnit: data.businessUnit ?? 'codevier',
         businessUnitId: data.businessUnitId ?? null,
         status: data.status ?? 'draft',
@@ -400,6 +404,7 @@ const updateProjectSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   slug: z.string().min(1).max(100).optional(),
   description: z.string().nullable().optional(),
+  icon: z.string().max(100).nullable().optional(),
   businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).optional(),
   businessUnitId: z.string().uuid().nullable().optional(),
   status: z.enum(['draft', 'provisioning', 'active', 'archived', 'failed']).optional(),
@@ -494,12 +499,14 @@ const createEpicSchema = z.object({
   projectId: z.string().uuid(),
   title: z.string().min(1).max(500),
   description: z.string().optional(),
+  icon: z.string().max(100).optional(),
   status: z.enum(['planned', 'in_progress', 'completed', 'cancelled']).optional(),
 })
 
 const updateEpicSchema = z.object({
   title: z.string().min(1).max(500).optional(),
   description: z.string().nullable().optional(),
+  icon: z.string().max(100).nullable().optional(),
   status: z.enum(['planned', 'in_progress', 'completed', 'cancelled']).optional(),
 })
 
@@ -559,7 +566,7 @@ quintRouter.post('/epics', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { projectId, title, description, status } = validation.data
+    const { projectId, title, description, icon, status } = validation.data
 
     // Verify project exists
     const project = await db.query.projects.findFirst({
@@ -584,6 +591,7 @@ quintRouter.post('/epics', async (req, res) => {
         projectId,
         title,
         description: description ?? null,
+        icon: icon ?? null,
         status: status ?? 'planned',
         displayId: epicDisplayId,
       } as any)
@@ -746,6 +754,7 @@ const createTaskSchema = z.object({
   epicId: z.string().uuid().optional(),
   title: z.string().min(1).max(500),
   description: z.string().optional(),
+  icon: z.string().max(100).optional(),
   priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
   assigneeId: z.string().uuid().optional(),
   isCodeTask: z.boolean().optional(),
@@ -754,6 +763,7 @@ const createTaskSchema = z.object({
 const updateTaskSchema = z.object({
   title: z.string().min(1).max(500).optional(),
   description: z.string().optional(),
+  icon: z.string().max(100).nullable().optional(),
   status: z
     .enum(['backlog', 'todo', 'in_progress', 'review', 'done', 'cancelled', 'archived'])
     .optional(),
@@ -841,7 +851,7 @@ quintRouter.post('/tasks', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { projectId, epicId, title, description, priority, assigneeId, isCodeTask } =
+    const { projectId, epicId, title, description, icon, priority, assigneeId, isCodeTask } =
       validation.data
 
     // Verify project exists
@@ -880,6 +890,7 @@ quintRouter.post('/tasks', async (req, res) => {
         assigneeId: assigneeId ?? null,
         title,
         description: description ?? null,
+        icon: icon ?? null,
         priority: priority ?? 'medium',
         isCodeTask: isCodeTask ?? true,
         displayId: taskDisplayId,
