@@ -211,3 +211,106 @@ export async function updateReportEmbed(report: {
     console.error(`[discordDm] Error updating report embed:`, error.message)
   }
 }
+
+/**
+ * Update the Discord embed when a report is approved/rejected from the web platform.
+ * Mirrors the type 7 UPDATE_MESSAGE behavior from the Discord button-click handler,
+ * but uses the Bot API PATCH since we're not in an interaction context.
+ */
+export async function updateReportApprovalEmbed(report: {
+  discordMessageId: string | null
+  discordChannelId: string | null
+  type: string
+  reportNumber: number
+  displayId?: string | null
+}, action: 'approved' | 'rejected', approverId: string): Promise<void> {
+  if (!DISCORD_BOT_TOKEN || !report.discordMessageId || !report.discordChannelId) {
+    console.warn('[discordDm] Cannot update approval embed — missing bot token, message ID, or channel ID')
+    return
+  }
+
+  const channelId = report.discordChannelId
+  const messageId = report.discordMessageId
+  const reportType = report.type as 'bug' | 'feature'
+  const isApproved = action === 'approved'
+
+  // Match the exact same styling as the Discord button-click handler (type 7 response)
+  const color = isApproved
+    ? (reportType === 'bug' ? 0x238636 : 0x3498db)  // green for bugs, blue for features
+    : 0xda3633  // red for rejected
+
+  // For Discord user IDs, use mention format; for web-user fallback, use plain text
+  const approverLabel = approverId && approverId !== 'web-user'
+    ? `<@${approverId}>`
+    : 'een team member (via web)'
+
+  const statusField = isApproved
+    ? `✅ Goedgekeurd door ${approverLabel}`
+    : `❌ Afgewezen door ${approverLabel}`
+
+  const footerText = isApproved
+    ? 'Taak aangemaakt — wordt getriaged door Quint'
+    : 'Afgewezen'
+
+  try {
+    // Fetch the existing message to preserve embed fields
+    const getMsgRes = await fetch(
+      `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`,
+      {
+        headers: {
+          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+        },
+        signal: AbortSignal.timeout(5000),
+      }
+    )
+
+    if (!getMsgRes.ok) {
+      console.error(`[discordDm] Failed to fetch report message for approval update: ${getMsgRes.status}`)
+      return
+    }
+
+    const existingMsg = await getMsgRes.json() as { embeds: any[] }
+    const existingEmbed = existingMsg.embeds?.[0] || {}
+
+    // Replace the Status field, keep everything else (same logic as button handler)
+    const updatedFields = (existingEmbed.fields || [])
+      .filter((f: any) => f.name !== 'Status')
+    updatedFields.push({ name: 'Status', value: statusField, inline: true })
+
+    const updatedEmbed = {
+      ...existingEmbed,
+      color,
+      fields: updatedFields,
+      footer: { text: footerText },
+    }
+
+    // PATCH the message: update embed + remove all buttons
+    const updateRes = await fetch(
+      `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
+        },
+        body: JSON.stringify({
+          embeds: [updatedEmbed],
+          components: [],  // Remove approve/reject buttons
+        }),
+        signal: AbortSignal.timeout(5000),
+      }
+    )
+
+    if (!updateRes.ok) {
+      const errorText = await updateRes.text()
+      console.error(`[discordDm] Failed to update approval embed: ${updateRes.status} - ${errorText}`)
+    } else {
+      const reportRef = report.displayId || formatReportNumber(reportType, report.reportNumber)
+      console.log(`[discordDm] Updated Discord embed for ${reportRef} → ${action}`)
+    }
+  } catch (error: any) {
+    console.error(`[discordDm] Error updating approval embed:`, error.message)
+  }
+}

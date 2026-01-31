@@ -563,6 +563,7 @@ export const bugReports = pgTable('bug_reports', {
   taskId: uuid('task_id').references(() => tasks.id),
   approvedBy: text('approved_by'),
   discordMessageId: text('discord_message_id'),
+  discordChannelId: text('discord_channel_id'),
   attachments: jsonb('attachments').$type<{url: string, filename: string, contentType: string}[]>(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
