@@ -2,6 +2,20 @@ import { Router } from 'express'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, aiChannelSettings } from '../db/index.js'
 import { requireAuth } from '../middleware/auth.js'
+import crypto from 'crypto'
+
+/** Explicit insert type — Drizzle $inferInsert drops optional columns in some TS versions */
+interface AiChannelInsert {
+  id?: string
+  channelType: string
+  channelId?: string | null
+  label?: string | null
+  primaryModel: string
+  fallbackModel?: string | null
+  enabled?: boolean
+  createdAt?: Date
+  updatedAt?: Date
+}
 
 export const aiModelsRouter = Router()
 
@@ -15,55 +29,70 @@ aiModelsRouter.get('/channels', requireAuth, async (_req, res) => {
 
 // POST /api/ai/bootstrap — ensure known channels have a config row
 aiModelsRouter.post('/bootstrap', requireAuth, async (_req, res) => {
-  const seeds: Array<Partial<typeof aiChannelSettings.$inferInsert>> = [
+  const seeds: AiChannelInsert[] = [
     {
+      id: crypto.randomUUID(),
       channelType: 'opshub',
       channelId: null,
       label: 'OpsHub backend',
+      primaryModel: 'anthropic/claude-opus-4-5',
+      fallbackModel: 'openai-codex/gpt-5.1',
+      enabled: true,
     },
     {
+      id: crypto.randomUUID(),
       channelType: 'telegram',
       channelId: '345735817',
       label: 'Telegram DM Ruud',
+      primaryModel: 'anthropic/claude-opus-4-5',
+      fallbackModel: 'openai-codex/gpt-5.1',
+      enabled: true,
     },
     {
+      id: crypto.randomUUID(),
       channelType: 'quintcoder',
       channelId: 'global',
       label: 'QuintCoder VS Code',
+      primaryModel: 'anthropic/claude-opus-4-5',
+      fallbackModel: 'openai-codex/gpt-5.1',
+      enabled: true,
     },
     {
+      id: crypto.randomUUID(),
       channelType: 'discord',
       channelId: '1466730628958388410',
       label: '#support-codevier',
+      primaryModel: 'anthropic/claude-opus-4-5',
+      fallbackModel: 'openai-codex/gpt-5.1',
+      enabled: true,
     },
     {
+      id: crypto.randomUUID(),
       channelType: 'discord',
       channelId: '1466751092086931551',
       label: '#feature-requests',
+      primaryModel: 'anthropic/claude-opus-4-5',
+      fallbackModel: 'openai-codex/gpt-5.1',
+      enabled: true,
     },
   ]
 
-  const created: any[] = []
+  const created: unknown[] = []
 
   for (const seed of seeds) {
     const existing = await db.query.aiChannelSettings.findFirst({
       where: and(
-        eq(aiChannelSettings.channelType, seed.channelType as any),
-        seed.channelId ? eq(aiChannelSettings.channelId, seed.channelId as any) : sql`ai_channel_settings.channel_id IS NULL`,
+        eq(aiChannelSettings.channelType, seed.channelType),
+        seed.channelId
+          ? eq(aiChannelSettings.channelId, seed.channelId)
+          : sql`${aiChannelSettings.channelId} IS NULL`,
       ),
     })
     if (existing) continue
 
     const [row] = await db
       .insert(aiChannelSettings)
-      .values({
-        channelType: seed.channelType,
-        channelId: seed.channelId || null,
-        label: seed.label || null,
-        primaryModel: 'anthropic/claude-opus-4-5',
-        fallbackModel: 'openai-codex/gpt-5.1',
-        enabled: true,
-      } as any)
+      .values(seed as any)
       .returning()
     created.push(row)
   }
@@ -96,15 +125,15 @@ aiModelsRouter.post('/channels', requireAuth, async (req, res) => {
 
 // PATCH /api/ai/channels/:id — update config
 aiModelsRouter.patch('/channels/:id', requireAuth, async (req, res) => {
-  const { id } = req.params
-  const existing = await db.query.aiChannelSettings.findFirst({ where: eq(aiChannelSettings.id, id) })
+  const id = req.params.id as string
+  const existing = await db.query.aiChannelSettings.findFirst({
+    where: eq(aiChannelSettings.id, id),
+  })
   if (!existing) return res.status(404).json({ error: 'Not found' })
 
   const { channelType, channelId, label, primaryModel, fallbackModel, enabled } = req.body || {}
 
-  const patch: any = {
-    updatedAt: new Date(),
-  }
+  const patch: Record<string, unknown> = { updatedAt: new Date() }
   if (channelType !== undefined) patch.channelType = channelType
   if (channelId !== undefined) patch.channelId = channelId || null
   if (label !== undefined) patch.label = label
@@ -112,13 +141,17 @@ aiModelsRouter.patch('/channels/:id', requireAuth, async (req, res) => {
   if (fallbackModel !== undefined) patch.fallbackModel = fallbackModel || null
   if (enabled !== undefined) patch.enabled = !!enabled
 
-  const [updated] = await db.update(aiChannelSettings).set(patch).where(eq(aiChannelSettings.id, id)).returning()
+  const [updated] = await db
+    .update(aiChannelSettings)
+    .set(patch as any)
+    .where(eq(aiChannelSettings.id, id))
+    .returning()
   res.json(updated)
 })
 
 // DELETE /api/ai/channels/:id — optional cleanup
 aiModelsRouter.delete('/channels/:id', requireAuth, async (req, res) => {
-  const { id } = req.params
+  const id = req.params.id as string
   await db.delete(aiChannelSettings).where(eq(aiChannelSettings.id, id))
   res.json({ ok: true })
 })
