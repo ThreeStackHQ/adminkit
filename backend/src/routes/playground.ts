@@ -57,7 +57,7 @@ interface ActivityEntry {
 // Constants
 // ============================================
 
-const CLAWDBOT_STATE_DIR = process.env.CLAWDBOT_STATE_DIR || '/home/quint/.moltbot'
+const CLAWDBOT_STATE_DIR = process.env.CLAWDBOT_STATE_DIR || '/home/quint/.clawdbot'
 const CLAWDBOT_CONFIG = path.join(CLAWDBOT_STATE_DIR, 'clawdbot.json')
 
 const AGENT_ROLES: Record<string, string> = {
