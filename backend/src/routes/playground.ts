@@ -1,0 +1,515 @@
+import { Router } from 'express'
+import fs from 'fs/promises'
+import path from 'path'
+
+export const playgroundRouter = Router()
+
+// ============================================
+// Types
+// ============================================
+
+interface AgentConfig {
+  id: string
+  name: string
+  emoji: string
+  model: string
+  workspace: string
+  role: string
+}
+
+interface AgentSessionInfo {
+  sessionId: string
+  updatedAt: number
+  label: string
+}
+
+interface AgentStatus {
+  id: string
+  name: string
+  emoji: string
+  model: string
+  role: string
+  status: 'idle' | 'thinking' | 'working'
+  lastActivity: string | null
+  lastActivityTime: string | null
+  sessionId: string | null
+  memoryExcerpt: string | null
+  tokenUsage: { input: number; output: number } | null
+}
+
+interface RelayMessage {
+  timestamp: string
+  from: string
+  to: string
+  message: string
+  status: 'delivered' | 'forbidden' | 'error'
+}
+
+interface ActivityEntry {
+  timestamp: string
+  agent: string
+  agentEmoji: string
+  type: 'message' | 'tool_use' | 'relay' | 'error'
+  summary: string
+}
+
+// ============================================
+// Constants
+// ============================================
+
+const CLAWDBOT_STATE_DIR = process.env.CLAWDBOT_STATE_DIR || '/home/quint/.moltbot'
+const CLAWDBOT_CONFIG = path.join(CLAWDBOT_STATE_DIR, 'clawdbot.json')
+
+const AGENT_ROLES: Record<string, string> = {
+  sage: 'Strategist — plans, analyzes, and coordinates',
+  bolt: 'Builder — ships fast, writes code, creates things',
+  wren: 'Diplomat — networks, communicates, builds relationships',
+}
+
+const AGENT_EMOJIS: Record<string, string> = {
+  sage: '🧠',
+  bolt: '⚡',
+  wren: '🕊️',
+}
+
+// ============================================
+// Helpers
+// ============================================
+
+async function readClawdbotConfig(): Promise<any> {
+  try {
+    const raw = await fs.readFile(CLAWDBOT_CONFIG, 'utf-8')
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+async function getAgentConfigs(): Promise<AgentConfig[]> {
+  const config = await readClawdbotConfig()
+  if (!config?.agents?.list) return []
+
+  return config.agents.list
+    .filter((a: any) => a.id !== 'main') // Exclude main (Quint) agent
+    .map((a: any) => ({
+      id: a.id,
+      name: a.name || a.id,
+      emoji: AGENT_EMOJIS[a.id] || a.identity?.emoji || '🤖',
+      model: a.model || config.agents?.defaults?.model?.primary || 'unknown',
+      workspace: a.workspace || `/home/quint/clawd-${a.id}`,
+      role: AGENT_ROLES[a.id] || 'Agent',
+    }))
+}
+
+async function getAgentSessionInfo(agentId: string): Promise<AgentSessionInfo | null> {
+  try {
+    const sessionsFile = path.join(CLAWDBOT_STATE_DIR, 'agents', agentId, 'sessions', 'sessions.json')
+    const raw = await fs.readFile(sessionsFile, 'utf-8')
+    const data = JSON.parse(raw)
+
+    // Find the first session entry
+    const key = Object.keys(data)[0]
+    if (!key) return null
+
+    return {
+      sessionId: data[key].sessionId,
+      updatedAt: data[key].updatedAt,
+      label: key,
+    }
+  } catch {
+    return null
+  }
+}
+
+async function getAgentMemoryExcerpt(workspace: string): Promise<string | null> {
+  try {
+    const memoryPath = path.join(workspace, 'MEMORY.md')
+    const content = await fs.readFile(memoryPath, 'utf-8')
+    // Return first 500 chars
+    return content.substring(0, 500)
+  } catch {
+    return null
+  }
+}
+
+async function getAgentMemoryFull(workspace: string): Promise<string | null> {
+  try {
+    const memoryPath = path.join(workspace, 'MEMORY.md')
+    return await fs.readFile(memoryPath, 'utf-8')
+  } catch {
+    return null
+  }
+}
+
+async function getLastActivityFromSession(agentId: string, sessionId: string): Promise<{
+  summary: string
+  timestamp: string
+  tokenUsage: { input: number; output: number } | null
+} | null> {
+  try {
+    const jsonlPath = path.join(
+      CLAWDBOT_STATE_DIR,
+      'agents',
+      agentId,
+      'sessions',
+      `${sessionId}.jsonl`
+    )
+    const content = await fs.readFile(jsonlPath, 'utf-8')
+    const lines = content.trim().split('\n').filter(Boolean)
+
+    let lastAssistantMsg = ''
+    let lastTimestamp = ''
+    let totalInput = 0
+    let totalOutput = 0
+
+    // Process all lines for token usage, but only last few for activity
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line)
+        const msg = entry.message
+
+        // Accumulate token usage
+        if (msg?.usage) {
+          totalInput += msg.usage.input || 0
+          totalOutput += msg.usage.output || 0
+        }
+        // Also check content items for usage
+        if (msg?.content && Array.isArray(msg.content)) {
+          for (const c of msg.content) {
+            if (c.usage) {
+              totalInput += c.usage.input || 0
+              totalOutput += c.usage.output || 0
+            }
+          }
+        }
+
+        // Track last assistant message for activity summary
+        if (msg?.role === 'assistant' && msg?.content) {
+          const ts = entry.timestamp || ''
+          const content = msg.content
+          if (Array.isArray(content)) {
+            for (const c of content) {
+              if (c.type === 'text' && c.text) {
+                lastAssistantMsg = c.text.substring(0, 200)
+                lastTimestamp = ts
+              } else if (c.type === 'tool_use') {
+                lastAssistantMsg = `Used tool: ${c.name}${c.input?.path ? ` (${c.input.path})` : ''}`
+                lastTimestamp = ts
+              }
+            }
+          } else if (typeof content === 'string') {
+            lastAssistantMsg = content.substring(0, 200)
+            lastTimestamp = ts
+          }
+        }
+      } catch {
+        // Skip malformed lines
+      }
+    }
+
+    if (!lastAssistantMsg) return null
+
+    return {
+      summary: lastAssistantMsg,
+      timestamp: lastTimestamp,
+      tokenUsage: totalInput > 0 || totalOutput > 0
+        ? { input: totalInput, output: totalOutput }
+        : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+async function getRelayMessages(agentId: string, sessionId: string): Promise<RelayMessage[]> {
+  const relayMsgs: RelayMessage[] = []
+
+  try {
+    const jsonlPath = path.join(
+      CLAWDBOT_STATE_DIR,
+      'agents',
+      agentId,
+      'sessions',
+      `${sessionId}.jsonl`
+    )
+    const content = await fs.readFile(jsonlPath, 'utf-8')
+    const lines = content.trim().split('\n').filter(Boolean)
+
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line)
+        const msg = entry.message
+
+        // Look for sessions_send tool uses
+        if (msg?.content && Array.isArray(msg.content)) {
+          for (const c of msg.content) {
+            // Tool call to sessions_send
+            if (c.type === 'tool_use' && c.name === 'sessions_send') {
+              const target = c.input?.label || c.input?.agentId || c.input?.sessionKey || 'unknown'
+              const message = c.input?.message || ''
+              relayMsgs.push({
+                timestamp: entry.timestamp || '',
+                from: agentId,
+                to: target,
+                message: typeof message === 'string' ? message.substring(0, 300) : JSON.stringify(message).substring(0, 300),
+                status: 'delivered', // Will be overwritten if we find the result
+              })
+            }
+            // Tool result from sessions_send
+            if (c.toolName === 'sessions_send' && c.content) {
+              const resultText = Array.isArray(c.content)
+                ? c.content.map((r: any) => r.text || '').join('')
+                : typeof c.content === 'string' ? c.content : ''
+
+              // Update status of the last relay message
+              if (relayMsgs.length > 0) {
+                const last = relayMsgs[relayMsgs.length - 1]
+                if (resultText.includes('forbidden')) {
+                  last.status = 'forbidden'
+                } else if (resultText.includes('error')) {
+                  last.status = 'error'
+                } else {
+                  last.status = 'delivered'
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Skip malformed lines
+      }
+    }
+  } catch {
+    // No session file
+  }
+
+  return relayMsgs
+}
+
+function determineAgentStatus(sessionInfo: AgentSessionInfo | null): 'idle' | 'thinking' | 'working' {
+  if (!sessionInfo) return 'idle'
+
+  const now = Date.now()
+  const lastUpdate = sessionInfo.updatedAt
+  const diffMs = now - lastUpdate
+
+  // If updated within last 60 seconds, agent is likely working
+  if (diffMs < 60_000) return 'working'
+  // If updated within last 5 minutes, might be thinking
+  if (diffMs < 300_000) return 'thinking'
+  // Otherwise idle
+  return 'idle'
+}
+
+// ============================================
+// Routes
+// ============================================
+
+// GET /api/playground/agents — All agent statuses
+playgroundRouter.get('/agents', async (_req, res) => {
+  try {
+    const configs = await getAgentConfigs()
+    const agents: AgentStatus[] = []
+
+    for (const config of configs) {
+      const sessionInfo = await getAgentSessionInfo(config.id)
+      const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace)
+      const status = determineAgentStatus(sessionInfo)
+
+      let lastActivity: string | null = null
+      let lastActivityTime: string | null = null
+      let tokenUsage: { input: number; output: number } | null = null
+
+      if (sessionInfo) {
+        const activity = await getLastActivityFromSession(config.id, sessionInfo.sessionId)
+        if (activity) {
+          lastActivity = activity.summary
+          lastActivityTime = activity.timestamp
+          tokenUsage = activity.tokenUsage
+        }
+      }
+
+      agents.push({
+        id: config.id,
+        name: config.name,
+        emoji: config.emoji,
+        model: config.model,
+        role: config.role,
+        status,
+        lastActivity,
+        lastActivityTime,
+        sessionId: sessionInfo?.sessionId || null,
+        memoryExcerpt,
+        tokenUsage,
+      })
+    }
+
+    res.json(agents)
+  } catch (err) {
+    console.error('Error fetching agents:', err)
+    res.status(500).json({ error: 'Failed to fetch agent data' })
+  }
+})
+
+// GET /api/playground/agents/:id — Single agent details
+playgroundRouter.get('/agents/:id', async (req, res) => {
+  try {
+    const configs = await getAgentConfigs()
+    const config = configs.find(c => c.id === req.params.id)
+
+    if (!config) {
+      return res.status(404).json({ error: 'Agent not found' })
+    }
+
+    const sessionInfo = await getAgentSessionInfo(config.id)
+    const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace)
+    const status = determineAgentStatus(sessionInfo)
+
+    let lastActivity: string | null = null
+    let lastActivityTime: string | null = null
+    let tokenUsage: { input: number; output: number } | null = null
+
+    if (sessionInfo) {
+      const activity = await getLastActivityFromSession(config.id, sessionInfo.sessionId)
+      if (activity) {
+        lastActivity = activity.summary
+        lastActivityTime = activity.timestamp
+        tokenUsage = activity.tokenUsage
+      }
+    }
+
+    res.json({
+      id: config.id,
+      name: config.name,
+      emoji: config.emoji,
+      model: config.model,
+      role: config.role,
+      status,
+      lastActivity,
+      lastActivityTime,
+      sessionId: sessionInfo?.sessionId || null,
+      memoryExcerpt,
+      tokenUsage,
+    })
+  } catch (err) {
+    console.error('Error fetching agent:', err)
+    res.status(500).json({ error: 'Failed to fetch agent data' })
+  }
+})
+
+// GET /api/playground/agents/:id/memory — Full memory content
+playgroundRouter.get('/agents/:id/memory', async (req, res) => {
+  try {
+    const configs = await getAgentConfigs()
+    const config = configs.find(c => c.id === req.params.id)
+
+    if (!config) {
+      return res.status(404).json({ error: 'Agent not found' })
+    }
+
+    const memory = await getAgentMemoryFull(config.workspace)
+    res.json({ memory: memory || 'No memory file found.' })
+  } catch (err) {
+    console.error('Error fetching memory:', err)
+    res.status(500).json({ error: 'Failed to fetch memory' })
+  }
+})
+
+// GET /api/playground/activity — Combined team activity feed
+playgroundRouter.get('/activity', async (_req, res) => {
+  try {
+    const configs = await getAgentConfigs()
+    const allActivities: ActivityEntry[] = []
+
+    for (const config of configs) {
+      const sessionInfo = await getAgentSessionInfo(config.id)
+      if (!sessionInfo) continue
+
+      try {
+        const jsonlPath = path.join(
+          CLAWDBOT_STATE_DIR,
+          'agents',
+          config.id,
+          'sessions',
+          `${sessionInfo.sessionId}.jsonl`
+        )
+        const content = await fs.readFile(jsonlPath, 'utf-8')
+        const lines = content.trim().split('\n').filter(Boolean)
+
+        // Only process last 50 lines for performance
+        const recentLines = lines.slice(-50)
+
+        for (const line of recentLines) {
+          try {
+            const entry = JSON.parse(line)
+            const msg = entry.message
+            const timestamp = entry.timestamp || ''
+
+            if (msg?.role === 'assistant' && msg?.content && Array.isArray(msg.content)) {
+              for (const c of msg.content) {
+                if (c.type === 'text' && c.text) {
+                  allActivities.push({
+                    timestamp,
+                    agent: config.name,
+                    agentEmoji: config.emoji,
+                    type: 'message',
+                    summary: c.text.substring(0, 150),
+                  })
+                } else if (c.type === 'tool_use') {
+                  const toolSummary = c.name === 'sessions_send'
+                    ? `Relay → ${c.input?.label || c.input?.agentId || 'unknown'}`
+                    : `${c.name}${c.input?.path ? ` (${path.basename(c.input.path)})` : c.input?.command ? ` (${c.input.command.substring(0, 50)})` : ''}`
+
+                  allActivities.push({
+                    timestamp,
+                    agent: config.name,
+                    agentEmoji: config.emoji,
+                    type: c.name === 'sessions_send' ? 'relay' : 'tool_use',
+                    summary: toolSummary,
+                  })
+                }
+              }
+            }
+          } catch {
+            // Skip malformed lines
+          }
+        }
+      } catch {
+        // No session file for this agent
+      }
+    }
+
+    // Sort by timestamp descending
+    allActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+
+    // Return most recent 100
+    res.json(allActivities.slice(0, 100))
+  } catch (err) {
+    console.error('Error fetching activity:', err)
+    res.status(500).json({ error: 'Failed to fetch activity feed' })
+  }
+})
+
+// GET /api/playground/relay — Inter-agent communication log
+playgroundRouter.get('/relay', async (_req, res) => {
+  try {
+    const configs = await getAgentConfigs()
+    const allRelay: RelayMessage[] = []
+
+    for (const config of configs) {
+      const sessionInfo = await getAgentSessionInfo(config.id)
+      if (!sessionInfo) continue
+
+      const messages = await getRelayMessages(config.id, sessionInfo.sessionId)
+      allRelay.push(...messages)
+    }
+
+    // Sort by timestamp descending
+    allRelay.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+
+    res.json(allRelay)
+  } catch (err) {
+    console.error('Error fetching relay messages:', err)
+    res.status(500).json({ error: 'Failed to fetch relay messages' })
+  }
+})

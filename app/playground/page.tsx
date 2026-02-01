@@ -1,0 +1,607 @@
+'use client'
+
+import { useEffect, useState, useCallback } from 'react'
+import { cn } from '@/lib/utils'
+import { apiFetch } from '@/lib/api'
+
+// ============================================
+// Types
+// ============================================
+
+interface AgentStatus {
+  id: string
+  name: string
+  emoji: string
+  model: string
+  role: string
+  status: 'idle' | 'thinking' | 'working'
+  lastActivity: string | null
+  lastActivityTime: string | null
+  sessionId: string | null
+  memoryExcerpt: string | null
+  tokenUsage: { input: number; output: number } | null
+}
+
+interface ActivityEntry {
+  timestamp: string
+  agent: string
+  agentEmoji: string
+  type: 'message' | 'tool_use' | 'relay' | 'error'
+  summary: string
+}
+
+interface RelayMessage {
+  timestamp: string
+  from: string
+  to: string
+  message: string
+  status: 'delivered' | 'forbidden' | 'error'
+}
+
+// ============================================
+// Constants
+// ============================================
+
+const statusLabels: Record<string, string> = {
+  idle: 'Idle',
+  thinking: 'Thinking...',
+  working: 'Working',
+}
+
+const statusColors: Record<string, string> = {
+  idle: 'bg-slate-500',
+  thinking: 'bg-purple-500',
+  working: 'bg-green-500',
+}
+
+const statusGlowColors: Record<string, string> = {
+  idle: 'shadow-slate-500/20',
+  thinking: 'shadow-purple-500/30',
+  working: 'shadow-green-500/30',
+}
+
+const activityTypeIcons: Record<string, { icon: string; color: string }> = {
+  message: { icon: 'chat', color: 'text-blue-400' },
+  tool_use: { icon: 'build', color: 'text-amber-400' },
+  relay: { icon: 'swap_horiz', color: 'text-purple-400' },
+  error: { icon: 'error', color: 'text-red-400' },
+}
+
+const relayStatusConfig: Record<string, { color: string; label: string }> = {
+  delivered: { color: 'text-green-400', label: 'Delivered' },
+  forbidden: { color: 'text-red-400', label: 'Blocked' },
+  error: { color: 'text-orange-400', label: 'Error' },
+}
+
+// ============================================
+// Utility Functions
+// ============================================
+
+function timeAgo(isoString: string): string {
+  const diff = Date.now() - new Date(isoString).getTime()
+  const seconds = Math.floor(diff / 1000)
+  if (seconds < 60) return 'just now'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  return `${Math.floor(hours / 24)}d ago`
+}
+
+function formatTokens(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`
+  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`
+  return String(count)
+}
+
+function estimateCost(usage: { input: number; output: number }, model: string): string {
+  // Rough pricing for Claude models (per 1M tokens)
+  const isOpus = model.includes('opus')
+  const inputRate = isOpus ? 15 : 3 // $/1M tokens
+  const outputRate = isOpus ? 75 : 15
+
+  const cost = (usage.input * inputRate + usage.output * outputRate) / 1_000_000
+  return `$${cost.toFixed(2)}`
+}
+
+// ============================================
+// Component: Agent Avatar Orb
+// ============================================
+
+function AgentOrb({ agent }: { agent: AgentStatus }) {
+  const isActive = agent.status !== 'idle'
+
+  return (
+    <div className="relative flex items-center justify-center">
+      {/* Glow ring for active status */}
+      <div
+        className={cn(
+          'absolute inset-0 rounded-full transition-all duration-700',
+          isActive && 'animate-pulse',
+          agent.status === 'working' && 'bg-green-500/10 shadow-[0_0_20px_rgba(34,197,94,0.3)]',
+          agent.status === 'thinking' && 'bg-purple-500/10 shadow-[0_0_20px_rgba(168,85,247,0.3)]',
+        )}
+      />
+      {/* Main orb */}
+      <div
+        className={cn(
+          'relative size-16 rounded-full flex items-center justify-center text-3xl',
+          'bg-gradient-to-br from-white/10 to-white/5 border border-white/10',
+          'transition-all duration-500',
+          isActive && 'scale-105',
+        )}
+      >
+        {agent.emoji}
+      </div>
+      {/* Status dot */}
+      <div className={cn(
+        'absolute -bottom-0.5 -right-0.5 size-4 rounded-full border-2 border-[#141414]',
+        statusColors[agent.status],
+        agent.status === 'working' && 'animate-pulse',
+      )} />
+    </div>
+  )
+}
+
+// ============================================
+// Component: Agent Card
+// ============================================
+
+function AgentCard({
+  agent,
+  onViewMemory,
+}: {
+  agent: AgentStatus
+  onViewMemory: (agent: AgentStatus) => void
+}) {
+  return (
+    <div className={cn(
+      'bg-[#141414] border border-white/[0.08] rounded-xl p-5 transition-all duration-300',
+      'hover:border-white/[0.15] hover:shadow-lg',
+      agent.status === 'working' && 'border-green-500/20 shadow-[0_0_15px_rgba(34,197,94,0.05)]',
+      agent.status === 'thinking' && 'border-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.05)]',
+    )}>
+      {/* Header */}
+      <div className="flex items-start gap-4 mb-4">
+        <AgentOrb agent={agent} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <h3 className="text-lg font-bold text-white">{agent.name}</h3>
+            <div className={cn(
+              'flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium',
+              agent.status === 'idle' ? 'bg-white/5 text-slate-400' : 'bg-white/10 text-white',
+            )}>
+              <span className={cn('size-1.5 rounded-full', statusColors[agent.status])} />
+              {statusLabels[agent.status]}
+            </div>
+          </div>
+          <p className="text-xs text-slate-500">{agent.role}</p>
+          <p className="text-[10px] text-slate-600 font-mono mt-1">{agent.model}</p>
+        </div>
+      </div>
+
+      {/* Last Activity */}
+      <div className="mb-4">
+        <div className="flex items-center gap-2 mb-1.5">
+          <span className="material-symbols-outlined text-[14px] text-slate-500">history</span>
+          <span className="text-xs font-medium text-slate-400">Last Activity</span>
+          {agent.lastActivityTime && (
+            <span className="text-[10px] text-slate-600 ml-auto">
+              {timeAgo(agent.lastActivityTime)}
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-slate-300 line-clamp-2 leading-relaxed">
+          {agent.lastActivity || 'No activity yet'}
+        </p>
+      </div>
+
+      {/* Token Usage */}
+      {agent.tokenUsage && (
+        <div className="mb-4 grid grid-cols-3 gap-2">
+          <div className="bg-white/[0.03] rounded-lg p-2.5">
+            <span className="text-[10px] text-slate-500 block">Input</span>
+            <span className="text-sm font-mono text-slate-200">
+              {formatTokens(agent.tokenUsage.input)}
+            </span>
+          </div>
+          <div className="bg-white/[0.03] rounded-lg p-2.5">
+            <span className="text-[10px] text-slate-500 block">Output</span>
+            <span className="text-sm font-mono text-slate-200">
+              {formatTokens(agent.tokenUsage.output)}
+            </span>
+          </div>
+          <div className="bg-white/[0.03] rounded-lg p-2.5">
+            <span className="text-[10px] text-slate-500 block">Est. Cost</span>
+            <span className="text-sm font-mono text-green-400">
+              {estimateCost(agent.tokenUsage, agent.model)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Memory Excerpt */}
+      {agent.memoryExcerpt && (
+        <div className="mb-3">
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="material-symbols-outlined text-[14px] text-slate-500">psychology</span>
+            <span className="text-xs font-medium text-slate-400">Memory</span>
+          </div>
+          <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed font-mono bg-white/[0.02] rounded p-2">
+            {agent.memoryExcerpt.substring(0, 120)}...
+          </p>
+        </div>
+      )}
+
+      {/* Actions */}
+      <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+        <button
+          onClick={() => onViewMemory(agent)}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-medium transition-all border border-white/[0.08]"
+        >
+          <span className="material-symbols-outlined text-[14px]">description</span>
+          MEMORY.md
+        </button>
+        {agent.sessionId && (
+          <span className="text-[10px] text-slate-600 font-mono ml-auto truncate max-w-[120px]">
+            {agent.sessionId.substring(0, 8)}...
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Team Activity Feed
+// ============================================
+
+function TeamActivityFeed({
+  activities,
+  loading,
+}: {
+  activities: ActivityEntry[]
+  loading: boolean
+}) {
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 gap-2">
+        <div className="size-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs text-slate-500">Loading activity...</span>
+      </div>
+    )
+  }
+
+  if (activities.length === 0) {
+    return (
+      <div className="text-center py-8 text-slate-500 text-sm">
+        No recent activity
+      </div>
+    )
+  }
+
+  return (
+    <div className="divide-y divide-white/[0.06]">
+      {activities.map((entry, idx) => {
+        const config = activityTypeIcons[entry.type] || activityTypeIcons.message
+        return (
+          <div key={idx} className="flex items-start gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
+            <span className="text-base mt-0.5 shrink-0">{entry.agentEmoji}</span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-xs font-semibold text-slate-300">{entry.agent}</span>
+                <span className={cn(
+                  'flex items-center gap-1 text-[10px]',
+                  config.color,
+                )}>
+                  <span className="material-symbols-outlined text-[12px]">{config.icon}</span>
+                  {entry.type}
+                </span>
+              </div>
+              <p className="text-sm text-slate-400 truncate">{entry.summary}</p>
+            </div>
+            <span className="text-[10px] text-slate-600 shrink-0 mt-0.5">
+              {entry.timestamp ? timeAgo(entry.timestamp) : ''}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ============================================
+// Component: Relay Log
+// ============================================
+
+function RelayLog({
+  messages,
+  loading,
+}: {
+  messages: RelayMessage[]
+  loading: boolean
+}) {
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 gap-2">
+        <div className="size-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs text-slate-500">Loading relay log...</span>
+      </div>
+    )
+  }
+
+  if (messages.length === 0) {
+    return (
+      <div className="text-center py-8 text-slate-500 text-sm">
+        No inter-agent messages yet
+      </div>
+    )
+  }
+
+  return (
+    <div className="divide-y divide-white/[0.06]">
+      {messages.map((msg, idx) => {
+        const statusConfig = relayStatusConfig[msg.status] || relayStatusConfig.error
+        return (
+          <div key={idx} className="px-4 py-3 hover:bg-white/[0.02] transition-colors">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xs font-semibold text-slate-300 capitalize">{msg.from}</span>
+              <span className="material-symbols-outlined text-[14px] text-slate-500">arrow_forward</span>
+              <span className="text-xs font-semibold text-slate-300 capitalize">{msg.to}</span>
+              <span className={cn('text-[10px] px-1.5 py-0.5 rounded border font-medium ml-auto', {
+                'bg-green-500/10 border-green-500/20 text-green-400': msg.status === 'delivered',
+                'bg-red-500/10 border-red-500/20 text-red-400': msg.status === 'forbidden',
+                'bg-orange-500/10 border-orange-500/20 text-orange-400': msg.status === 'error',
+              })}>
+                {statusConfig.label}
+              </span>
+            </div>
+            <p className="text-sm text-slate-400 line-clamp-2">{msg.message || '(empty message)'}</p>
+            <span className="text-[10px] text-slate-600 mt-1 block">
+              {msg.timestamp ? timeAgo(msg.timestamp) : ''}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ============================================
+// Component: Memory Modal
+// ============================================
+
+function MemoryModal({
+  agent,
+  onClose,
+}: {
+  agent: AgentStatus
+  onClose: () => void
+}) {
+  const [memory, setMemory] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    apiFetch<{ memory: string }>(`/api/playground/agents/${agent.id}/memory`)
+      .then(data => setMemory(data.memory))
+      .catch(() => setMemory('Failed to load memory.'))
+      .finally(() => setLoading(false))
+  }, [agent.id])
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+
+      {/* Modal */}
+      <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center gap-3 px-6 py-4 border-b border-white/[0.08]">
+          <span className="text-2xl">{agent.emoji}</span>
+          <div className="flex-1">
+            <h2 className="text-lg font-bold text-white">{agent.name}&apos;s Memory</h2>
+            <p className="text-xs text-slate-500">MEMORY.md</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <div className="size-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : (
+            <pre className="text-sm text-slate-300 whitespace-pre-wrap font-mono leading-relaxed">
+              {memory}
+            </pre>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Team Stats Banner
+// ============================================
+
+function TeamStats({ agents }: { agents: AgentStatus[] }) {
+  const working = agents.filter(a => a.status === 'working').length
+  const thinking = agents.filter(a => a.status === 'thinking').length
+  const idle = agents.filter(a => a.status === 'idle').length
+
+  const totalInput = agents.reduce((sum, a) => sum + (a.tokenUsage?.input || 0), 0)
+  const totalOutput = agents.reduce((sum, a) => sum + (a.tokenUsage?.output || 0), 0)
+
+  const totalCost = agents.reduce((sum, a) => {
+    if (!a.tokenUsage) return sum
+    const isOpus = a.model.includes('opus')
+    const inputRate = isOpus ? 15 : 3
+    const outputRate = isOpus ? 75 : 15
+    return sum + (a.tokenUsage.input * inputRate + a.tokenUsage.output * outputRate) / 1_000_000
+  }, 0)
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 flex flex-col justify-center">
+        <span className="text-2xl font-bold text-green-400">{working}</span>
+        <span className="text-xs text-slate-400 mt-1">Working</span>
+      </div>
+      <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 flex flex-col justify-center">
+        <span className="text-2xl font-bold text-purple-400">{thinking}</span>
+        <span className="text-xs text-slate-400 mt-1">Thinking</span>
+      </div>
+      <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 flex flex-col justify-center">
+        <span className="text-2xl font-bold text-slate-400">{idle}</span>
+        <span className="text-xs text-slate-400 mt-1">Idle</span>
+      </div>
+      <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 flex flex-col justify-center">
+        <span className="text-2xl font-bold text-emerald-400">${totalCost.toFixed(2)}</span>
+        <span className="text-xs text-slate-400 mt-1">Total Cost</span>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Main Page
+// ============================================
+
+export default function PlaygroundDashboard() {
+  const [agents, setAgents] = useState<AgentStatus[]>([])
+  const [activities, setActivities] = useState<ActivityEntry[]>([])
+  const [relayMessages, setRelayMessages] = useState<RelayMessage[]>([])
+  const [agentsLoading, setAgentsLoading] = useState(true)
+  const [activitiesLoading, setActivitiesLoading] = useState(true)
+  const [relayLoading, setRelayLoading] = useState(true)
+  const [selectedAgent, setSelectedAgent] = useState<AgentStatus | null>(null)
+
+  // Load data
+  const loadAgents = useCallback(() => {
+    apiFetch<AgentStatus[]>('/api/playground/agents')
+      .then(setAgents)
+      .catch(console.error)
+      .finally(() => setAgentsLoading(false))
+  }, [])
+
+  const loadActivities = useCallback(() => {
+    apiFetch<ActivityEntry[]>('/api/playground/activity')
+      .then(setActivities)
+      .catch(console.error)
+      .finally(() => setActivitiesLoading(false))
+  }, [])
+
+  const loadRelay = useCallback(() => {
+    apiFetch<RelayMessage[]>('/api/playground/relay')
+      .then(setRelayMessages)
+      .catch(console.error)
+      .finally(() => setRelayLoading(false))
+  }, [])
+
+  useEffect(() => {
+    loadAgents()
+    loadActivities()
+    loadRelay()
+  }, [loadAgents, loadActivities, loadRelay])
+
+  // Auto-refresh every 30 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadAgents()
+      loadActivities()
+      loadRelay()
+    }, 30_000)
+    return () => clearInterval(interval)
+  }, [loadAgents, loadActivities, loadRelay])
+
+  return (
+    <div className="flex flex-col gap-5 max-w-[1400px] mx-auto">
+      {/* Page Header */}
+      <header className="flex flex-wrap justify-between items-center gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-3">
+            <span className="material-symbols-outlined text-primary">groups</span>
+            Agent Playground
+          </h1>
+          <p className="text-sm text-slate-400">
+            Autonomous agent team — Sage, Bolt &amp; Wren
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => { loadAgents(); loadActivities(); loadRelay() }}
+            className="flex items-center gap-2 h-8 px-3 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-medium transition-all border border-white/[0.08]"
+          >
+            <span className="material-symbols-outlined text-[16px]">refresh</span>
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      {/* Team Stats */}
+      {!agentsLoading && <TeamStats agents={agents} />}
+
+      {/* Agent Cards */}
+      {agentsLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {agents.map(agent => (
+            <AgentCard
+              key={agent.id}
+              agent={agent}
+              onViewMemory={setSelectedAgent}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Activity Feed + Relay Log */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Team Activity Feed */}
+        <div className="bg-[#141414] border border-white/[0.08] rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-3">
+            <span className="material-symbols-outlined text-blue-400 text-[20px]">timeline</span>
+            <h3 className="text-sm font-semibold text-white">Team Activity Feed</h3>
+            <span className="bg-white/5 text-slate-400 px-1.5 py-0.5 rounded text-xs border border-white/[0.08]">
+              {activities.length}
+            </span>
+          </div>
+          <div className="max-h-[500px] overflow-y-auto">
+            <TeamActivityFeed activities={activities} loading={activitiesLoading} />
+          </div>
+        </div>
+
+        {/* Inter-Agent Relay Log */}
+        <div className="bg-[#141414] border border-white/[0.08] rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-3">
+            <span className="material-symbols-outlined text-purple-400 text-[20px]">swap_horiz</span>
+            <h3 className="text-sm font-semibold text-white">Inter-Agent Relay</h3>
+            <span className="bg-white/5 text-slate-400 px-1.5 py-0.5 rounded text-xs border border-white/[0.08]">
+              {relayMessages.length}
+            </span>
+          </div>
+          <div className="max-h-[500px] overflow-y-auto">
+            <RelayLog messages={relayMessages} loading={relayLoading} />
+          </div>
+        </div>
+      </div>
+
+      {/* Memory Modal */}
+      {selectedAgent && (
+        <MemoryModal
+          agent={selectedAgent}
+          onClose={() => setSelectedAgent(null)}
+        />
+      )}
+    </div>
+  )
+}

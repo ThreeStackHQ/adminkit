@@ -19,6 +19,7 @@ const platformNav: NavItem[] = [
   { name: 'Epics', href: '/epics', icon: 'rocket_launch' },
   { name: 'Tasks', href: '/tasks', icon: 'task_alt' },
   { name: 'Quint', href: '/quint', icon: 'smart_toy' },
+  { name: 'Playground', href: '/playground', icon: 'groups' },
   { name: 'Reports', href: '/reports', icon: 'bug_report' },
   { name: 'Reviews', href: '/reviews', icon: 'rate_review' },
   { name: 'Branches', href: '/branches', icon: 'fork_right' },
