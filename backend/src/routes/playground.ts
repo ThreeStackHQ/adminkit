@@ -151,24 +151,36 @@ async function getAllAgentSessions(agentId: string): Promise<AgentSessionInfo[]>
   }
 }
 
-async function getAgentMemoryExcerpt(workspace: string): Promise<string | null> {
-  try {
-    const memoryPath = path.join(workspace, 'MEMORY.md')
-    const content = await fs.readFile(memoryPath, 'utf-8')
-    // Return first 500 chars
-    return content.substring(0, 500)
-  } catch {
-    return null
+async function getAgentMemoryExcerpt(workspace: string, agentId?: string): Promise<string | null> {
+  // Try workspace path first, then fallback to synced copy inside .clawdbot
+  const paths = [
+    path.join(workspace, 'MEMORY.md'),
+    ...(agentId ? [path.join(CLAWDBOT_STATE_DIR, 'agents', agentId, 'workspace', 'MEMORY.md')] : []),
+  ]
+  for (const memoryPath of paths) {
+    try {
+      const content = await fs.readFile(memoryPath, 'utf-8')
+      return content.substring(0, 500)
+    } catch {
+      continue
+    }
   }
+  return null
 }
 
-async function getAgentMemoryFull(workspace: string): Promise<string | null> {
-  try {
-    const memoryPath = path.join(workspace, 'MEMORY.md')
-    return await fs.readFile(memoryPath, 'utf-8')
-  } catch {
-    return null
+async function getAgentMemoryFull(workspace: string, agentId?: string): Promise<string | null> {
+  const paths = [
+    path.join(workspace, 'MEMORY.md'),
+    ...(agentId ? [path.join(CLAWDBOT_STATE_DIR, 'agents', agentId, 'workspace', 'MEMORY.md')] : []),
+  ]
+  for (const memoryPath of paths) {
+    try {
+      return await fs.readFile(memoryPath, 'utf-8')
+    } catch {
+      continue
+    }
   }
+  return null
 }
 
 async function getLastActivityFromSession(agentId: string, sessionId: string): Promise<{
@@ -388,7 +400,7 @@ playgroundRouter.get('/agents', async (_req, res) => {
 
     for (const config of configs) {
       const sessionInfo = await getAgentSessionInfo(config.id)
-      const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace)
+      const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace, config.id)
       const status = determineAgentStatus(sessionInfo)
 
       // FIX Issue 2: Use aggregated token usage across all sessions
@@ -427,7 +439,7 @@ playgroundRouter.get('/agents/:id', async (req, res) => {
     }
 
     const sessionInfo = await getAgentSessionInfo(config.id)
-    const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace)
+    const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace, config.id)
     const status = determineAgentStatus(sessionInfo)
 
     // FIX Issue 2: Use aggregated token usage across all sessions
@@ -462,7 +474,7 @@ playgroundRouter.get('/agents/:id/memory', async (req, res) => {
       return res.status(404).json({ error: 'Agent not found' })
     }
 
-    const memory = await getAgentMemoryFull(config.workspace)
+    const memory = await getAgentMemoryFull(config.workspace, config.id)
     res.json({ memory: memory || 'No memory file found.' })
   } catch (err) {
     console.error('Error fetching memory:', err)
