@@ -239,6 +239,46 @@ function AgentOrb({ agent }: { agent: AgentStatus }) {
 // Component: Agent Card
 // ============================================
 
+const markdownClasses = '[&_p]:m-0 [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm [&_code]:text-xs [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_pre]:text-xs [&_pre]:bg-white/5 [&_pre]:p-1.5 [&_pre]:rounded [&_pre]:my-1 [&_hr]:my-1 [&_hr]:border-white/10 [&_strong]:text-slate-200 [&_a]:text-blue-400 [&_ul]:ml-3 [&_ol]:ml-3 [&_li]:text-sm'
+
+function ExpandableText({ text, className, markdown = false }: { text: string; className?: string; markdown?: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const isLong = text.length > 120
+
+  return (
+    <div
+      className={cn(
+        'relative',
+        isLong && 'cursor-pointer group',
+        className,
+      )}
+      onClick={() => isLong && setExpanded(prev => !prev)}
+    >
+      <div className={cn(
+        expanded ? 'whitespace-pre-wrap' : 'line-clamp-2',
+        markdown && markdownClasses,
+      )}>
+        {markdown ? (
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+        ) : (
+          text
+        )}
+      </div>
+      {isLong && (
+        <span className={cn(
+          'inline-flex items-center gap-0.5 text-[10px] mt-1 transition-colors',
+          expanded ? 'text-slate-400' : 'text-slate-500 group-hover:text-slate-400',
+        )}>
+          <span className="material-symbols-outlined text-[12px]" style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>
+            expand_more
+          </span>
+          {expanded ? 'collapse' : 'show more'}
+        </span>
+      )}
+    </div>
+  )
+}
+
 function AgentCard({
   agent,
   onViewMemory,
@@ -283,13 +323,11 @@ function AgentCard({
             </span>
           )}
         </div>
-        <div className="text-sm text-slate-300 line-clamp-2 leading-relaxed [&_p]:m-0 [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm [&_code]:text-xs [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_pre]:text-xs [&_pre]:bg-white/5 [&_pre]:p-1.5 [&_pre]:rounded [&_hr]:my-1 [&_hr]:border-white/10 [&_strong]:text-slate-200 [&_a]:text-blue-400">
-          {agent.lastActivity ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{agent.lastActivity}</ReactMarkdown>
-          ) : (
-            'No activity yet'
-          )}
-        </div>
+        {agent.lastActivity ? (
+          <ExpandableText text={agent.lastActivity} markdown className="text-sm text-slate-300 leading-relaxed" />
+        ) : (
+          <p className="text-sm text-slate-300">No activity yet</p>
+        )}
       </div>
 
       {/* Token Usage */}
@@ -480,7 +518,7 @@ function RelayLog({
                 {statusConfig.label}
               </span>
             </div>
-            <p className="text-sm text-slate-400 line-clamp-2">{msg.message || '(empty message)'}</p>
+            <ExpandableText text={msg.message || '(empty message)'} markdown className="text-sm text-slate-400" />
             <span className="text-[10px] text-slate-600 mt-1 block">
               {msg.timestamp ? timeAgo(msg.timestamp) : ''}
             </span>

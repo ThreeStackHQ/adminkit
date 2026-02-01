@@ -190,7 +190,7 @@ async function getLastActivityFromSession(agentId: string, sessionId: string): P
           if (Array.isArray(content)) {
             for (const c of content) {
               if (c.type === 'text' && c.text) {
-                lastAssistantMsg = c.text.substring(0, 200)
+                lastAssistantMsg = c.text.substring(0, 2000)
                 lastTimestamp = ts
               } else if (c.type === 'toolCall') {
                 const args = c.arguments || {}
@@ -199,7 +199,7 @@ async function getLastActivityFromSession(agentId: string, sessionId: string): P
               }
             }
           } else if (typeof content === 'string') {
-            lastAssistantMsg = content.substring(0, 200)
+            lastAssistantMsg = content.substring(0, 2000)
             lastTimestamp = ts
           }
         }
@@ -252,7 +252,7 @@ async function getRelayMessages(agentId: string, sessionId: string): Promise<Rel
                 timestamp: entry.timestamp || '',
                 from: agentId,
                 to: target,
-                message: typeof message === 'string' ? message.substring(0, 300) : JSON.stringify(message).substring(0, 300),
+                message: typeof message === 'string' ? message.substring(0, 2000) : JSON.stringify(message).substring(0, 300),
                 status: 'delivered', // Will be overwritten if we find the result
               })
             }
