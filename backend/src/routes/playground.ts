@@ -192,8 +192,9 @@ async function getLastActivityFromSession(agentId: string, sessionId: string): P
               if (c.type === 'text' && c.text) {
                 lastAssistantMsg = c.text.substring(0, 200)
                 lastTimestamp = ts
-              } else if (c.type === 'tool_use') {
-                lastAssistantMsg = `Used tool: ${c.name}${c.input?.path ? ` (${c.input.path})` : ''}`
+              } else if (c.type === 'toolCall') {
+                const args = c.arguments || {}
+                lastAssistantMsg = `Used tool: ${c.name}${args.path ? ` (${args.path})` : ''}`
                 lastTimestamp = ts
               }
             }
@@ -240,13 +241,13 @@ async function getRelayMessages(agentId: string, sessionId: string): Promise<Rel
         const entry = JSON.parse(line)
         const msg = entry.message
 
-        // Look for sessions_send tool uses
-        if (msg?.content && Array.isArray(msg.content)) {
+        // Look for sessions_send tool calls in assistant messages
+        if (msg?.role === 'assistant' && msg?.content && Array.isArray(msg.content)) {
           for (const c of msg.content) {
-            // Tool call to sessions_send
-            if (c.type === 'tool_use' && c.name === 'sessions_send') {
-              const target = c.input?.label || c.input?.agentId || c.input?.sessionKey || 'unknown'
-              const message = c.input?.message || ''
+            if (c.type === 'toolCall' && c.name === 'sessions_send') {
+              const args = c.arguments || {}
+              const target = args.label || args.agentId || args.sessionKey || 'unknown'
+              const message = args.message || ''
               relayMsgs.push({
                 timestamp: entry.timestamp || '',
                 from: agentId,
@@ -255,23 +256,24 @@ async function getRelayMessages(agentId: string, sessionId: string): Promise<Rel
                 status: 'delivered', // Will be overwritten if we find the result
               })
             }
-            // Tool result from sessions_send
-            if (c.toolName === 'sessions_send' && c.content) {
-              const resultText = Array.isArray(c.content)
-                ? c.content.map((r: any) => r.text || '').join('')
-                : typeof c.content === 'string' ? c.content : ''
+          }
+        }
 
-              // Update status of the last relay message
-              if (relayMsgs.length > 0) {
-                const last = relayMsgs[relayMsgs.length - 1]
-                if (resultText.includes('forbidden')) {
-                  last.status = 'forbidden'
-                } else if (resultText.includes('error')) {
-                  last.status = 'error'
-                } else {
-                  last.status = 'delivered'
-                }
-              }
+        // Look for tool results from sessions_send
+        if (msg?.role === 'toolResult' && msg?.toolName === 'sessions_send') {
+          const resultText = Array.isArray(msg.content)
+            ? msg.content.map((r: any) => r.text || '').join('')
+            : typeof msg.content === 'string' ? msg.content : ''
+
+          // Update status of the last relay message
+          if (relayMsgs.length > 0) {
+            const last = relayMsgs[relayMsgs.length - 1]
+            if (resultText.includes('forbidden')) {
+              last.status = 'forbidden'
+            } else if (resultText.includes('error')) {
+              last.status = 'error'
+            } else {
+              last.status = 'delivered'
             }
           }
         }
@@ -455,10 +457,11 @@ playgroundRouter.get('/activity', async (_req, res) => {
                     type: 'message',
                     summary: c.text.substring(0, 150),
                   })
-                } else if (c.type === 'tool_use') {
+                } else if (c.type === 'toolCall') {
+                  const args = c.arguments || {}
                   const toolSummary = c.name === 'sessions_send'
-                    ? `Relay → ${c.input?.label || c.input?.agentId || 'unknown'}`
-                    : `${c.name}${c.input?.path ? ` (${path.basename(c.input.path)})` : c.input?.command ? ` (${c.input.command.substring(0, 50)})` : ''}`
+                    ? `Relay → ${args.label || args.agentId || 'unknown'}`
+                    : `${c.name}${args.path ? ` (${path.basename(args.path)})` : args.command ? ` (${args.command.substring(0, 50)})` : ''}`
 
                   allActivities.push({
                     timestamp,

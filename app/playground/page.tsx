@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 // ============================================
 // Types
@@ -112,34 +114,96 @@ function AgentOrb({ agent }: { agent: AgentStatus }) {
   const isActive = agent.status !== 'idle'
 
   return (
-    <div className="relative flex items-center justify-center">
-      {/* Glow ring for active status */}
-      <div
-        className={cn(
-          'absolute inset-0 rounded-full transition-all duration-700',
-          isActive && 'animate-pulse',
-          agent.status === 'working' && 'bg-green-500/10 shadow-[0_0_20px_rgba(34,197,94,0.3)]',
-          agent.status === 'thinking' && 'bg-purple-500/10 shadow-[0_0_20px_rgba(168,85,247,0.3)]',
+    <>
+      {/* Keyframe animations injected via style tag */}
+      <style jsx global>{`
+        @keyframes orb-breathe {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.02); }
+        }
+        @keyframes orb-think {
+          0%, 100% { transform: scale(1); box-shadow: 0 0 15px rgba(168,85,247,0.2); }
+          50% { transform: scale(1.05); box-shadow: 0 0 30px rgba(168,85,247,0.45); }
+        }
+        @keyframes orb-work {
+          0%, 100% { transform: scale(1.02); box-shadow: 0 0 18px rgba(34,197,94,0.25); }
+          50% { transform: scale(1.08); box-shadow: 0 0 35px rgba(34,197,94,0.5); }
+        }
+        @keyframes orb-ripple {
+          0% { transform: scale(1); opacity: 0.5; }
+          100% { transform: scale(2.2); opacity: 0; }
+        }
+        @keyframes orb-ring-spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes orb-dot-pulse {
+          0%, 100% { transform: scale(1); opacity: 1; }
+          50% { transform: scale(1.4); opacity: 0.7; }
+        }
+      `}</style>
+      <div className="relative flex items-center justify-center">
+        {/* Ripple effect for thinking */}
+        {agent.status === 'thinking' && (
+          <>
+            <div
+              className="absolute inset-0 rounded-full border border-purple-400/30"
+              style={{ animation: 'orb-ripple 2s ease-out infinite' }}
+            />
+            <div
+              className="absolute inset-0 rounded-full border border-purple-400/20"
+              style={{ animation: 'orb-ripple 2s ease-out infinite 0.7s' }}
+            />
+          </>
         )}
-      />
-      {/* Main orb */}
-      <div
-        className={cn(
-          'relative size-16 rounded-full flex items-center justify-center text-3xl',
-          'bg-gradient-to-br from-white/10 to-white/5 border border-white/10',
-          'transition-all duration-500',
-          isActive && 'scale-105',
+        {/* Rotating ring for working */}
+        {agent.status === 'working' && (
+          <div
+            className="absolute -inset-1.5 rounded-full"
+            style={{
+              animation: 'orb-ring-spin 3s linear infinite',
+              background: 'conic-gradient(from 0deg, transparent 60%, rgba(34,197,94,0.4) 80%, transparent 100%)',
+            }}
+          />
         )}
-      >
-        {agent.emoji}
+        {/* Glow ring for active status */}
+        <div
+          className={cn(
+            'absolute inset-0 rounded-full transition-all duration-700',
+            agent.status === 'working' && 'bg-green-500/10',
+            agent.status === 'thinking' && 'bg-purple-500/10',
+          )}
+        />
+        {/* Main orb */}
+        <div
+          className={cn(
+            'relative size-16 rounded-full flex items-center justify-center text-3xl',
+            'bg-gradient-to-br from-white/10 to-white/5 border border-white/10',
+          )}
+          style={{
+            animation: agent.status === 'idle'
+              ? 'orb-breathe 4s ease-in-out infinite'
+              : agent.status === 'thinking'
+                ? 'orb-think 2s ease-in-out infinite'
+                : agent.status === 'working'
+                  ? 'orb-work 1.5s ease-in-out infinite'
+                  : undefined,
+          }}
+        >
+          {agent.emoji}
+        </div>
+        {/* Status dot */}
+        <div
+          className={cn(
+            'absolute -bottom-0.5 -right-0.5 size-4 rounded-full border-2 border-[#141414]',
+            statusColors[agent.status],
+          )}
+          style={{
+            animation: isActive ? 'orb-dot-pulse 1.5s ease-in-out infinite' : undefined,
+          }}
+        />
       </div>
-      {/* Status dot */}
-      <div className={cn(
-        'absolute -bottom-0.5 -right-0.5 size-4 rounded-full border-2 border-[#141414]',
-        statusColors[agent.status],
-        agent.status === 'working' && 'animate-pulse',
-      )} />
-    </div>
+    </>
   )
 }
 
@@ -191,9 +255,13 @@ function AgentCard({
             </span>
           )}
         </div>
-        <p className="text-sm text-slate-300 line-clamp-2 leading-relaxed">
-          {agent.lastActivity || 'No activity yet'}
-        </p>
+        <div className="text-sm text-slate-300 line-clamp-2 leading-relaxed [&_p]:m-0 [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm [&_code]:text-xs [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_pre]:text-xs [&_pre]:bg-white/5 [&_pre]:p-1.5 [&_pre]:rounded [&_hr]:my-1 [&_hr]:border-white/10 [&_strong]:text-slate-200 [&_a]:text-blue-400">
+          {agent.lastActivity ? (
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{agent.lastActivity}</ReactMarkdown>
+          ) : (
+            'No activity yet'
+          )}
+        </div>
       </div>
 
       {/* Token Usage */}
@@ -298,7 +366,9 @@ function TeamActivityFeed({
                   {entry.type}
                 </span>
               </div>
-              <p className="text-sm text-slate-400 truncate">{entry.summary}</p>
+              <div className="text-sm text-slate-400 truncate [&_p]:m-0 [&_p]:inline [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm [&_code]:text-xs [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_pre]:text-xs [&_pre]:bg-white/5 [&_pre]:p-1 [&_pre]:rounded [&_hr]:my-0.5 [&_hr]:border-white/10 [&_strong]:text-slate-300 [&_a]:text-blue-400">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.summary}</ReactMarkdown>
+              </div>
             </div>
             <span className="text-[10px] text-slate-600 shrink-0 mt-0.5">
               {entry.timestamp ? timeAgo(entry.timestamp) : ''}
