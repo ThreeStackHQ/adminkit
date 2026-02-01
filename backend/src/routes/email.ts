@@ -4,19 +4,25 @@ import * as path from 'path'
 
 export const emailRouter = Router()
 
-const INBOX_DIR = '/home/quint/clawd-shared/inbox'
+const INBOX_BASE = '/home/quint/clawd-shared/inbox'
 const WEBHOOK_SECRET = 'cv-email-webhook-2026'
 
-// Ensure inbox directory exists
-try {
-  if (!fs.existsSync(INBOX_DIR)) {
-    fs.mkdirSync(INBOX_DIR, { recursive: true })
-  }
-} catch (e) {
-  console.error('[Email] Could not create inbox dir:', e)
+const AGENT_EMAILS: Record<string, string> = {
+  'sage@codevier.com': 'sage',
+  'bolt@codevier.com': 'bolt',
+  'wren@codevier.com': 'wren',
+  'agents@codevier.com': 'team',
 }
 
-// POST /api/email/inbound - existing email webhook (log only)
+// Ensure inbox directories exist
+for (const dir of ['sage', 'bolt', 'wren', 'team']) {
+  const p = path.join(INBOX_BASE, dir)
+  if (!fs.existsSync(p)) {
+    try { fs.mkdirSync(p, { recursive: true }) } catch (e) {}
+  }
+}
+
+// POST /api/email/inbound - general email webhook (log only)
 emailRouter.post('/inbound', (req: Request, res: Response) => {
   console.log(`[Email] Inbound from ${req.body?.from} to ${req.body?.to}: ${req.body?.subject}`)
   res.json({ ok: true })
@@ -36,18 +42,22 @@ emailRouter.post('/agent-inbox', (req: Request, res: Response) => {
     return
   }
 
+  // Determine which agent's inbox
+  const toAddr = (emailData.to || '').toLowerCase()
+  const agentDir = AGENT_EMAILS[toAddr] || 'team'
+
   const ts = new Date().toISOString().replace(/[:.]/g, '-').substring(0, 19)
   const sender = (emailData.from || 'unknown')
     .replace(/@/g, '_at_')
     .replace(/[^a-zA-Z0-9_-]/g, '_')
     .substring(0, 30)
   const filename = `${ts}-${sender}.json`
-  const filepath = path.join(INBOX_DIR, filename)
+  const filepath = path.join(INBOX_BASE, agentDir, filename)
 
   try {
     fs.writeFileSync(filepath, JSON.stringify(emailData, null, 2))
-    console.log(`[Email] Saved agent inbox: ${filename} (from: ${emailData.from}, subject: ${emailData.subject})`)
-    res.json({ ok: true, file: filename })
+    console.log(`[Email] Saved to ${agentDir} inbox: ${filename} (from: ${emailData.from}, subject: ${emailData.subject})`)
+    res.json({ ok: true, file: filename, inbox: agentDir })
   } catch (err) {
     console.error('[Email] Failed to save:', err)
     res.status(500).json({ error: 'Failed to save email' })
