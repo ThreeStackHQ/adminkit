@@ -110,28 +110,35 @@ function estimateCost(usage: { input: number; output: number }, model: string): 
 // Component: Agent Avatar Orb
 // ============================================
 
+const agentAvatars: Record<string, string> = {
+  sage: '/avatars/sage.png',
+  bolt: '/avatars/bolt.png',
+  wren: '/avatars/wren.png',
+}
+
 function AgentOrb({ agent }: { agent: AgentStatus }) {
   const isActive = agent.status !== 'idle'
+  const avatarUrl = agentAvatars[agent.id]
 
   return (
     <>
-      {/* Keyframe animations injected via style tag */}
+      {/* Keyframe animations */}
       <style jsx global>{`
         @keyframes orb-breathe {
-          0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.02); }
+          0%, 100% { transform: scale(1); filter: brightness(0.85) saturate(0.9); }
+          50% { transform: scale(1.03); filter: brightness(1) saturate(1); }
         }
         @keyframes orb-think {
-          0%, 100% { transform: scale(1); box-shadow: 0 0 15px rgba(168,85,247,0.2); }
-          50% { transform: scale(1.05); box-shadow: 0 0 30px rgba(168,85,247,0.45); }
+          0%, 100% { transform: scale(1); filter: brightness(0.9) saturate(1.1) hue-rotate(0deg); box-shadow: 0 0 15px rgba(168,85,247,0.3); }
+          50% { transform: scale(1.06); filter: brightness(1.15) saturate(1.3) hue-rotate(10deg); box-shadow: 0 0 35px rgba(168,85,247,0.6); }
         }
         @keyframes orb-work {
-          0%, 100% { transform: scale(1.02); box-shadow: 0 0 18px rgba(34,197,94,0.25); }
-          50% { transform: scale(1.08); box-shadow: 0 0 35px rgba(34,197,94,0.5); }
+          0%, 100% { transform: scale(1.02); filter: brightness(1.05) saturate(1.2); box-shadow: 0 0 20px rgba(34,197,94,0.3); }
+          50% { transform: scale(1.08); filter: brightness(1.2) saturate(1.4); box-shadow: 0 0 40px rgba(34,197,94,0.6); }
         }
         @keyframes orb-ripple {
-          0% { transform: scale(1); opacity: 0.5; }
-          100% { transform: scale(2.2); opacity: 0; }
+          0% { transform: scale(1); opacity: 0.6; }
+          100% { transform: scale(2.5); opacity: 0; }
         }
         @keyframes orb-ring-spin {
           0% { transform: rotate(0deg); }
@@ -139,46 +146,57 @@ function AgentOrb({ agent }: { agent: AgentStatus }) {
         }
         @keyframes orb-dot-pulse {
           0%, 100% { transform: scale(1); opacity: 1; }
-          50% { transform: scale(1.4); opacity: 0.7; }
+          50% { transform: scale(1.5); opacity: 0.6; }
+        }
+        @keyframes orb-glow-idle {
+          0%, 100% { opacity: 0.15; }
+          50% { opacity: 0.3; }
         }
       `}</style>
       <div className="relative flex items-center justify-center">
+        {/* Ambient glow behind avatar */}
+        <div
+          className={cn(
+            'absolute -inset-2 rounded-full blur-md transition-all duration-1000',
+            agent.status === 'idle' && 'bg-slate-500/10',
+            agent.status === 'thinking' && 'bg-purple-500/30',
+            agent.status === 'working' && 'bg-green-500/30',
+          )}
+          style={{
+            animation: agent.status === 'idle' ? 'orb-glow-idle 4s ease-in-out infinite' : undefined,
+          }}
+        />
         {/* Ripple effect for thinking */}
         {agent.status === 'thinking' && (
           <>
             <div
-              className="absolute inset-0 rounded-full border border-purple-400/30"
+              className="absolute -inset-1 rounded-full border-2 border-purple-400/40"
               style={{ animation: 'orb-ripple 2s ease-out infinite' }}
             />
             <div
-              className="absolute inset-0 rounded-full border border-purple-400/20"
-              style={{ animation: 'orb-ripple 2s ease-out infinite 0.7s' }}
+              className="absolute -inset-1 rounded-full border border-purple-400/25"
+              style={{ animation: 'orb-ripple 2s ease-out infinite 0.8s' }}
             />
           </>
         )}
         {/* Rotating ring for working */}
         {agent.status === 'working' && (
           <div
-            className="absolute -inset-1.5 rounded-full"
+            className="absolute -inset-2 rounded-full"
             style={{
-              animation: 'orb-ring-spin 3s linear infinite',
-              background: 'conic-gradient(from 0deg, transparent 60%, rgba(34,197,94,0.4) 80%, transparent 100%)',
+              animation: 'orb-ring-spin 2.5s linear infinite',
+              background: 'conic-gradient(from 0deg, transparent 50%, rgba(34,197,94,0.5) 75%, transparent 100%)',
             }}
           />
         )}
-        {/* Glow ring for active status */}
+        {/* Main orb with avatar image */}
         <div
           className={cn(
-            'absolute inset-0 rounded-full transition-all duration-700',
-            agent.status === 'working' && 'bg-green-500/10',
-            agent.status === 'thinking' && 'bg-purple-500/10',
-          )}
-        />
-        {/* Main orb */}
-        <div
-          className={cn(
-            'relative size-16 rounded-full flex items-center justify-center text-3xl',
-            'bg-gradient-to-br from-white/10 to-white/5 border border-white/10',
+            'relative size-16 rounded-full overflow-hidden',
+            'border-2 transition-all duration-500',
+            agent.status === 'idle' && 'border-white/10',
+            agent.status === 'thinking' && 'border-purple-400/40',
+            agent.status === 'working' && 'border-green-400/40',
           )}
           style={{
             animation: agent.status === 'idle'
@@ -190,7 +208,17 @@ function AgentOrb({ agent }: { agent: AgentStatus }) {
                   : undefined,
           }}
         >
-          {agent.emoji}
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt={agent.name}
+              className="size-full object-cover"
+            />
+          ) : (
+            <div className="size-full flex items-center justify-center text-3xl bg-gradient-to-br from-white/10 to-white/5">
+              {agent.emoji}
+            </div>
+          )}
         </div>
         {/* Status dot */}
         <div
