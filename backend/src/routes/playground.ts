@@ -107,17 +107,47 @@ async function getAgentSessionInfo(agentId: string): Promise<AgentSessionInfo | 
     const raw = await fs.readFile(sessionsFile, 'utf-8')
     const data = JSON.parse(raw)
 
-    // Find the first session entry
-    const key = Object.keys(data)[0]
-    if (!key) return null
+    // FIX Issue 1: Pick the session with the highest updatedAt
+    let mostRecentSession: AgentSessionInfo | null = null
+    let maxUpdatedAt = 0
 
-    return {
-      sessionId: data[key].sessionId,
-      updatedAt: data[key].updatedAt,
-      label: key,
+    for (const [key, value] of Object.entries(data)) {
+      const sessionData = value as any
+      if (sessionData.updatedAt > maxUpdatedAt) {
+        maxUpdatedAt = sessionData.updatedAt
+        mostRecentSession = {
+          sessionId: sessionData.sessionId,
+          updatedAt: sessionData.updatedAt,
+          label: key,
+        }
+      }
     }
+
+    return mostRecentSession
   } catch {
     return null
+  }
+}
+
+async function getAllAgentSessions(agentId: string): Promise<AgentSessionInfo[]> {
+  try {
+    const sessionsFile = path.join(CLAWDBOT_STATE_DIR, 'agents', agentId, 'sessions', 'sessions.json')
+    const raw = await fs.readFile(sessionsFile, 'utf-8')
+    const data = JSON.parse(raw)
+
+    const sessions: AgentSessionInfo[] = []
+    for (const [key, value] of Object.entries(data)) {
+      const sessionData = value as any
+      sessions.push({
+        sessionId: sessionData.sessionId,
+        updatedAt: sessionData.updatedAt,
+        label: key,
+      })
+    }
+
+    return sessions
+  } catch {
+    return []
   }
 }
 
@@ -303,6 +333,49 @@ function determineAgentStatus(sessionInfo: AgentSessionInfo | null): 'idle' | 't
   return 'idle'
 }
 
+// FIX Issue 2: Helper to aggregate token usage across all sessions
+async function getAggregatedTokenUsage(agentId: string): Promise<{
+  tokenUsage: { input: number; output: number } | null
+  lastActivity: string | null
+  lastActivityTime: string | null
+}> {
+  const sessions = await getAllAgentSessions(agentId)
+  
+  let totalInput = 0
+  let totalOutput = 0
+  let mostRecentActivity: { summary: string; timestamp: string } | null = null
+  let mostRecentTimestamp = 0
+
+  for (const session of sessions) {
+    const activity = await getLastActivityFromSession(agentId, session.sessionId)
+    if (activity) {
+      // Aggregate token usage
+      if (activity.tokenUsage) {
+        totalInput += activity.tokenUsage.input
+        totalOutput += activity.tokenUsage.output
+      }
+
+      // Track most recent activity
+      const activityTime = new Date(activity.timestamp).getTime()
+      if (activityTime > mostRecentTimestamp) {
+        mostRecentTimestamp = activityTime
+        mostRecentActivity = {
+          summary: activity.summary,
+          timestamp: activity.timestamp,
+        }
+      }
+    }
+  }
+
+  return {
+    tokenUsage: totalInput > 0 || totalOutput > 0
+      ? { input: totalInput, output: totalOutput }
+      : null,
+    lastActivity: mostRecentActivity?.summary || null,
+    lastActivityTime: mostRecentActivity?.timestamp || null,
+  }
+}
+
 // ============================================
 // Routes
 // ============================================
@@ -318,18 +391,8 @@ playgroundRouter.get('/agents', async (_req, res) => {
       const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace)
       const status = determineAgentStatus(sessionInfo)
 
-      let lastActivity: string | null = null
-      let lastActivityTime: string | null = null
-      let tokenUsage: { input: number; output: number } | null = null
-
-      if (sessionInfo) {
-        const activity = await getLastActivityFromSession(config.id, sessionInfo.sessionId)
-        if (activity) {
-          lastActivity = activity.summary
-          lastActivityTime = activity.timestamp
-          tokenUsage = activity.tokenUsage
-        }
-      }
+      // FIX Issue 2: Use aggregated token usage across all sessions
+      const aggregated = await getAggregatedTokenUsage(config.id)
 
       agents.push({
         id: config.id,
@@ -338,11 +401,11 @@ playgroundRouter.get('/agents', async (_req, res) => {
         model: config.model,
         role: config.role,
         status,
-        lastActivity,
-        lastActivityTime,
+        lastActivity: aggregated.lastActivity,
+        lastActivityTime: aggregated.lastActivityTime,
         sessionId: sessionInfo?.sessionId || null,
         memoryExcerpt,
-        tokenUsage,
+        tokenUsage: aggregated.tokenUsage,
       })
     }
 
@@ -367,18 +430,8 @@ playgroundRouter.get('/agents/:id', async (req, res) => {
     const memoryExcerpt = await getAgentMemoryExcerpt(config.workspace)
     const status = determineAgentStatus(sessionInfo)
 
-    let lastActivity: string | null = null
-    let lastActivityTime: string | null = null
-    let tokenUsage: { input: number; output: number } | null = null
-
-    if (sessionInfo) {
-      const activity = await getLastActivityFromSession(config.id, sessionInfo.sessionId)
-      if (activity) {
-        lastActivity = activity.summary
-        lastActivityTime = activity.timestamp
-        tokenUsage = activity.tokenUsage
-      }
-    }
+    // FIX Issue 2: Use aggregated token usage across all sessions
+    const aggregated = await getAggregatedTokenUsage(config.id)
 
     res.json({
       id: config.id,
@@ -387,11 +440,11 @@ playgroundRouter.get('/agents/:id', async (req, res) => {
       model: config.model,
       role: config.role,
       status,
-      lastActivity,
-      lastActivityTime,
+      lastActivity: aggregated.lastActivity,
+      lastActivityTime: aggregated.lastActivityTime,
       sessionId: sessionInfo?.sessionId || null,
       memoryExcerpt,
-      tokenUsage,
+      tokenUsage: aggregated.tokenUsage,
     })
   } catch (err) {
     console.error('Error fetching agent:', err)
