@@ -455,7 +455,7 @@ playgroundRouter.get('/activity', async (_req, res) => {
                     agent: config.name,
                     agentEmoji: config.emoji,
                     type: 'message',
-                    summary: c.text.substring(0, 150),
+                    summary: c.text.substring(0, 1000),
                   })
                 } else if (c.type === 'toolCall') {
                   const args = c.arguments || {}

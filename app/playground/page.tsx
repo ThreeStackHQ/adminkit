@@ -324,6 +324,55 @@ function AgentCard({
 // Component: Team Activity Feed
 // ============================================
 
+function ActivityItem({ entry }: { entry: ActivityEntry }) {
+  const [expanded, setExpanded] = useState(false)
+  const config = activityTypeIcons[entry.type] || activityTypeIcons.message
+  const isLong = entry.summary.length > 100
+
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors',
+        isLong && 'cursor-pointer',
+      )}
+      onClick={() => isLong && setExpanded(prev => !prev)}
+    >
+      <span className="text-base mt-0.5 shrink-0">{entry.agentEmoji}</span>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-0.5">
+          <span className="text-xs font-semibold text-slate-300">{entry.agent}</span>
+          <span className={cn(
+            'flex items-center gap-1 text-[10px]',
+            config.color,
+          )}>
+            <span className="material-symbols-outlined text-[12px]">{config.icon}</span>
+            {entry.type}
+          </span>
+          {isLong && (
+            <span className="material-symbols-outlined text-[12px] text-slate-600 ml-auto transition-transform duration-200"
+              style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
+              expand_more
+            </span>
+          )}
+        </div>
+        <div className={cn(
+          'text-sm text-slate-400 [&_p]:m-0 [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm [&_code]:text-xs [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_pre]:text-xs [&_pre]:bg-white/5 [&_pre]:p-1 [&_pre]:rounded [&_pre]:my-1 [&_hr]:my-0.5 [&_hr]:border-white/10 [&_strong]:text-slate-300 [&_a]:text-blue-400 [&_ul]:ml-3 [&_ol]:ml-3 [&_li]:text-sm',
+          expanded ? 'whitespace-pre-wrap' : 'line-clamp-2',
+        )}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.summary}</ReactMarkdown>
+        </div>
+      </div>
+      <span className="text-[10px] text-slate-600 shrink-0 mt-0.5">
+        {entry.timestamp ? timeAgo(entry.timestamp) : ''}
+      </span>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Team Activity Feed
+// ============================================
+
 function TeamActivityFeed({
   activities,
   loading,
@@ -350,32 +399,9 @@ function TeamActivityFeed({
 
   return (
     <div className="divide-y divide-white/[0.06]">
-      {activities.map((entry, idx) => {
-        const config = activityTypeIcons[entry.type] || activityTypeIcons.message
-        return (
-          <div key={idx} className="flex items-start gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
-            <span className="text-base mt-0.5 shrink-0">{entry.agentEmoji}</span>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-xs font-semibold text-slate-300">{entry.agent}</span>
-                <span className={cn(
-                  'flex items-center gap-1 text-[10px]',
-                  config.color,
-                )}>
-                  <span className="material-symbols-outlined text-[12px]">{config.icon}</span>
-                  {entry.type}
-                </span>
-              </div>
-              <div className="text-sm text-slate-400 truncate [&_p]:m-0 [&_p]:inline [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm [&_h4]:text-sm [&_code]:text-xs [&_code]:bg-white/10 [&_code]:px-1 [&_code]:rounded [&_pre]:text-xs [&_pre]:bg-white/5 [&_pre]:p-1 [&_pre]:rounded [&_hr]:my-0.5 [&_hr]:border-white/10 [&_strong]:text-slate-300 [&_a]:text-blue-400">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.summary}</ReactMarkdown>
-              </div>
-            </div>
-            <span className="text-[10px] text-slate-600 shrink-0 mt-0.5">
-              {entry.timestamp ? timeAgo(entry.timestamp) : ''}
-            </span>
-          </div>
-        )
-      })}
+      {activities.map((entry, idx) => (
+        <ActivityItem key={idx} entry={entry} />
+      ))}
     </div>
   )
 }
