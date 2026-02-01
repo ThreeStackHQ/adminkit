@@ -243,7 +243,8 @@ const markdownClasses = '[&_p]:m-0 [&_h1]:text-sm [&_h2]:text-sm [&_h3]:text-sm 
 
 function ExpandableText({ text, className, markdown = false }: { text: string; className?: string; markdown?: boolean }) {
   const [expanded, setExpanded] = useState(false)
-  const isLong = text.length > 120
+  const lineCount = text.split('\n').length
+  const isLong = text.length > 80 || lineCount > 3
 
   return (
     <div
@@ -290,6 +291,7 @@ function AgentCard({
     <div className={cn(
       'bg-[#141414] border border-white/[0.08] rounded-xl p-5 transition-all duration-300',
       'hover:border-white/[0.15] hover:shadow-lg',
+      'flex flex-col',
       agent.status === 'working' && 'border-green-500/20 shadow-[0_0_15px_rgba(34,197,94,0.05)]',
       agent.status === 'thinking' && 'border-purple-500/20 shadow-[0_0_15px_rgba(168,85,247,0.05)]',
     )}>
@@ -368,7 +370,7 @@ function AgentCard({
       )}
 
       {/* Actions */}
-      <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
+      <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06] mt-auto">
         <button
           onClick={() => onViewMemory(agent)}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-medium transition-all border border-white/[0.08]"
@@ -393,7 +395,7 @@ function AgentCard({
 function ActivityItem({ entry }: { entry: ActivityEntry }) {
   const [expanded, setExpanded] = useState(false)
   const config = activityTypeIcons[entry.type] || activityTypeIcons.message
-  const isLong = entry.summary.length > 100
+  const isLong = entry.summary.length > 80 || entry.summary.split('\n').length > 3
 
   return (
     <div
