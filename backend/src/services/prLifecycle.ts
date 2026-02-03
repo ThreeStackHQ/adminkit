@@ -120,6 +120,13 @@ export async function findTaskForPR(prTitle: string, prBranch: string, repoFullN
  */
 export async function handleReviewAction(payload: any): Promise<void> {
   const { review, pull_request, repository } = payload
+  
+  // Guard against missing review object
+  if (!review || !pull_request || !repository) {
+    console.log(`[PRLifecycle] Skipping: missing review, pull_request, or repository in payload`)
+    return
+  }
+  
   const state = review.state // 'approved', 'changes_requested', 'commented'
   const reviewer = review.user?.login
   const prAuthor = pull_request.user?.login
