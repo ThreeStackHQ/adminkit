@@ -6,8 +6,9 @@ import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
 import { GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
-import { useAutoRefresh } from '@/lib/useAutoRefresh'
+import { useAutoRefresh, triggerRefresh } from '@/lib/useAutoRefresh'
 import { getProjectIcon } from '@/lib/icons'
+import { ProjectDialog } from '@/components/projects/ProjectDialog'
 
 interface Project {
   id: string
@@ -37,6 +38,8 @@ export default function ProjectsPage() {
   const [activeTab, setActiveTab] = useState('All')
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingProject, setEditingProject] = useState<any>(null)
 
   usePageContext({
     filters: { businessUnit: activeTab },
@@ -68,7 +71,10 @@ export default function ProjectsPage() {
             Manage and monitor all your projects
           </p>
         </div>
-        <button className="flex items-center gap-2 h-9 px-3 sm:px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
+        <button
+          onClick={() => { setEditingProject(null); setDialogOpen(true) }}
+          className="flex items-center gap-2 h-9 px-3 sm:px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
+        >
           <span className="material-symbols-outlined text-[18px]">add</span>
           <span className="hidden sm:inline">New Project</span>
         </button>
@@ -187,7 +193,25 @@ export default function ProjectsPage() {
                 </div>
 
                 {/* Footer */}
-                <div className="mt-3 pt-3 border-t border-white/[0.08] flex justify-end">
+                <div className="mt-3 pt-3 border-t border-white/[0.08] flex justify-between items-center">
+                  <button
+                    onClick={() => {
+                      setEditingProject({
+                        id: project.id,
+                        name: project.name,
+                        description: project.description,
+                        businessUnit: project.businessUnit?.slug || 'codevier',
+                        status: project.status,
+                        githubRepo: project.githubRepo,
+                        githubOwner: project.githubOwner,
+                      })
+                      setDialogOpen(true)
+                    }}
+                    className="p-1.5 hover:bg-white/5 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                    title="Edit project"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-slate-500 hover:text-white">edit</span>
+                  </button>
                   <Link
                     href={`/projects/${project.id}`}
                     className="text-slate-400 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
@@ -201,6 +225,13 @@ export default function ProjectsPage() {
           })}
         </div>
       )}
+
+      <ProjectDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        onSaved={() => { loadProjects(); triggerRefresh() }}
+        project={editingProject}
+      />
     </div>
   )
 }
