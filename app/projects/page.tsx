@@ -8,7 +8,6 @@ import { GitHubIcon } from '@/components/icons/BrandIcons'
 import { usePageContext } from '@/lib/usePageContext'
 import { useAutoRefresh } from '@/lib/useAutoRefresh'
 import { getProjectIcon } from '@/lib/icons'
-import { NewProjectDialog } from '@/components/projects/NewProjectDialog'
 
 interface Project {
   id: string
@@ -38,7 +37,6 @@ export default function ProjectsPage() {
   const [activeTab, setActiveTab] = useState('All')
   const [projects, setProjects] = useState<Project[]>([])
   const [loading, setLoading] = useState(true)
-  const [showNewProject, setShowNewProject] = useState(false)
 
   usePageContext({
     filters: { businessUnit: activeTab },
@@ -70,10 +68,7 @@ export default function ProjectsPage() {
             Manage and monitor all your projects
           </p>
         </div>
-        <button
-          onClick={() => setShowNewProject(true)}
-          className="flex items-center gap-2 h-9 px-3 sm:px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]"
-        >
+        <button className="flex items-center gap-2 h-9 px-3 sm:px-4 bg-primary hover:bg-blue-600 text-white rounded-lg text-sm font-medium transition-all shadow-[0_0_20px_-5px_rgba(60,131,246,0.5)]">
           <span className="material-symbols-outlined text-[18px]">add</span>
           <span className="hidden sm:inline">New Project</span>
         </button>
@@ -206,13 +201,6 @@ export default function ProjectsPage() {
           })}
         </div>
       )}
-
-      {/* New Project Dialog */}
-      <NewProjectDialog
-        open={showNewProject}
-        onClose={() => setShowNewProject(false)}
-        onCreated={loadProjects}
-      />
     </div>
   )
 }
