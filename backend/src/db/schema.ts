@@ -76,6 +76,15 @@ export const commandStatusEnum = pgEnum('command_status', [
   'failed',
 ])
 
+// CV-T45: Idea status enum
+export const ideaStatusEnum = pgEnum('idea_status', [
+  'draft',       // Just captured, not discussed
+  'discussed',   // Team has discussed it
+  'approved',    // Approved for implementation
+  'rejected',    // Not moving forward
+  'converted',   // Converted to task/epic
+])
+
 // ============================================
 // Table: users
 // ============================================
@@ -166,6 +175,39 @@ export const epics = pgTable('epics', {
 
   // Discord integration
   discordMessageId: text('discord_message_id'), // Discord message ID for reply threading
+
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: ideas (CV-T45)
+// ============================================
+export const ideas = pgTable('ideas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => projects.id, { onDelete: 'cascade' })
+    .notNull(),
+  authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+  displayId: varchar('display_id', { length: 20 }).unique(),
+
+  title: varchar('title', { length: 500 }).notNull(),
+  description: text('description'),
+  status: ideaStatusEnum('status').default('draft').notNull(),
+
+  // Icon (Material Symbols icon name)
+  icon: text('icon'),
+
+  // Source of the idea (telegram, discord, meeting, etc.)
+  source: varchar('source', { length: 50 }),
+
+  // If converted to task or epic
+  convertedToTaskId: uuid('converted_to_task_id').references(() => tasks.id, { onDelete: 'set null' }),
+  convertedToEpicId: uuid('converted_to_epic_id').references(() => epics.id, { onDelete: 'set null' }),
+
+  // Discord integration
+  discordMessageId: text('discord_message_id'),
+  discordThreadId: text('discord_thread_id'),
 
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -430,6 +472,7 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
   }),
   epics: many(epics),
   tasks: many(tasks),
+  ideas: many(ideas), // CV-T45
   provisioningJobs: many(provisioningJobs),
   secrets: many(projectSecrets),
   variables: many(projectVariables),
@@ -444,6 +487,26 @@ export const epicsRelations = relations(epics, ({ one, many }) => ({
     references: [projects.id],
   }),
   tasks: many(tasks),
+}))
+
+// CV-T45: Ideas relations
+export const ideasRelations = relations(ideas, ({ one }) => ({
+  project: one(projects, {
+    fields: [ideas.projectId],
+    references: [projects.id],
+  }),
+  author: one(users, {
+    fields: [ideas.authorId],
+    references: [users.id],
+  }),
+  convertedTask: one(tasks, {
+    fields: [ideas.convertedToTaskId],
+    references: [tasks.id],
+  }),
+  convertedEpic: one(epics, {
+    fields: [ideas.convertedToEpicId],
+    references: [epics.id],
+  }),
 }))
 
 export const tasksRelations = relations(tasks, ({ one, many }) => ({

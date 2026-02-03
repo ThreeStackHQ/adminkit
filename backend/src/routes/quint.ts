@@ -8,6 +8,7 @@ import {
   projects,
   tasks,
   epics,
+  ideas, // CV-T45
   comments,
   activityLog,
   quintApiKeys,
@@ -782,6 +783,289 @@ const updateTaskSchema = z.object({
 
 const createCommentSchema = z.object({
   content: z.string().min(1),
+})
+
+// ============================================
+// Ideas API (CV-T45)
+// ============================================
+
+const createIdeaSchema = z.object({
+  projectId: z.string().uuid(),
+  title: z.string().min(1).max(500),
+  description: z.string().optional(),
+  icon: z.string().max(100).optional(),
+  source: z.string().max(50).optional(),
+})
+
+const updateIdeaSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().nullable().optional(),
+  status: z.enum(['draft', 'discussed', 'approved', 'rejected', 'converted']).optional(),
+  icon: z.string().max(100).nullable().optional(),
+})
+
+// GET /api/quint/ideas — List ideas with filters
+quintRouter.get('/ideas', async (req, res) => {
+  try {
+    const { projectId, status } = req.query
+
+    let whereClause = undefined
+    if (projectId) {
+      whereClause = eq(ideas.projectId, projectId as string)
+    }
+
+    const results = await db.query.ideas.findMany({
+      where: whereClause,
+      with: { project: true, author: true },
+      orderBy: [desc(ideas.createdAt)],
+    })
+
+    // Filter by status if provided
+    const filtered = status
+      ? results.filter((i: any) => i.status === status)
+      : results
+
+    res.json(filtered)
+  } catch (error) {
+    console.error('Error fetching ideas:', error)
+    res.status(500).json({ error: 'Failed to fetch ideas' })
+  }
+})
+
+// GET /api/quint/ideas/:id — Get single idea
+quintRouter.get('/ideas/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const idea = await db.query.ideas.findFirst({
+      where: eq(ideas.id, id),
+      with: { project: true, author: true, convertedTask: true, convertedEpic: true },
+    })
+
+    if (!idea) {
+      return res.status(404).json({ error: 'Idea not found' })
+    }
+
+    res.json(idea)
+  } catch (error) {
+    console.error('Error fetching idea:', error)
+    res.status(500).json({ error: 'Failed to fetch idea' })
+  }
+})
+
+// POST /api/quint/ideas — Create idea
+quintRouter.post('/ideas', async (req, res) => {
+  try {
+    const validation = createIdeaSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { projectId, title, description, icon, source } = validation.data
+
+    // Verify project exists
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, projectId),
+    })
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    // Generate display ID (e.g., CV-I1, SM-I2)
+    let ideaDisplayId: string | null = null
+    try {
+      const buId = await getBusinessUnitIdFromProject(projectId)
+      ideaDisplayId = await generateDisplayId(buId, 'I')
+    } catch (e) {
+      console.error('Failed to generate display ID for idea:', e)
+    }
+
+    const [newIdea] = await db
+      .insert(ideas)
+      .values({
+        projectId,
+        title,
+        description: description ?? null,
+        icon: icon ?? null,
+        source: source ?? null,
+        displayId: ideaDisplayId,
+      } as any)
+      .returning()
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId,
+        action: 'quint.idea.created',
+        details: { ideaId: newIdea.id, title },
+      } as any)
+      .catch(() => {})
+
+    // Emit event for realtime dashboard updates
+    eventBus.emit('ideas', { action: 'created', idea: newIdea })
+
+    res.status(201).json(newIdea)
+  } catch (error) {
+    console.error('Error creating idea:', error)
+    res.status(500).json({ error: 'Failed to create idea' })
+  }
+})
+
+// PATCH /api/quint/ideas/:id — Update idea
+quintRouter.patch('/ideas/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const validation = updateIdeaSchema.safeParse(req.body)
+
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const updateData: any = { ...validation.data }
+    updateData.updatedAt = new Date()
+
+    const [updated] = await db
+      .update(ideas)
+      .set(updateData)
+      .where(eq(ideas.id, id))
+      .returning()
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Idea not found' })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: updated.projectId,
+        action: 'quint.idea.updated',
+        details: { ideaId: id, changes: validation.data },
+      } as any)
+      .catch(() => {})
+
+    // Emit event for realtime dashboard updates
+    eventBus.emit('ideas', { action: 'updated', idea: updated })
+
+    res.json(updated)
+  } catch (error) {
+    console.error('Error updating idea:', error)
+    res.status(500).json({ error: 'Failed to update idea' })
+  }
+})
+
+// POST /api/quint/ideas/:id/convert — Convert idea to task or epic
+quintRouter.post('/ideas/:id/convert', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { type } = req.body // 'task' or 'epic'
+
+    if (!['task', 'epic'].includes(type)) {
+      return res.status(400).json({ error: 'Type must be "task" or "epic"' })
+    }
+
+    const idea = await db.query.ideas.findFirst({
+      where: eq(ideas.id, id),
+    })
+
+    if (!idea) {
+      return res.status(404).json({ error: 'Idea not found' })
+    }
+
+    if (idea.status === 'converted') {
+      return res.status(400).json({ error: 'Idea already converted' })
+    }
+
+    let convertedId: string | null = null
+
+    if (type === 'task') {
+      // Generate task display ID
+      let taskDisplayId: string | null = null
+      try {
+        const buId = await getBusinessUnitIdFromProject(idea.projectId)
+        taskDisplayId = await generateDisplayId(buId, 'T')
+      } catch (e) {
+        console.error('Failed to generate display ID for task:', e)
+      }
+
+      const taskIcon = autoIconForTask(idea.title) ?? idea.icon ?? null
+
+      const [newTask] = await db
+        .insert(tasks)
+        .values({
+          projectId: idea.projectId,
+          title: idea.title,
+          description: idea.description,
+          icon: taskIcon,
+          displayId: taskDisplayId,
+        } as any)
+        .returning()
+
+      convertedId = newTask.id
+
+      // Update idea with reference
+      await db
+        .update(ideas)
+        .set({
+          status: 'converted',
+          convertedToTaskId: newTask.id,
+          updatedAt: new Date(),
+        } as any)
+        .where(eq(ideas.id, id))
+
+      res.json({ type: 'task', task: newTask })
+    } else {
+      // Generate epic display ID
+      let epicDisplayId: string | null = null
+      try {
+        const buId = await getBusinessUnitIdFromProject(idea.projectId)
+        epicDisplayId = await generateDisplayId(buId, 'E')
+      } catch (e) {
+        console.error('Failed to generate display ID for epic:', e)
+      }
+
+      const epicIcon = autoIconForEpic(idea.title) ?? idea.icon ?? null
+
+      const [newEpic] = await db
+        .insert(epics)
+        .values({
+          projectId: idea.projectId,
+          title: idea.title,
+          description: idea.description,
+          icon: epicIcon,
+          displayId: epicDisplayId,
+        } as any)
+        .returning()
+
+      convertedId = newEpic.id
+
+      // Update idea with reference
+      await db
+        .update(ideas)
+        .set({
+          status: 'converted',
+          convertedToEpicId: newEpic.id,
+          updatedAt: new Date(),
+        } as any)
+        .where(eq(ideas.id, id))
+
+      res.json({ type: 'epic', epic: newEpic })
+    }
+
+    // Log activity
+    db.insert(activityLog)
+      .values({
+        userId: req.user?.id ?? null,
+        projectId: idea.projectId,
+        action: `quint.idea.converted_to_${type}`,
+        details: { ideaId: id, convertedId },
+      } as any)
+      .catch(() => {})
+
+  } catch (error) {
+    console.error('Error converting idea:', error)
+    res.status(500).json({ error: 'Failed to convert idea' })
+  }
 })
 
 // GET /api/quint/tasks — List tasks with filters

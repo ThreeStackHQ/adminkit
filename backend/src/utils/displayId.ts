@@ -2,14 +2,14 @@ import { db } from '../db/index.js'
 import { businessUnits, projects } from '../db/schema.js'
 import { eq, sql } from 'drizzle-orm'
 
-type EntityType = 'P' | 'E' | 'T' | 'B' | 'F'
+type EntityType = 'P' | 'E' | 'T' | 'B' | 'F' | 'I'
 
 /**
  * Generate a display ID like CV-T42 or SM-B1
  * Uses PostgreSQL sequences per business unit per entity type.
  * 
  * @param businessUnitId UUID of the business unit
- * @param type Entity type: P(roject), E(pic), T(ask), B(ug), F(eature)
+ * @param type Entity type: P(roject), E(pic), T(ask), B(ug), F(eature), I(dea)
  * @returns Formatted display ID string (e.g. "CV-T42")
  */
 export async function generateDisplayId(businessUnitId: string, type: EntityType): Promise<string> {
