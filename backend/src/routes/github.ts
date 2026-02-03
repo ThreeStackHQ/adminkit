@@ -416,6 +416,31 @@ async function handlePullRequestEvent(payload: any) {
     })
   }
 
+  // CV-T51: Warn on PRs without OpsHub task ID (only on opened, not synchronize)
+  if (action === 'opened') {
+    const prBranch = pull_request.head?.ref || ''
+    findTaskForPR(pull_request.title, prBranch, repository.full_name).then(async (task) => {
+      if (!task) {
+        console.log(`[GitHub] PR #${pull_request.number} has no linked OpsHub task — posting warning`)
+        try {
+          await githubService.postPRComment(
+            repository.owner.login,
+            repository.name,
+            pull_request.number,
+            `⚠️ **No OpsHub task linked**\n\n` +
+            `This PR doesn't have a task ID in the branch name or title.\n\n` +
+            `For proper tracking, use the naming convention:\n` +
+            `- Branch: \`feat/CV-T123-description\`\n` +
+            `- Or PR title: \`CV-T123: Description\`\n\n` +
+            `<sub>This is a tracking reminder, not a blocker.</sub>`
+          )
+        } catch (err: any) {
+          console.error(`[GitHub] Failed to post task warning on PR #${pull_request.number}:`, err.message)
+        }
+      }
+    }).catch(() => {})
+  }
+
   // On synchronize (new commits pushed): update linked task to 'review' if it's in_progress
   // This handles the case where Quint pushes a fix after changes_requested
   if (action === 'synchronize') {

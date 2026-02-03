@@ -389,3 +389,25 @@ export async function deleteRepository(owner: string, repo: string) {
 
   return { deleted: true }
 }
+
+// Post a comment on a PR (via issues API)
+export async function postPRComment(owner: string, repo: string, prNumber: number, body: string) {
+  const { token } = await getAuth()
+
+  const res = await fetch(`${GITHUB_API}/repos/${owner}/${repo}/issues/${prNumber}/comments`, {
+    method: 'POST',
+    headers: {
+      Authorization: `token ${token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ body }),
+  })
+
+  if (!res.ok) {
+    const error = (await res.json()) as any
+    throw new Error(`PR comment failed: ${error.message || res.status}`)
+  }
+
+  return (await res.json()) as any
+}
