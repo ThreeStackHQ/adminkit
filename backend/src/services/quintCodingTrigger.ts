@@ -395,13 +395,25 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
   }
 
   prompt += `\n## Instructions\n`
-  prompt += `Implement this task on a feature branch.\n`
-  prompt += `1. Create and checkout branch: \`${branchName}\`\n`
-  prompt += `2. Implement the changes\n`
-  prompt += `3. Commit and push to \`${branchName}\` (NEVER push to master/main directly)\n`
-  prompt += `4. Create a PR titled "${displayId}: ${task.title}" targeting master\n`
-  prompt += `5. Update the task status to 'review' via the OpsHub API\n`
-  prompt += `\n⚠️ **IMPORTANT:** Always work on a feature branch. Direct pushes to master are forbidden.\n`
+  prompt += `You have a Sonnet worker squad available. **DELEGATE this task** instead of coding yourself.\n\n`
+  prompt += `**Workers available:**\n`
+  prompt += `- **Corey** 🧠 (Backend/API) — session: \`agent:corey:main\` on gateway port 41960\n`
+  prompt += `- **Pixie** 🎨 (Frontend/UI) — session: \`agent:pixie:main\` on gateway port 41960\n`
+  prompt += `- **Wally** 🛡️ (DevOps/Infra) — session: \`agent:wally:main\` on gateway port 41960\n\n`
+  prompt += `**Your job:**\n`
+  prompt += `1. Analyze the task and decide which worker fits best\n`
+  prompt += `2. Send the task to that worker via HTTP POST to \`http://localhost:41960/v1/chat/completions\`\n`
+  prompt += `   - Header: \`Authorization: Bearer $(cat /home/quint/sonnet-agents/.gateway-token)\`\n`
+  prompt += `   - Header: \`x-clawdbot-session-key: agent:<worker>:main\` (e.g., agent:corey:main)\n`
+  prompt += `   - Body: \`{"model":"clawdbot:<worker>","messages":[{"role":"user","content":"<task details>"}]}\`\n`
+  prompt += `3. Include in the task message:\n`
+  prompt += `   - Task ID: ${displayId}\n`
+  prompt += `   - Branch: \`${branchName}\`\n`
+  prompt += `   - Full description and context\n`
+  prompt += `   - Instruction to create PR when done\n`
+  prompt += `4. Wait for the worker's response\n`
+  prompt += `5. Review their work and update task status accordingly\n`
+  prompt += `\n⚠️ **IMPORTANT:** Do NOT code this yourself. Delegate to the appropriate Sonnet worker.\n`
 
   return prompt
 }
