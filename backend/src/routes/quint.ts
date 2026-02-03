@@ -924,7 +924,8 @@ quintRouter.post('/tasks', async (req, res) => {
     }
 
     // Check if new task is assigned to Quint → trigger auto-coding
-    checkAndTriggerCodingForNewTask(newTask.id, newTask.assigneeId, newTask.isCodeTask ?? true)
+    // Pass status to skip trigger if task is created already in_progress
+    checkAndTriggerCodingForNewTask(newTask.id, newTask.assigneeId, newTask.isCodeTask ?? true, newTask.status)
 
     res.status(201).json(newTask)
   } catch (error) {
@@ -989,7 +990,8 @@ quintRouter.patch('/tasks/:id', async (req, res) => {
     }
 
     // Check if task was assigned to Quint → trigger auto-coding
-    checkAndTriggerCoding(id, validation.data, previousAssigneeId)
+    // Pass current status to skip trigger if task is already in_progress
+    checkAndTriggerCoding(id, validation.data, previousAssigneeId, updated.status)
 
     res.json(updated)
   } catch (error) {

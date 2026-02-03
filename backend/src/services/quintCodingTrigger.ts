@@ -414,12 +414,21 @@ function slugify(displayId: string, title: string): string {
 
 /**
  * Hook for task updates (PATCH).
+ * Skips triggering if task is already in_progress or review (someone is already working on it).
  */
-export function checkAndTriggerCoding(taskId: string, changes: Record<string, any>, previousAssigneeId: string | null | undefined): void {
+export function checkAndTriggerCoding(taskId: string, changes: Record<string, any>, previousAssigneeId: string | null | undefined, currentStatus?: string): void {
   if (!changes.assigneeId) return
   if (!isQuintUser(changes.assigneeId)) return
   if (isQuintUser(previousAssigneeId)) return
   if (changes.status === 'done' || changes.status === 'cancelled') return
+  
+  // Guard: Don't trigger if task is already being worked on
+  // This prevents duplicate work when someone gives Quint a direct command
+  // and then also assigns the OpsHub task
+  if (currentStatus === 'in_progress' || currentStatus === 'review') {
+    console.log(`[QuintCodingTrigger] Task ${taskId} already ${currentStatus}, skipping trigger`)
+    return
+  }
 
   console.log(`[QuintCodingTrigger] Task ${taskId} assigned to Quint, triggering...`)
   triggerQuintCoding(taskId).catch(err => console.error(`[QuintCodingTrigger] Failed:`, err))
@@ -427,10 +436,18 @@ export function checkAndTriggerCoding(taskId: string, changes: Record<string, an
 
 /**
  * Hook for new tasks (POST).
+ * Skips triggering if task is created with in_progress or review status.
  */
-export function checkAndTriggerCodingForNewTask(taskId: string, assigneeId: string | null | undefined, isCodeTask: boolean = true): void {
+export function checkAndTriggerCodingForNewTask(taskId: string, assigneeId: string | null | undefined, isCodeTask: boolean = true, status?: string): void {
   if (!isQuintUser(assigneeId)) return
   if (!isCodeTask) return
+  
+  // Guard: Don't trigger if task is created already in progress
+  // This handles the case where someone creates a task while already working on it
+  if (status === 'in_progress' || status === 'review') {
+    console.log(`[QuintCodingTrigger] New task ${taskId} created with status ${status}, skipping trigger`)
+    return
+  }
 
   console.log(`[QuintCodingTrigger] New task ${taskId} with Quint assignee, triggering...`)
   triggerQuintCoding(taskId).catch(err => console.error(`[QuintCodingTrigger] Failed:`, err))
