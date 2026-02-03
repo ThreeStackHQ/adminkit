@@ -31,6 +31,7 @@ import { checkAndTriggerCoding, checkAndTriggerCodingForNewTask, triggerQuintCod
 import { handlePRForReview } from '../services/prReviewAgent.js'
 import { prReviews } from '../db/index.js'
 import * as settings from '../services/platformSettingsService.js'
+import { autoIconForTask, autoIconForEpic, autoIconForProject } from '../utils/autoIcon.js'
 
 export const quintRouter = Router()
 
@@ -357,13 +358,16 @@ quintRouter.post('/projects', async (req, res) => {
       }
     }
 
+    // CV-T6: Auto-assign icon if not provided
+    const projectIcon = data.icon ?? autoIconForProject(data.name) ?? null
+
     const [created] = await db
       .insert(projects)
       .values({
         name: data.name,
         slug,
         description: data.description ?? null,
-        icon: data.icon ?? null,
+        icon: projectIcon,
         businessUnit: data.businessUnit ?? 'codevier',
         businessUnitId: data.businessUnitId ?? null,
         status: data.status ?? 'draft',
@@ -585,13 +589,16 @@ quintRouter.post('/epics', async (req, res) => {
       console.error('Failed to generate display ID for epic:', e)
     }
 
+    // CV-T6: Auto-assign icon if not provided
+    const epicIcon = icon ?? autoIconForEpic(title) ?? null
+
     const [created] = await db
       .insert(epics)
       .values({
         projectId,
         title,
         description: description ?? null,
-        icon: icon ?? null,
+        icon: epicIcon,
         status: status ?? 'planned',
         displayId: epicDisplayId,
       } as any)
@@ -882,6 +889,9 @@ quintRouter.post('/tasks', async (req, res) => {
       console.error('Failed to generate display ID for task:', e)
     }
 
+    // CV-T6: Auto-assign icon if not provided
+    const taskIcon = icon ?? autoIconForTask(title, priority) ?? null
+
     const [newTask] = await db
       .insert(tasks)
       .values({
@@ -890,7 +900,7 @@ quintRouter.post('/tasks', async (req, res) => {
         assigneeId: assigneeId ?? null,
         title,
         description: description ?? null,
-        icon: icon ?? null,
+        icon: taskIcon,
         priority: priority ?? 'medium',
         isCodeTask: isCodeTask ?? true,
         displayId: taskDisplayId,
