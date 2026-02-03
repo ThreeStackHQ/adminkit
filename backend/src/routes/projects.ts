@@ -3,16 +3,30 @@ import { db, projects, businessUnits, epics, tasks } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { generateDisplayId } from '../utils/displayId.js'
+import * as discordNotifier from '../services/discordNotifier.js'
 
 export const projectsRouter = Router()
+
+// Helper to generate slug from name
+function generateSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 100)
+}
 
 // Validation schemas
 const createProjectSchema = z.object({
   name: z.string().min(1).max(255),
-  slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/),
-  description: z.string().optional(),
+  slug: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/).optional(),
+  description: z.string().optional().nullable(),
   businessUnitId: z.string().uuid().optional(),
   businessUnit: z.enum(['codevier', 'solvematiq', 'servematiq']).default('codevier'),
+  status: z.enum(['draft', 'provisioning', 'active', 'archived', 'failed']).optional().default('draft'),
+  githubRepo: z.string().optional().nullable(),
+  githubOwner: z.string().optional().nullable(),
   supportEnabled: z.boolean().optional().default(false),
 })
 
@@ -75,7 +89,10 @@ projectsRouter.post('/', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { name, slug, description, businessUnitId, businessUnit, supportEnabled } = validation.data
+    const { name, description, businessUnitId, businessUnit, status, githubRepo, githubOwner, supportEnabled } = validation.data
+    
+    // Auto-generate slug from name if not provided
+    const slug = validation.data.slug || generateSlug(name)
 
     // Check if slug is unique
     const existing = await db.query.projects.findFirst({
@@ -104,10 +121,22 @@ projectsRouter.post('/', async (req, res) => {
         description: description ?? null,
         businessUnitId: businessUnitId ?? null,
         businessUnit,
+        status: status ?? 'draft',
+        githubRepo: githubRepo ?? null,
+        githubOwner: githubOwner ?? null,
         supportEnabled: supportEnabled ?? false,
         displayId,
       } as any)
       .returning()
+
+    // Discord notification for new project
+    discordNotifier.notifyProjectCreated(newProject).catch(() => {})
+    
+    // Log to #quint-log
+    discordNotifier.notifyQuintLog(
+      `Project created: ${newProject.displayId || ''} ${newProject.name}`,
+      `Business Unit: ${newProject.businessUnit || 'codevier'} • Status: ${newProject.status || 'draft'}`
+    ).catch(() => {})
 
     res.status(201).json(newProject)
   } catch (error) {
@@ -126,6 +155,11 @@ projectsRouter.patch('/:id', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
+    // Get old project for comparison
+    const oldProject = await db.query.projects.findFirst({
+      where: eq(projects.id, id),
+    })
+
     const updateData: any = { ...validation.data }
     updateData.updatedAt = new Date()
 
@@ -137,6 +171,20 @@ projectsRouter.patch('/:id', async (req, res) => {
 
     if (!updated) {
       return res.status(404).json({ error: 'Project not found' })
+    }
+
+    // Log significant changes to #quint-log
+    if (oldProject) {
+      const changes: string[] = []
+      if (oldProject.status !== updated.status) changes.push(`status: ${oldProject.status} → ${updated.status}`)
+      if (oldProject.name !== updated.name) changes.push(`name: ${oldProject.name} → ${updated.name}`)
+      
+      if (changes.length > 0) {
+        discordNotifier.notifyQuintLog(
+          `Project updated: ${updated.displayId || ''} ${updated.name}`,
+          changes.join(' • ')
+        ).catch(() => {})
+      }
     }
 
     res.json(updated)
