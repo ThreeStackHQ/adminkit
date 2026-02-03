@@ -283,6 +283,49 @@ async function createPrivateThread(
 }
 
 /**
+ * Post a completion message to a thread and optionally archive it.
+ */
+async function postThreadCompletion(
+  threadId: string,
+  message: string,
+  archive: boolean = true
+): Promise<void> {
+  if (!DISCORD_BOT_TOKEN || !threadId) return
+
+  try {
+    // Post completion message
+    await postEmbed(threadId, {
+      title: message,
+      color: 0x28a745, // green
+    })
+
+    // Archive the thread (lock it)
+    if (archive) {
+      const res = await fetch(`${DISCORD_API}/channels/${threadId}`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          archived: true,
+          locked: true,
+        }),
+        signal: AbortSignal.timeout(10000),
+      })
+
+      if (res.ok) {
+        console.log(`[DiscordNotifier] Thread ${threadId} archived`)
+      } else {
+        console.error(`[DiscordNotifier] Failed to archive thread: ${res.status}`)
+      }
+    }
+  } catch (error: any) {
+    console.error(`[DiscordNotifier] Error posting thread completion:`, error.message)
+  }
+}
+
+/**
  * Fetch guild members with the CodeVier Team role and add them to a thread.
  */
 async function inviteTeamMembersToThread(threadId: string): Promise<void> {
@@ -420,12 +463,22 @@ export async function notifyTaskUpdated(task: any, project: any, changes: Record
     title = `📝 ${label} updated`
   }
   
-  return postEmbed(channelId, {
+  const messageId = await postEmbed(channelId, {
     title,
     color,
     footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
     replyTo: task.discordMessageId || undefined,
   })
+
+  // CV-T53: Post completion message to thread and archive it
+  if ((changes.status === 'done' || changes.status === 'cancelled') && task.discordThreadId) {
+    const threadMessage = changes.status === 'done' 
+      ? `✅ Task voltooid: ${label}`
+      : `🚫 Task geannuleerd: ${label}`
+    postThreadCompletion(task.discordThreadId, threadMessage, true).catch(() => {})
+  }
+
+  return messageId
 }
 
 // ---- Epics ----
