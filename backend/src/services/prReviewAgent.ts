@@ -324,6 +324,7 @@ async function fetchPRDiff(owner: string, repo: string, prNumber: number): Promi
 
 /**
  * Build the review prompt for Quint.
+ * Includes CodeVier guardrails for consistent code quality.
  */
 function buildReviewPrompt(
   pr: PRPayload['pull_request'],
@@ -331,6 +332,7 @@ function buildReviewPrompt(
   diff: string
 ): string {
   return `You are reviewing a Pull Request for the CodeVier team. Be a helpful, thorough code reviewer.
+Apply the CodeVier AI Coding Guardrails strictly.
 
 ## PR Details
 - **Repository:** ${repo.full_name}
@@ -344,23 +346,59 @@ ${pr.body || '_No description provided._'}
 ## Diff
 ${diff}
 
+## CodeVier Guardrails (APPLY THESE)
+
+### TypeScript Quality
+- \`strict: true\` required — no \`any\` types allowed
+- Zero TypeScript errors — no \`@ts-ignore\` without justification
+- Explicit types for function parameters and returns
+- Use \`unknown\` for external data, validate with Zod
+
+### Security
+- All user input must be validated (Zod schemas)
+- No secrets/API keys in code
+- Use Prisma standard methods (parameterized) — never \`$queryRawUnsafe\`
+- Sanitize HTML before \`dangerouslySetInnerHTML\`
+- Validate URL protocols before using in href
+
+### API Design
+- RESTful URLs: plural nouns, kebab-case, versioned (/api/v1/)
+- Correct HTTP methods and status codes
+- Consistent error response format: \`{ status, message, code }\`
+- Input validation on all endpoints
+
+### Architecture
+- Frontend (Next.js): UI only, no database access, no business logic
+- Backend (Express): business logic, database, 3rd party APIs
+- Never mix — no Prisma in frontend, no React in backend
+
+### Error Handling
+- Use custom error classes (AppError, ValidationError, etc.)
+- Centralized error middleware
+- Never expose internal errors to clients
+- Proper try/catch with meaningful error messages
+
+### Code Quality
+- PascalCase for components, kebab-case for other files
+- Single responsibility per file
+- Conventional Commits format
+- No console.log in production code
+
 ## Review Instructions
-Review this PR carefully. Focus on:
-1. **Bugs** — logic errors, off-by-one, null safety, race conditions
-2. **Security** — injection, auth issues, secret exposure, unsafe inputs
-3. **Performance** — N+1 queries, unnecessary re-renders, memory leaks
-4. **Code quality** — naming, readability, DRY, proper error handling
-5. **Missing tests** — if critical paths are untested, mention it
+Review against the guardrails above. Flag violations. Focus on:
+1. **Guardrail violations** — TypeScript errors, security issues, architecture violations
+2. **Bugs** — logic errors, null safety, race conditions
+3. **Performance** — N+1 queries, unnecessary re-renders
+4. **Missing validation** — unvalidated inputs, missing error handling
 
 ### Response format
 Start with an overall rating:
-- ✅ **Looks good** — no significant issues
-- ⚠️ **Suggestions** — minor improvements possible
-- ❌ **Issues found** — problems that should be addressed before merging
+- ✅ **Looks good** — follows guardrails, no significant issues
+- ⚠️ **Suggestions** — minor improvements, optional guardrail enhancements
+- ❌ **Issues found** — guardrail violations or bugs that must be fixed
 
-Then list specific findings with file names and line references where possible.
-Be concise. Don't repeat obvious things. Focus on what matters.
-If the PR looks clean, say so briefly — no need to invent issues.`
+Then list specific findings with file names and line references.
+Be concise. Focus on what matters. Don't invent issues if the PR is clean.`
 }
 
 /**
