@@ -53,6 +53,14 @@ interface ActivityEntry {
   summary: string
 }
 
+interface SiteHealth {
+  url: string
+  name: string
+  status: 'up' | 'down'
+  responseTime: number | null
+  lastChecked: string
+}
+
 // ============================================
 // Constants
 // ============================================
@@ -71,6 +79,13 @@ const AGENT_EMOJIS: Record<string, string> = {
   bolt: '⚡',
   wren: '🕊️',
 }
+
+const MONITORED_SITES = [
+  { url: 'https://threestack.io', name: 'ThreeStack' },
+  { url: 'https://scan.threestack.io', name: 'ThreeStack Scan' },
+  { url: 'https://api.threestack.io', name: 'ThreeStack API' },
+  { url: 'https://secureapi.threestack.io', name: 'ThreeStack Secure API' },
+]
 
 // ============================================
 // Helpers
@@ -388,6 +403,38 @@ async function getAggregatedTokenUsage(agentId: string): Promise<{
   }
 }
 
+async function checkSiteHealth(site: { url: string; name: string }): Promise<SiteHealth> {
+  const start = Date.now()
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000) // 10s timeout
+    
+    const response = await fetch(site.url, {
+      method: 'HEAD',
+      signal: controller.signal,
+    })
+    clearTimeout(timeout)
+    
+    const responseTime = Date.now() - start
+    
+    return {
+      url: site.url,
+      name: site.name,
+      status: response.ok ? 'up' : 'down',
+      responseTime,
+      lastChecked: new Date().toISOString(),
+    }
+  } catch {
+    return {
+      url: site.url,
+      name: site.name,
+      status: 'down',
+      responseTime: null,
+      lastChecked: new Date().toISOString(),
+    }
+  }
+}
+
 // ============================================
 // Routes
 // ============================================
@@ -579,5 +626,18 @@ playgroundRouter.get('/relay', async (_req, res) => {
   } catch (err) {
     console.error('Error fetching relay messages:', err)
     res.status(500).json({ error: 'Failed to fetch relay messages' })
+  }
+})
+
+// GET /api/playground/sites — Health status for monitored sites
+playgroundRouter.get('/sites', async (_req, res) => {
+  try {
+    const healthChecks = await Promise.all(
+      MONITORED_SITES.map(site => checkSiteHealth(site))
+    )
+    res.json(healthChecks)
+  } catch (err) {
+    console.error('Error checking sites health:', err)
+    res.status(500).json({ error: 'Failed to check sites health' })
   }
 })

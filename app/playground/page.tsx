@@ -40,6 +40,14 @@ interface RelayMessage {
   status: 'delivered' | 'forbidden' | 'error'
 }
 
+interface SiteHealth {
+  url: string
+  name: string
+  status: 'up' | 'down'
+  responseTime: number | null
+  lastChecked: string
+}
+
 // ============================================
 // Constants
 // ============================================
@@ -634,6 +642,124 @@ function TeamStats({ agents }: { agents: AgentStatus[] }) {
 }
 
 // ============================================
+// Component: Sites Panel
+// ============================================
+
+function SiteCard({ site }: { site: SiteHealth }) {
+  const isUp = site.status === 'up'
+
+  return (
+    <div className={cn(
+      'bg-[#141414] border rounded-xl p-4 transition-all duration-300',
+      isUp ? 'border-white/[0.08] hover:border-white/[0.15]' : 'border-red-500/30 hover:border-red-500/50',
+    )}>
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="min-w-0 flex-1">
+          <h4 className="text-sm font-semibold text-white truncate">{site.name}</h4>
+          <a
+            href={site.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-slate-500 hover:text-blue-400 transition-colors truncate block"
+          >
+            {site.url.replace('https://', '')}
+          </a>
+        </div>
+        <div className={cn(
+          'flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium shrink-0',
+          isUp ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400',
+        )}>
+          <span className={cn('size-1.5 rounded-full', isUp ? 'bg-green-500' : 'bg-red-500')} />
+          {isUp ? 'Up' : 'Down'}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="bg-white/[0.03] rounded-lg p-2">
+          <span className="text-[10px] text-slate-500 block">Response</span>
+          <span className={cn(
+            'text-sm font-mono',
+            site.responseTime === null ? 'text-slate-500' :
+            site.responseTime < 200 ? 'text-green-400' :
+            site.responseTime < 500 ? 'text-amber-400' : 'text-red-400'
+          )}>
+            {site.responseTime !== null ? `${site.responseTime}ms` : '—'}
+          </span>
+        </div>
+        <div className="bg-white/[0.03] rounded-lg p-2">
+          <span className="text-[10px] text-slate-500 block">Checked</span>
+          <span className="text-sm font-mono text-slate-300">
+            {site.lastChecked ? timeAgo(site.lastChecked) : '—'}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SitesPanel({
+  sites,
+  loading,
+  onRefresh,
+}: {
+  sites: SiteHealth[]
+  loading: boolean
+  onRefresh: () => void
+}) {
+  const upCount = sites.filter(s => s.status === 'up').length
+  const downCount = sites.filter(s => s.status === 'down').length
+
+  return (
+    <div className="bg-[#141414] border border-white/[0.08] rounded-xl overflow-hidden">
+      <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-3">
+        <span className="material-symbols-outlined text-cyan-400 text-[20px]">dns</span>
+        <h3 className="text-sm font-semibold text-white">Sites</h3>
+        <div className="flex items-center gap-2 ml-auto">
+          {!loading && (
+            <>
+              <span className="bg-green-500/10 text-green-400 px-1.5 py-0.5 rounded text-xs border border-green-500/20">
+                {upCount} up
+              </span>
+              {downCount > 0 && (
+                <span className="bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded text-xs border border-red-500/20">
+                  {downCount} down
+                </span>
+              )}
+            </>
+          )}
+          <button
+            onClick={onRefresh}
+            disabled={loading}
+            className={cn(
+              'flex items-center gap-1 px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-400 rounded text-xs transition-all border border-white/[0.08]',
+              loading && 'opacity-50 cursor-not-allowed',
+            )}
+          >
+            <span className={cn('material-symbols-outlined text-[14px]', loading && 'animate-spin')}>
+              {loading ? 'progress_activity' : 'refresh'}
+            </span>
+          </button>
+        </div>
+      </div>
+      <div className="p-4">
+        {loading && sites.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-8 gap-2">
+            <div className="size-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            <span className="text-xs text-slate-500">Checking sites...</span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {sites.map((site) => (
+              <SiteCard key={site.url} site={site} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================
 // Main Page
 // ============================================
 
@@ -641,9 +767,11 @@ export default function PlaygroundDashboard() {
   const [agents, setAgents] = useState<AgentStatus[]>([])
   const [activities, setActivities] = useState<ActivityEntry[]>([])
   const [relayMessages, setRelayMessages] = useState<RelayMessage[]>([])
+  const [sites, setSites] = useState<SiteHealth[]>([])
   const [agentsLoading, setAgentsLoading] = useState(true)
   const [activitiesLoading, setActivitiesLoading] = useState(true)
   const [relayLoading, setRelayLoading] = useState(true)
+  const [sitesLoading, setSitesLoading] = useState(true)
   const [selectedAgent, setSelectedAgent] = useState<AgentStatus | null>(null)
 
   // Load data
@@ -668,11 +796,20 @@ export default function PlaygroundDashboard() {
       .finally(() => setRelayLoading(false))
   }, [])
 
+  const loadSites = useCallback(() => {
+    setSitesLoading(true)
+    apiFetch<SiteHealth[]>('/api/playground/sites')
+      .then(setSites)
+      .catch(console.error)
+      .finally(() => setSitesLoading(false))
+  }, [])
+
   useEffect(() => {
     loadAgents()
     loadActivities()
     loadRelay()
-  }, [loadAgents, loadActivities, loadRelay])
+    loadSites()
+  }, [loadAgents, loadActivities, loadRelay, loadSites])
 
   // Auto-refresh every 30 seconds
   useEffect(() => {
@@ -683,6 +820,14 @@ export default function PlaygroundDashboard() {
     }, 30_000)
     return () => clearInterval(interval)
   }, [loadAgents, loadActivities, loadRelay])
+
+  // Auto-refresh sites every 60 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadSites()
+    }, 60_000)
+    return () => clearInterval(interval)
+  }, [loadSites])
 
   return (
     <div className="flex flex-col gap-5 max-w-[1400px] mx-auto">
@@ -699,7 +844,7 @@ export default function PlaygroundDashboard() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => { loadAgents(); loadActivities(); loadRelay() }}
+            onClick={() => { loadAgents(); loadActivities(); loadRelay(); loadSites() }}
             className="flex items-center gap-2 h-8 px-3 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-medium transition-all border border-white/[0.08]"
           >
             <span className="material-symbols-outlined text-[16px]">refresh</span>
@@ -727,6 +872,9 @@ export default function PlaygroundDashboard() {
           ))}
         </div>
       )}
+
+      {/* Sites Panel */}
+      <SitesPanel sites={sites} loading={sitesLoading} onRefresh={loadSites} />
 
       {/* Activity Feed + Relay Log */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
