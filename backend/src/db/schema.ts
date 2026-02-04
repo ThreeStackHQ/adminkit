@@ -209,6 +209,10 @@ export const ideas = pgTable('ideas', {
   discordMessageId: text('discord_message_id'),
   discordThreadId: text('discord_thread_id'),
 
+  // PRD (Product Requirements Document) - CV-T59
+  prd: text('prd'),
+  prdStatus: varchar('prd_status', { length: 50 }),
+
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })

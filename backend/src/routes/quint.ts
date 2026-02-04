@@ -244,6 +244,10 @@ quintRouter.use(
   '/team',
   quintAuth,
 )
+quintRouter.use(
+  '/ideas',
+  quintAuth,
+)
 
 // ============================================
 // Projects
@@ -795,6 +799,8 @@ const createIdeaSchema = z.object({
   description: z.string().optional(),
   icon: z.string().max(100).optional(),
   source: z.string().max(50).optional(),
+  prd: z.string().optional(),
+  prdStatus: z.string().max(50).optional(),
 })
 
 const updateIdeaSchema = z.object({
@@ -802,6 +808,8 @@ const updateIdeaSchema = z.object({
   description: z.string().nullable().optional(),
   status: z.enum(['draft', 'discussed', 'approved', 'rejected', 'converted']).optional(),
   icon: z.string().max(100).nullable().optional(),
+  prd: z.string().nullable().optional(),
+  prdStatus: z.string().max(50).nullable().optional(),
 })
 
 // GET /api/quint/ideas — List ideas with filters
@@ -860,7 +868,7 @@ quintRouter.post('/ideas', async (req, res) => {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const { projectId, title, description, icon, source } = validation.data
+    const { projectId, title, description, icon, source, prd, prdStatus } = validation.data
 
     // Verify project exists
     const project = await db.query.projects.findFirst({
@@ -888,6 +896,8 @@ quintRouter.post('/ideas', async (req, res) => {
         icon: icon ?? null,
         source: source ?? null,
         displayId: ideaDisplayId,
+        prd: prd ?? null,
+        prdStatus: prdStatus ?? null,
       } as any)
       .returning()
 
