@@ -977,3 +977,35 @@ export type Meeting = typeof meetings.$inferSelect
 export type NewMeeting = typeof meetings.$inferInsert
 export type MeetingActionItem = typeof meetingActionItems.$inferSelect
 export type NewMeetingActionItem = typeof meetingActionItems.$inferInsert
+
+// ============================================
+// Table: audit_logs (CV-T20)
+// ============================================
+export const auditActionEnum = pgEnum('audit_action', [
+  'create',
+  'update',
+  'delete',
+])
+
+export const auditLogs = pgTable('audit_logs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  entityType: varchar('entity_type', { length: 100 }).notNull(), // tasks, projects, epics, ideas
+  entityId: uuid('entity_id').notNull(), // ID of the modified entity
+  action: auditActionEnum('action').notNull(),
+  oldValue: jsonb('old_value'), // Previous state (null for create)
+  newValue: jsonb('new_value'), // New state (null for delete)
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  timestamp: timestamp('timestamp').defaultNow().notNull(),
+})
+
+// Relations: audit_logs
+export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
+  user: one(users, {
+    fields: [auditLogs.userId],
+    references: [users.id],
+  }),
+}))
+
+// Type exports for audit_logs
+export type AuditLog = typeof auditLogs.$inferSelect
+export type NewAuditLog = typeof auditLogs.$inferInsert

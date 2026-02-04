@@ -33,6 +33,7 @@ import { handlePRForReview } from '../services/prReviewAgent.js'
 import { prReviews } from '../db/index.js'
 import * as settings from '../services/platformSettingsService.js'
 import { autoIconForTask, autoIconForEpic, autoIconForProject } from '../utils/autoIcon.js'
+import { auditMiddleware, setAuditOldValue } from '../middleware/audit.js'
 
 export const quintRouter = Router()
 
@@ -884,7 +885,7 @@ quintRouter.get('/ideas/:id', async (req, res) => {
 })
 
 // POST /api/quint/ideas — Create idea
-quintRouter.post('/ideas', async (req, res) => {
+quintRouter.post('/ideas', auditMiddleware('ideas', 'create'), async (req, res) => {
   try {
     const validation = createIdeaSchema.safeParse(req.body)
     if (!validation.success) {
@@ -945,14 +946,22 @@ quintRouter.post('/ideas', async (req, res) => {
 })
 
 // PATCH /api/quint/ideas/:id — Update idea
-quintRouter.patch('/ideas/:id', async (req, res) => {
+quintRouter.patch('/ideas/:id', auditMiddleware('ideas', 'update'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
     const validation = updateIdeaSchema.safeParse(req.body)
 
     if (!validation.success) {
       return res.status(400).json({ error: validation.error.errors })
     }
+
+    // Fetch existing idea for audit log
+    const existing = await db.query.ideas.findFirst({ where: eq(ideas.id, id) })
+    if (!existing) {
+      return res.status(404).json({ error: 'Idea not found' })
+    }
+    setAuditOldValue(res, existing)
 
     const updateData: any = { ...validation.data }
     updateData.updatedAt = new Date()

@@ -4,6 +4,7 @@ import { eq, and, or, ilike, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { generateDisplayId } from '../utils/displayId.js'
 import * as discordNotifier from '../services/discordNotifier.js'
+import { auditMiddleware, setAuditOldValue } from '../middleware/audit.js'
 
 export const projectsRouter = Router()
 
@@ -107,7 +108,7 @@ projectsRouter.get('/:id', async (req, res) => {
 })
 
 // POST /api/projects - Create new project
-projectsRouter.post('/', async (req, res) => {
+projectsRouter.post('/', auditMiddleware('projects', 'create'), async (req, res) => {
   try {
     const validation = createProjectSchema.safeParse(req.body)
     if (!validation.success) {
@@ -171,19 +172,27 @@ projectsRouter.post('/', async (req, res) => {
 })
 
 // PATCH /api/projects/:id - Update project
-projectsRouter.patch('/:id', async (req, res) => {
+projectsRouter.patch('/:id', auditMiddleware('projects', 'update'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
     const validation = updateProjectSchema.safeParse(req.body)
 
     if (!validation.success) {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    // Get old project for comparison
+    // Get old project for comparison and audit log
     const oldProject = await db.query.projects.findFirst({
       where: eq(projects.id, id),
     })
+
+    if (!oldProject) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    // Store old value for audit log
+    setAuditOldValue(res, oldProject)
 
     const updateData: any = { ...validation.data }
     updateData.updatedAt = new Date()
@@ -220,9 +229,16 @@ projectsRouter.patch('/:id', async (req, res) => {
 })
 
 // DELETE /api/projects/:id - Delete project
-projectsRouter.delete('/:id', async (req, res) => {
+projectsRouter.delete('/:id', auditMiddleware('projects', 'delete'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
+
+    // Fetch existing project for audit log
+    const existing = await db.query.projects.findFirst({ where: eq(projects.id, id) })
+    if (existing) {
+      setAuditOldValue(res, existing)
+    }
 
     const [deleted] = await db
       .delete(projects)

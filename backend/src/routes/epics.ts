@@ -5,6 +5,7 @@ import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
+import { auditMiddleware, setAuditOldValue } from '../middleware/audit.js'
 
 export const epicsRouter = Router()
 
@@ -67,7 +68,7 @@ epicsRouter.get('/:id', async (req, res) => {
 })
 
 // POST /api/epics - Create new epic
-epicsRouter.post('/', async (req, res) => {
+epicsRouter.post('/', auditMiddleware('epics', 'create'), async (req, res) => {
   try {
     const validation = createEpicSchema.safeParse(req.body)
     if (!validation.success) {
@@ -122,14 +123,22 @@ epicsRouter.post('/', async (req, res) => {
 })
 
 // PATCH /api/epics/:id - Update epic
-epicsRouter.patch('/:id', async (req, res) => {
+epicsRouter.patch('/:id', auditMiddleware('epics', 'update'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
     const validation = updateEpicSchema.safeParse(req.body)
 
     if (!validation.success) {
       return res.status(400).json({ error: validation.error.errors })
     }
+
+    // Fetch existing epic for audit log
+    const existing = await db.query.epics.findFirst({ where: eq(epics.id, id) })
+    if (!existing) {
+      return res.status(404).json({ error: 'Epic not found' })
+    }
+    setAuditOldValue(res, existing)
 
     const updateData: any = { ...validation.data }
     updateData.updatedAt = new Date()
@@ -163,9 +172,16 @@ epicsRouter.patch('/:id', async (req, res) => {
 })
 
 // DELETE /api/epics/:id - Delete epic
-epicsRouter.delete('/:id', async (req, res) => {
+epicsRouter.delete('/:id', auditMiddleware('epics', 'delete'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
+
+    // Fetch existing epic for audit log
+    const existing = await db.query.epics.findFirst({ where: eq(epics.id, id) })
+    if (existing) {
+      setAuditOldValue(res, existing)
+    }
 
     const [deleted] = await db
       .delete(epics)

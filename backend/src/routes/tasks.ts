@@ -8,6 +8,7 @@ import * as discordNotifier from '../services/discordNotifier.js'
 import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportEmbed } from '../utils/discordDm.js'
 import { generateDisplayId, getBusinessUnitIdFromProject } from '../utils/displayId.js'
 import { eventBus } from '../services/eventBus.js'
+import { auditMiddleware, setAuditOldValue } from '../middleware/audit.js'
 
 export const tasksRouter = Router()
 
@@ -100,7 +101,7 @@ tasksRouter.get('/:id', async (req, res) => {
 })
 
 // POST /api/tasks - Create new task
-tasksRouter.post('/', async (req, res) => {
+tasksRouter.post('/', auditMiddleware('tasks', 'create'), async (req, res) => {
   try {
     const validation = createTaskSchema.safeParse(req.body)
     if (!validation.success) {
@@ -185,21 +186,27 @@ tasksRouter.post('/', async (req, res) => {
 })
 
 // PATCH /api/tasks/:id - Update task
-tasksRouter.patch('/:id', async (req, res) => {
+tasksRouter.patch('/:id', auditMiddleware('tasks', 'update'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
     const validation = updateTaskSchema.safeParse(req.body)
 
     if (!validation.success) {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    // Fetch previous assignee before updating (needed for coding trigger)
-    let previousAssigneeId: string | null = null
-    if (validation.data.assigneeId !== undefined) {
-      const existing = await db.query.tasks.findFirst({ where: eq(tasks.id, id) })
-      previousAssigneeId = existing?.assigneeId ?? null
+    // Fetch existing task for audit log and coding trigger
+    const existing = await db.query.tasks.findFirst({ where: eq(tasks.id, id) })
+    if (!existing) {
+      return res.status(404).json({ error: 'Task not found' })
     }
+
+    // Store old value for audit log
+    setAuditOldValue(res, existing)
+
+    // Get previous assignee for coding trigger
+    const previousAssigneeId = existing.assigneeId
 
     const updateData: any = { ...validation.data }
     updateData.updatedAt = new Date()
@@ -246,9 +253,16 @@ tasksRouter.patch('/:id', async (req, res) => {
 })
 
 // DELETE /api/tasks/:id - Delete task
-tasksRouter.delete('/:id', async (req, res) => {
+tasksRouter.delete('/:id', auditMiddleware('tasks', 'delete'), async (req, res) => {
   try {
-    const { id } = req.params
+    const idParam = req.params.id
+    const id = Array.isArray(idParam) ? idParam[0] : idParam
+
+    // Fetch existing task for audit log
+    const existing = await db.query.tasks.findFirst({ where: eq(tasks.id, id) })
+    if (existing) {
+      setAuditOldValue(res, existing)
+    }
 
     const [deleted] = await db
       .delete(tasks)

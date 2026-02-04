@@ -37,6 +37,7 @@ import { playgroundRouter } from './routes/playground.js'
 import { emailRouter } from './routes/email.js'
 import { smsRouter } from './routes/sms.js'
 import { healthRouter } from './routes/health.js'
+import { auditLogsRouter } from './routes/audit-logs.js'
 import { optionalAuth } from './middleware/auth.js'
 import { startDiscordBot } from './services/discordBot.js'
 import { startTelegramBot } from './services/telegramBot.js'
@@ -101,6 +102,7 @@ app.use('/api/playground', playgroundRouter)
 app.use('/api/email', emailRouter)
 app.use('/api/sms', smsRouter)
 app.use('/api/health', healthRouter)
+app.use('/api/audit-logs', auditLogsRouter)
 
 // 404 handler
 app.use((req, res) => {
