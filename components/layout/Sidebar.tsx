@@ -33,6 +33,7 @@ const settingsNav: NavItem[] = [
   { name: 'Credentials', href: '/settings/credentials', icon: 'shield_lock' },
   { name: 'API Keys', href: '/settings/api-keys', icon: 'vpn_key' },
   { name: 'AI Models', href: '/settings/ai-models', icon: 'smart_toy' },
+  { name: 'Audit Logs', href: '/audit-logs', icon: 'history' },
   { name: 'Settings', href: '/settings', icon: 'settings' },
 ]
 
