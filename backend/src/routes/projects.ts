@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { db, projects, businessUnits, epics, tasks } from '../db/index.js'
-import { eq } from 'drizzle-orm'
+import { eq, and, or, ilike, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { generateDisplayId } from '../utils/displayId.js'
 import * as discordNotifier from '../services/discordNotifier.js'
@@ -33,16 +33,41 @@ const createProjectSchema = z.object({
 const updateProjectSchema = createProjectSchema.partial()
 
 // GET /api/projects - List all projects
+// Query params: ?businessUnitId=uuid, ?businessUnit=codevier, ?status=active, ?search=keyword
 projectsRouter.get('/', async (req, res) => {
   try {
-    const { businessUnitId, businessUnit } = req.query
+    const { businessUnitId, businessUnit, status, search } = req.query
+
+    // Build filter conditions
+    const conditions: SQL[] = []
+
+    if (businessUnitId && typeof businessUnitId === 'string') {
+      conditions.push(eq(projects.businessUnitId, businessUnitId))
+    }
+
+    if (businessUnit && typeof businessUnit === 'string') {
+      conditions.push(eq(projects.businessUnit, businessUnit))
+    }
+
+    if (status && typeof status === 'string') {
+      const validStatuses = ['draft', 'provisioning', 'active', 'archived', 'failed'] as const
+      if (validStatuses.includes(status as typeof validStatuses[number])) {
+        conditions.push(eq(projects.status, status as typeof validStatuses[number]))
+      }
+    }
+
+    if (search && typeof search === 'string') {
+      const searchPattern = `%${search}%`
+      conditions.push(
+        or(
+          ilike(projects.name, searchPattern),
+          ilike(projects.description, searchPattern)
+        )!
+      )
+    }
 
     const result = await db.query.projects.findMany({
-      where: businessUnitId
-        ? eq(projects.businessUnitId, businessUnitId as string)
-        : businessUnit
-        ? eq(projects.businessUnit, businessUnit as string)
-        : undefined,
+      where: conditions.length > 0 ? and(...conditions) : undefined,
       with: {
         businessUnit: true,
       },
