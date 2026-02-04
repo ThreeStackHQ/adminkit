@@ -1101,6 +1101,173 @@ quintRouter.post('/ideas/:id/convert', async (req, res) => {
   }
 })
 
+// POST /api/quint/ideas/:id/promote — Promote idea to project (CV-T62)
+quintRouter.post('/ideas/:id/promote', async (req, res) => {
+  try {
+    const { id } = req.params
+    const idea = await db.query.ideas.findFirst({
+      where: eq(ideas.id, id),
+      with: { project: true },
+    })
+    if (!idea) return res.status(404).json({ error: 'Idea not found' })
+    if (idea.status !== 'approved') return res.status(400).json({ error: 'Idea must be approved' })
+    
+    // Create initial epic
+    let epicDisplayId: string | null = null
+    try {
+      const buId = await getBusinessUnitIdFromProject(idea.projectId)
+      epicDisplayId = await generateDisplayId(buId, 'E')
+    } catch (e) { console.error('Failed to generate epic ID:', e) }
+
+    const [epic] = await db.insert(epics).values({
+      projectId: idea.projectId,
+      title: `${idea.title.replace('Project: ', '')} - Initial Development`,
+      description: `Created from idea promotion`,
+      status: 'planned',
+      displayId: epicDisplayId,
+    } as any).returning()
+
+    // Create starter tasks
+    const taskTemplates = [
+      'Setup project structure',
+      'Implement core features', 
+      'Testing & QA',
+      'Documentation'
+    ]
+    const createdTasks = []
+    for (const title of taskTemplates) {
+      let taskDisplayId: string | null = null
+      try {
+        const buId = await getBusinessUnitIdFromProject(idea.projectId)
+        taskDisplayId = await generateDisplayId(buId, 'T')
+      } catch (e) {}
+      const [task] = await db.insert(tasks).values({
+        projectId: idea.projectId,
+        epicId: epic.id,
+        title,
+        status: 'backlog',
+        displayId: taskDisplayId,
+      } as any).returning()
+      createdTasks.push(task)
+    }
+
+    await db.update(ideas).set({ status: 'converted', updatedAt: new Date() } as any).where(eq(ideas.id, id))
+    res.json({ epic, tasks: createdTasks })
+  } catch (error) {
+    console.error('Error promoting idea:', error)
+    res.status(500).json({ error: 'Failed to promote idea' })
+  }
+})
+
+// POST /api/quint/ideas/:id/summary — Add discussion summary (CV-T61)
+quintRouter.post('/ideas/:id/summary', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { summary, source } = req.body
+    if (!summary) return res.status(400).json({ error: 'Summary required' })
+
+    const idea = await db.query.ideas.findFirst({ where: eq(ideas.id, id) })
+    if (!idea) return res.status(404).json({ error: 'Idea not found' })
+
+    // Append to description as discussion log
+    const timestamp = new Date().toISOString()
+    const entry = `\n\n---\n**[${timestamp}] ${source || 'manual'}:**\n${summary}`
+    const newDesc = (idea.description || '') + entry
+
+    await db.update(ideas).set({ description: newDesc, updatedAt: new Date() } as any).where(eq(ideas.id, id))
+    res.json({ success: true, timestamp })
+  } catch (error) {
+    console.error('Error adding summary:', error)
+    res.status(500).json({ error: 'Failed to add summary' })
+  }
+})
+
+// POST /api/quint/ideas/:id/generate-prd — Generate PRD (CV-T65, CV-T66)
+quintRouter.post('/ideas/:id/generate-prd', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { type = 'default' } = req.body
+
+    const idea = await db.query.ideas.findFirst({ where: eq(ideas.id, id) })
+    if (!idea) return res.status(404).json({ error: 'Idea not found' })
+
+    const templates: Record<string, string> = {
+      saas: '## Users\n_Personas_\n\n## Features\n1. _Feature_\n\n## Pricing\n_Model_',
+      landing: '## Audience\n_Target_\n\n## Sections\n- Hero\n- Features\n- CTA\n\n## SEO\n_Keywords_',
+      internal: '## Users\n_Internal team_\n\n## Current Process\n_Today_\n\n## Features\n1. _Feature_',
+      api: '## Endpoints\n| Method | Path |\n|--------|------|\n\n## Auth\n_Method_\n\n## Rate Limits\n_TBD_',
+      default: '## Requirements\n_TBD_\n\n## Success Criteria\n_TBD_',
+    }
+
+    const prd = `# PRD: ${idea.title.replace('Project: ', '')}\n\n## Problem\n${idea.description || '_TBD_'}\n\n${templates[type] || templates.default}\n\n---\n_Generated ${new Date().toISOString()}_`
+
+    await db.update(ideas).set({ prd, prdStatus: 'draft', updatedAt: new Date() } as any).where(eq(ideas.id, id))
+    res.json({ success: true, prd, type })
+  } catch (error) {
+    console.error('Error generating PRD:', error)
+    res.status(500).json({ error: 'Failed to generate PRD' })
+  }
+})
+
+// POST /api/quint/ideas/:id/archive — Archive idea (CV-T68)
+quintRouter.post('/ideas/:id/archive', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { reason } = req.body
+    const [updated] = await db.update(ideas).set({
+      status: 'rejected',
+      updatedAt: new Date(),
+    } as any).where(eq(ideas.id, id)).returning()
+    if (!updated) return res.status(404).json({ error: 'Idea not found' })
+    res.json({ success: true, idea: updated })
+  } catch (error) {
+    console.error('Error archiving:', error)
+    res.status(500).json({ error: 'Failed to archive' })
+  }
+})
+
+// POST /api/quint/ideas/:id/unarchive — Unarchive idea (CV-T68)
+quintRouter.post('/ideas/:id/unarchive', async (req, res) => {
+  try {
+    const { id } = req.params
+    const [updated] = await db.update(ideas).set({
+      status: 'draft',
+      updatedAt: new Date(),
+    } as any).where(eq(ideas.id, id)).returning()
+    if (!updated) return res.status(404).json({ error: 'Idea not found' })
+    res.json({ success: true, idea: updated })
+  } catch (error) {
+    console.error('Error unarchiving:', error)
+    res.status(500).json({ error: 'Failed to unarchive' })
+  }
+})
+
+// POST /api/quint/ideas/:id/merge — Merge ideas (CV-T69)
+quintRouter.post('/ideas/:id/merge', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { mergeIntoId } = req.body
+    if (!mergeIntoId) return res.status(400).json({ error: 'mergeIntoId required' })
+    if (id === mergeIntoId) return res.status(400).json({ error: 'Cannot merge into itself' })
+
+    const source = await db.query.ideas.findFirst({ where: eq(ideas.id, id) })
+    const target = await db.query.ideas.findFirst({ where: eq(ideas.id, mergeIntoId) })
+    if (!source || !target) return res.status(404).json({ error: 'Idea not found' })
+
+    // Merge descriptions
+    const merged = `${target.description || ''}\n\n---\n**Merged from ${source.displayId || id}:**\n${source.description || ''}`
+    await db.update(ideas).set({ description: merged.trim(), updatedAt: new Date() } as any).where(eq(ideas.id, mergeIntoId))
+    
+    // Archive source
+    await db.update(ideas).set({ status: 'rejected', updatedAt: new Date() } as any).where(eq(ideas.id, id))
+    
+    res.json({ success: true, mergedInto: target.displayId || mergeIntoId })
+  } catch (error) {
+    console.error('Error merging:', error)
+    res.status(500).json({ error: 'Failed to merge' })
+  }
+})
+
 // GET /api/quint/tasks — List tasks with filters
 quintRouter.get('/tasks', async (req, res) => {
   try {
