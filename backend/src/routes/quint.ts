@@ -245,11 +245,6 @@ quintRouter.use(
   '/team',
   quintAuth,
 )
-quintRouter.use(
-  '/ideas',
-  quintAuth,
-)
-
 // ============================================
 // Projects
 // ============================================
