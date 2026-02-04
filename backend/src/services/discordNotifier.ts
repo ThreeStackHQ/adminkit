@@ -17,6 +17,9 @@ const GENERAL_CHANNEL = '1466684916665421949'
 // CodeVier Team Role ID — members with this role get auto-invited to private threads
 const CODEVIER_TEAM_ROLE_ID = '1466751089528279102'
 
+// Ideas Category — CV-T60: All idea channels go here
+const IDEAS_CATEGORY_ID = process.env.DISCORD_IDEAS_CATEGORY_ID || '1467068123456789012'
+
 // Track in-flight provisioning to avoid duplicates
 const provisioningInProgress = new Set<string>()
 
@@ -611,4 +614,77 @@ export async function notifyQuintLog(action: string, details?: string): Promise<
     color: COLORS.info,
     footer: 'Quint AI',
   })
+}
+
+// ---- Ideas → Create dedicated channel (CV-T60) ----
+
+/**
+ * Create a Discord channel for an idea in the Ideas category.
+ * Returns the channel ID or null on failure.
+ * 
+ * Channel name format: idea-{slug}
+ * E.g., "idea-mobile-app-redesign"
+ */
+export async function createIdeaChannel(idea: any, project: any): Promise<string | null> {
+  if (!DISCORD_BOT_TOKEN || !idea?.id) return null
+
+  try {
+    // Generate channel name from idea title
+    const slug = (idea.title || 'untitled')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .substring(0, 80) // Discord channel name limit is 100 chars, leave room for prefix
+
+    const channelName = `idea-${slug}`
+
+    console.log(`[DiscordNotifier] Creating idea channel: #${channelName}`)
+
+    // Create the channel in the Ideas category
+    const res = await fetch(`${DISCORD_API}/guilds/${GUILD_ID}/channels`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: channelName,
+        type: 0, // Text channel
+        parent_id: IDEAS_CATEGORY_ID,
+        topic: `Idea: ${idea.title} | Project: ${project?.name || 'Unknown'}`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    })
+
+    if (!res.ok) {
+      const err = await res.text()
+      console.error(`[DiscordNotifier] Failed to create idea channel: ${res.status} ${err}`)
+      return null
+    }
+
+    const channel = await res.json() as any
+    const channelId = channel.id
+
+    console.log(`[DiscordNotifier] ✅ Idea channel created: #${channelName} (${channelId})`)
+
+    // Post welcome message in the new channel
+    const displayId = idea.displayId || 'IDEA'
+    const buPrefix = getBuPrefix(project)
+    
+    await postEmbed(channelId, {
+      title: `💡 ${displayId}: ${idea.title}`,
+      description: idea.description || 'Geen beschrijving opgegeven',
+      color: COLORS.info,
+      footer: `[${buPrefix}] ${getProjectName(project)}`,
+      fields: [
+        { name: 'Status', value: idea.status || 'draft', inline: true },
+        { name: 'Project', value: project?.name || 'Unknown', inline: true },
+      ],
+    })
+
+    return channelId
+  } catch (error: any) {
+    console.error(`[DiscordNotifier] Error creating idea channel:`, error.message)
+    return null
+  }
 }

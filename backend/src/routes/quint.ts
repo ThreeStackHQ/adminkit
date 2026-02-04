@@ -391,6 +391,29 @@ quintRouter.post('/projects', async (req, res) => {
     // Emit event for realtime dashboard updates
     eventBus.emit('projects', { action: 'created', project: created })
 
+    // CV-T64: Auto-create linked idea for the project
+    try {
+      let ideaDisplayId: string | null = null
+      if (data.businessUnitId) {
+        try {
+          ideaDisplayId = await generateDisplayId(data.businessUnitId, 'I')
+        } catch (e) {
+          console.error('Failed to generate idea display ID:', e)
+        }
+      }
+      await db.insert(ideas).values({
+        projectId: created.id,
+        title: `Project: ${data.name}`,
+        description: data.description ?? null,
+        status: 'approved', // Project already exists, so idea is approved
+        displayId: ideaDisplayId,
+        prdStatus: 'pending',
+      } as any)
+    } catch (e) {
+      console.error('Failed to auto-create idea for project:', e)
+      // Don't fail project creation if idea creation fails
+    }
+
     // Log activity
     db.insert(activityLog)
       .values({
