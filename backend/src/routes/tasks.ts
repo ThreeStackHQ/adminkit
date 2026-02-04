@@ -356,17 +356,19 @@ async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: strin
       })
 
       // 2. Update the Discord embed in the channel
-      updateReportEmbed({
-        discordMessageId: (report as any).discordMessageId,
-        type: reportType,
-        reportNumber: report.reportNumber!,
-        displayId: (report as any).displayId || null,
-        description: report.description,
-        reporterDiscordId: report.reporterDiscordId,
-        reporterDiscordName: report.reporterDiscordName,
-      }, newStatus).catch((error) => {
-        console.error(`[tasks] Failed to update Discord embed for ${reportRef}:`, error)
-      })
+      if (report.reporterDiscordId && report.reporterDiscordName) {
+        updateReportEmbed({
+          discordMessageId: (report as any).discordMessageId,
+          type: reportType,
+          reportNumber: report.reportNumber!,
+          displayId: (report as any).displayId || null,
+          description: report.description,
+          reporterDiscordId: report.reporterDiscordId,
+          reporterDiscordName: report.reporterDiscordName,
+        }, newStatus).catch((error) => {
+          console.error(`[tasks] Failed to update Discord embed for ${reportRef}:`, error)
+        })
+      }
     }
   } catch (error) {
     console.error('[tasks] Error checking for linked bug reports:', error)

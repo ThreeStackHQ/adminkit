@@ -1,10 +1,25 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { db } from '../db/index.js'
 import { prReviews, projects } from '../db/schema.js'
 import { eq, desc, sql, and } from 'drizzle-orm'
 import * as settings from '../services/platformSettingsService.js'
 
 const router = Router()
+
+// Zod schemas
+const reviewBodySchema = z.object({
+  body: z.string().max(65535).optional(),
+})
+
+const reviewBodyRequiredSchema = z.object({
+  body: z.string().min(1, 'Body is required').max(65535),
+})
+
+const mergeSchema = z.object({
+  merge_method: z.enum(['merge', 'squash', 'rebase']).optional(),
+  commit_title: z.string().max(255).optional(),
+})
 
 // ---------- helpers ----------
 
@@ -191,6 +206,11 @@ router.get('/:id', async (req, res) => {
 // POST /api/reviews/:id/approve ??? Approve the PR on GitHub
 router.post('/:id/approve', async (req, res) => {
   try {
+    const validation = reviewBodySchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
@@ -199,7 +219,7 @@ router.post('/:id/approve', async (req, res) => {
 
     await githubApi('POST', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token, {
       event: 'APPROVE',
-      body: req.body.body || '',
+      body: validation.data.body || '',
     })
 
     await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
@@ -213,17 +233,20 @@ router.post('/:id/approve', async (req, res) => {
 // POST /api/reviews/:id/changes ??? Request changes on the PR
 router.post('/:id/changes', async (req, res) => {
   try {
+    const validation = reviewBodyRequiredSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
-
-    if (!req.body.body) return res.status(400).json({ error: 'Body is required when requesting changes' })
 
     const token = await getGitHubToken()
     const [owner, repo] = review.repoFullName.split('/')
 
     await githubApi('POST', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token, {
       event: 'REQUEST_CHANGES',
-      body: req.body.body,
+      body: validation.data.body,
     })
 
     await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
@@ -237,6 +260,11 @@ router.post('/:id/changes', async (req, res) => {
 // POST /api/reviews/:id/merge ??? Merge the PR on GitHub
 router.post('/:id/merge', async (req, res) => {
   try {
+    const validation = mergeSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
@@ -251,8 +279,8 @@ router.post('/:id/merge', async (req, res) => {
     }
 
     await githubApi('PUT', `/repos/${owner}/${repo}/pulls/${review.prNumber}/merge`, token, {
-      merge_method: req.body.merge_method || 'squash',
-      commit_title: req.body.commit_title || undefined,
+      merge_method: validation.data.merge_method || 'squash',
+      commit_title: validation.data.commit_title || undefined,
     })
 
     await db.update(prReviews).set({ humanReviewed: true } as any).where(eq(prReviews.id, review.id))
@@ -266,17 +294,20 @@ router.post('/:id/merge', async (req, res) => {
 // POST /api/reviews/:id/comment ??? Add a comment to the PR
 router.post('/:id/comment', async (req, res) => {
   try {
+    const validation = reviewBodyRequiredSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
-
-    if (!req.body.body) return res.status(400).json({ error: 'Comment body is required' })
 
     const token = await getGitHubToken()
     const [owner, repo] = review.repoFullName.split('/')
 
     // Use issues API (PR comments are issue comments)
     const result = await githubApi('POST', `/repos/${owner}/${repo}/issues/${review.prNumber}/comments`, token, {
-      body: req.body.body,
+      body: validation.data.body,
     })
 
     res.json({ success: true, message: `Comment added to PR #${review.prNumber}`, commentId: result.id })

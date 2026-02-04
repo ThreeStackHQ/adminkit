@@ -4,13 +4,22 @@ import { z } from 'zod'
 
 export const moltbotRouter = Router()
 
+// Zod schemas
+const createSessionSchema = z.object({
+  userId: z.string().min(1).max(100),
+  channel: z.enum(['web', 'slack', 'whatsapp', 'discord']).optional().default('web'),
+})
+
 // POST /api/moltbot/sessions - Create a new chat session
 moltbotRouter.post('/sessions', async (req, res) => {
   try {
-    const session = await moltbotService.createSession(
-      req.body.userId,
-      req.body.channel || 'web'
-    )
+    const validation = createSessionSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { userId, channel } = validation.data
+    const session = await moltbotService.createSession(userId, channel)
     res.status(201).json(session)
   } catch (error) {
     console.error('Error creating session:', error)

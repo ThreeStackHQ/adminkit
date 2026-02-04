@@ -2,6 +2,7 @@ import { Router } from 'express'
 import multer from 'multer'
 import * as path from 'path'
 import * as fs from 'fs'
+import { z } from 'zod'
 import { db } from '../db/index.js'
 import { meetings, meetingActionItems, tasks } from '../db/schema.js'
 import { eq, desc } from 'drizzle-orm'
@@ -65,14 +66,44 @@ router.get('/:id', async (req, res) => {
   }
 })
 
+// Zod schemas
+const uploadMeetingSchema = z.object({
+  title: z.string().max(255).optional(),
+  language: z.string().max(10).optional(),
+  projectId: z.string().uuid().nullable().optional(),
+})
+
+const confirmItemSchema = z.object({
+  id: z.string().uuid(),
+  confirmed: z.boolean(),
+  title: z.string().max(255).optional(),
+  assigneeId: z.string().uuid().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+})
+
+const confirmMeetingSchema = z.object({
+  items: z.array(confirmItemSchema).min(1, 'At least one item required'),
+})
+
+const updateMeetingSchema = z.object({
+  projectId: z.string().uuid().nullable().optional(),
+  title: z.string().max(255).optional(),
+  description: z.string().max(10000).optional(),
+})
+
 // POST /api/meetings/upload — Upload audio + start processing
 router.post('/upload', upload.single('audio'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No audio file provided' })
 
-    const title = req.body.title || `Meeting ${new Date().toLocaleDateString('nl-NL')}`
-    const language = req.body.language || 'nl'
-    const projectId = req.body.projectId || null
+    const validation = uploadMeetingSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const title = validation.data.title || `Meeting ${new Date().toLocaleDateString('nl-NL')}`
+    const language = validation.data.language || 'nl'
+    const projectId = validation.data.projectId || null
 
     // Create meeting record with temp path initially
     // We'll update it with MinIO URL after transcription
@@ -106,9 +137,12 @@ router.post('/upload', upload.single('audio'), async (req, res) => {
 // POST /api/meetings/:id/confirm — Confirm action items → create tasks
 router.post('/:id/confirm', async (req, res) => {
   try {
-    const { items } = req.body // Array of { id, confirmed: boolean, title?, assigneeId?, priority? }
+    const validation = confirmMeetingSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
 
-    if (!items?.length) return res.status(400).json({ error: 'No items provided' })
+    const { items } = validation.data
 
     // Get the meeting to find project_id
     const meeting = await db.query.meetings.findFirst({
@@ -132,9 +166,10 @@ router.post('/:id/confirm', async (req, res) => {
       if (!actionItem) continue
 
       // Map priority text to enum value
-      const rawPriority = item.priority || actionItem.priority || 'medium'
       const validPriorities = ['low', 'medium', 'high', 'critical'] as const
-      const priority = validPriorities.includes(rawPriority) ? rawPriority as typeof validPriorities[number] : 'medium' as const
+      type Priority = typeof validPriorities[number]
+      const rawPriority = item.priority || actionItem.priority || 'medium'
+      const priority: Priority = validPriorities.includes(rawPriority as Priority) ? rawPriority as Priority : 'medium'
 
       const [task] = await db.insert(tasks).values({
         title: item.title || actionItem.title,
@@ -168,10 +203,15 @@ router.post('/:id/confirm', async (req, res) => {
 // PATCH /api/meetings/:id — Update meeting (e.g. assign project)
 router.patch('/:id', async (req, res) => {
   try {
+    const validation = updateMeetingSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
     const updates: any = {}
-    if (req.body.projectId !== undefined) updates.projectId = req.body.projectId
-    if (req.body.title !== undefined) updates.title = req.body.title
-    if (req.body.description !== undefined) updates.description = req.body.description
+    if (validation.data.projectId !== undefined) updates.projectId = validation.data.projectId
+    if (validation.data.title !== undefined) updates.title = validation.data.title
+    if (validation.data.description !== undefined) updates.description = validation.data.description
     updates.updatedAt = new Date()
 
     const [updated] = await db.update(meetings)

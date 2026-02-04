@@ -1,8 +1,19 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { sendTelegramMessage } from '../services/telegramBot.js'
 import pool from '../db/pool.js'
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
+
+// Zod schemas
+const sendMessageSchema = z.object({
+  platform: z.enum(['discord', 'telegram', 'opshub']),
+  userId: z.string().min(1).max(100),
+  message: z.string().min(1).max(10000),
+  title: z.string().max(255).optional(),
+  source: z.string().max(100).optional(),
+  sourceUrl: z.string().url().max(2000).nullable().optional(),
+})
 
 export const messagesRouter = Router()
 
@@ -32,11 +43,12 @@ messagesRouter.use(async (req, res, next) => {
  */
 messagesRouter.post('/send', async (req, res) => {
   try {
-    const { platform, userId, message } = req.body
-
-    if (!platform || !userId || !message) {
-      return res.status(400).json({ error: 'platform, userId, and message are required' })
+    const validation = sendMessageSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
     }
+
+    const { platform, userId, message, title, source, sourceUrl } = validation.data
 
     let success = false
 
@@ -48,10 +60,8 @@ messagesRouter.post('/send', async (req, res) => {
         success = await sendTelegramMessage(userId, message)
         break
       case 'opshub':
-        success = await createOpsHubNotification(userId, message, req.body.title, req.body.source, req.body.sourceUrl)
+        success = await createOpsHubNotification(userId, message, title, source, sourceUrl ?? undefined)
         break
-      default:
-        return res.status(400).json({ error: `Unknown platform: ${platform}` })
     }
 
     if (success) {
