@@ -1,12 +1,13 @@
 import { Router } from 'express'
 import multer from 'multer'
-import path from 'path'
-import fs from 'fs'
+import * as path from 'path'
+import * as fs from 'fs'
 import { db } from '../db/index.js'
 import { meetings, meetingActionItems, tasks } from '../db/schema.js'
 import { eq, desc } from 'drizzle-orm'
 import { transcribeAudio } from '../services/whisperTranscriber.js'
 import { analyzeMeetingTranscript } from '../services/meetingAnalyzer.js'
+import { uploadToMinio, cleanupTempFile } from '../services/minioStorage.js'
 
 const router = Router()
 
@@ -73,10 +74,11 @@ router.post('/upload', upload.single('audio'), async (req, res) => {
     const language = req.body.language || 'nl'
     const projectId = req.body.projectId || null
 
-    // Create meeting record
+    // Create meeting record with temp path initially
+    // We'll update it with MinIO URL after transcription
     const [meeting] = await db.insert(meetings).values({
       title,
-      audioUrl: req.file.path,
+      audioUrl: req.file.path, // Temp path for now
       status: 'uploaded',
       language,
       projectId,
@@ -85,11 +87,18 @@ router.post('/upload', upload.single('audio'), async (req, res) => {
     res.json({ meeting, message: 'Upload successful, transcription starting...' })
 
     // Start async processing pipeline
-    processMeeting(meeting.id, req.file.path, language).catch(err => {
+    // Will transcribe, upload to MinIO, update DB, then cleanup temp
+    processMeeting(meeting.id, req.file.path, req.file.originalname, language).catch(err => {
       console.error(`[Meetings] Processing failed for ${meeting.id}:`, err)
     })
   } catch (err: any) {
     console.error('[Meetings] Upload error:', err)
+    
+    // Cleanup temp file on error
+    if (req.file?.path) {
+      cleanupTempFile(req.file.path)
+    }
+    
     res.status(500).json({ error: 'Upload failed' })
   }
 })
@@ -177,9 +186,10 @@ router.patch('/:id', async (req, res) => {
   }
 })
 
-async function processMeeting(meetingId: string, audioPath: string, language: string) {
+async function processMeeting(meetingId: string, audioPath: string, originalFilename: string, language: string) {
+  let tempFileDeleted = false
   try {
-    // Step 1: Transcribe
+    // Step 1: Transcribe (from temp file)
     await db.update(meetings)
       .set({ status: 'transcribing', updatedAt: new Date() } as any)
       .where(eq(meetings.id, meetingId))
@@ -188,8 +198,14 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
 
     const fullText = transcript.segments.map((s: any) => s.text).join(' ')
 
+    // Step 2: Upload to MinIO (after successful transcription)
+    console.log(`[Meetings] Uploading ${meetingId} to MinIO...`)
+    const minioUrl = await uploadToMinio(audioPath, originalFilename)
+
+    // Update DB with MinIO URL and transcript
     await db.update(meetings)
       .set({
+        audioUrl: minioUrl, // Replace temp path with MinIO URL
         status: 'transcribed',
         transcript: fullText,
         transcriptSegments: transcript.segments,
@@ -198,7 +214,11 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
       } as any)
       .where(eq(meetings.id, meetingId))
 
-    // Step 2: Analyze with AI
+    // Step 3: Cleanup temp file
+    cleanupTempFile(audioPath)
+    tempFileDeleted = true
+
+    // Step 4: Analyze with AI
     await db.update(meetings)
       .set({ status: 'analyzing', updatedAt: new Date() } as any)
       .where(eq(meetings.id, meetingId))
@@ -232,6 +252,12 @@ async function processMeeting(meetingId: string, audioPath: string, language: st
     console.log(`[Meetings] Processing complete for ${meetingId}: ${analysis.actionItems?.length || 0} action items`)
   } catch (error: any) {
     console.error(`[Meetings] Processing error for ${meetingId}:`, error)
+    
+    // Cleanup temp file on error if not already deleted
+    if (!tempFileDeleted) {
+      cleanupTempFile(audioPath)
+    }
+    
     await db.update(meetings)
       .set({ status: 'error', updatedAt: new Date() } as any)
       .where(eq(meetings.id, meetingId))
