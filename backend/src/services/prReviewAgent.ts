@@ -332,7 +332,6 @@ function buildReviewPrompt(
   diff: string
 ): string {
   return `You are reviewing a Pull Request for the CodeVier team. Be a helpful, thorough code reviewer.
-Apply the CodeVier AI Coding Guardrails strictly.
 
 ## PR Details
 - **Repository:** ${repo.full_name}
@@ -344,48 +343,23 @@ Apply the CodeVier AI Coding Guardrails strictly.
 ${pr.body || '_No description provided._'}
 
 ## Diff
+\`\`\`diff
 ${diff}
+\`\`\`
 
-## CodeVier Guardrails (APPLY THESE)
+## IMPORTANT: Load Guardrails First!
 
-### TypeScript Quality
-- \`strict: true\` required — no \`any\` types allowed
-- Zero TypeScript errors — no \`@ts-ignore\` without justification
-- Explicit types for function parameters and returns
-- Use \`unknown\` for external data, validate with Zod
+Before reviewing this PR, you MUST load the current CodeVier guardrails via MCP:
 
-### Security
-- All user input must be validated (Zod schemas)
-- No secrets/API keys in code
-- Use Prisma standard methods (parameterized) — never \`$queryRawUnsafe\`
-- Sanitize HTML before \`dangerouslySetInnerHTML\`
-- Validate URL protocols before using in href
+\`\`\`
+get_relevant_guardrails task="code review for ${repo.full_name} PR #${pr.number}"
+\`\`\`
 
-### API Design
-- RESTful URLs: plural nouns, kebab-case, versioned (/api/v1/)
-- Correct HTTP methods and status codes
-- Consistent error response format: \`{ status, message, code }\`
-- Input validation on all endpoints
-
-### Architecture
-- Frontend (Next.js): UI only, no database access, no business logic
-- Backend (Express): business logic, database, 3rd party APIs
-- Never mix — no Prisma in frontend, no React in backend
-
-### Error Handling
-- Use custom error classes (AppError, ValidationError, etc.)
-- Centralized error middleware
-- Never expose internal errors to clients
-- Proper try/catch with meaningful error messages
-
-### Code Quality
-- PascalCase for components, kebab-case for other files
-- Single responsibility per file
-- Conventional Commits format
-- No console.log in production code
+This ensures you have the latest guardrails (TypeScript, security, API design, etc.) rather than outdated rules.
 
 ## Review Instructions
-Review against the guardrails above. Flag violations. Focus on:
+
+After loading guardrails, review the diff against them. Focus on:
 1. **Guardrail violations** — TypeScript errors, security issues, architecture violations
 2. **Bugs** — logic errors, null safety, race conditions
 3. **Performance** — N+1 queries, unnecessary re-renders
@@ -401,10 +375,6 @@ Then list specific findings with file names and line references.
 Be concise. Focus on what matters. Don't invent issues if the PR is clean.`
 }
 
-/**
- * Post the review as a GitHub issue comment on the PR.
- * Returns the GitHub comment ID if successful.
- */
 async function postGitHubComment(
   owner: string,
   repo: string,

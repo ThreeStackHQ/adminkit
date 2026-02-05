@@ -413,7 +413,13 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
   prompt += `   - Instruction to create PR when done\n`
   prompt += `4. Wait for the worker's response\n`
   prompt += `5. Review their work and update task status accordingly\n`
-  prompt += `\n⚠️ **IMPORTANT:** Do NOT code this yourself. Delegate to the appropriate Sonnet worker.\n`
+  prompt += `\n## IMPORTANT: Guardrails First!\n`
+  prompt += `Before starting ANY coding work, the worker MUST load the CodeVier guardrails:\n`
+  prompt += `\`\`\`\n`
+  prompt += `get_relevant_guardrails task="${task.title}"\n`
+  prompt += `\`\`\`\n`
+  prompt += `This ensures consistent code quality across all CodeVier projects.\n\n`
+  prompt += `⚠️ Do NOT code this yourself. Delegate to the appropriate Sonnet worker.\n`
 
   return prompt
 }

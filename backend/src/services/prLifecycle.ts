@@ -322,7 +322,12 @@ async function handleChangesRequested(repo: any, pr: any, reviewer: string, prAu
       fixPrompt += `1. Clone the repo and checkout the existing branch\n`
       fixPrompt += `2. Make the requested changes\n`
       fixPrompt += `3. Commit and push to the same branch (this will update the PR)\n`
-      fixPrompt += `Do NOT create a new PR — push to the existing branch.\n`
+      fixPrompt += `Do NOT create a new PR — push to the existing branch.\n\n`
+      fixPrompt += `## IMPORTANT: Load Guardrails First!\n`
+      fixPrompt += `Before making fixes, load the CodeVier guardrails:\n`
+      fixPrompt += `\`\`\`\n`
+      fixPrompt += `get_relevant_guardrails task="fix PR #${pr.number}"\n`
+      fixPrompt += `\`\`\`\n`
 
       // Send to Quint with extended timeout
       const CODING_TIMEOUT = 30 * 60 * 1000
