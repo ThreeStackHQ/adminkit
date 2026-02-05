@@ -26,6 +26,7 @@ import { sendToQuint } from '../routes/chat.js'
 import { setQuintStatus, setQuintStatusWithReset } from '../services/quintStatus.js'
 import * as discordNotifier from '../services/discordNotifier.js'
 import { eventBus } from '../services/eventBus.js'
+import { getRelevantGuardrails } from '../services/guardrailsService.js'
 
 const execAsync = promisify(exec)
 
@@ -277,8 +278,17 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
     }
   }
 
+  // Load relevant guardrails based on task description
+  const taskDescription = `${task.title} ${task.description || ''}`
+  const guardrails = getRelevantGuardrails(taskDescription)
+  
+  prompt += `\n## CodeVier Coding Standards\n`
+  prompt += `**IMPORTANT: Follow these mandatory standards.**\n\n`
+  prompt += guardrails
+  prompt += `\n`
+
   prompt += `\n## Instructions\n`
-  prompt += `Implement this task. Branch: \`${branchName}\`\n`
+  prompt += `Implement this task following the standards above. Branch: \`${branchName}\`\n`
   prompt += `When done: commit, push, and create a PR titled "${displayId}: ${task.title}".\n`
   prompt += `Then update the task status to 'review' via the OpsHub API.\n`
 

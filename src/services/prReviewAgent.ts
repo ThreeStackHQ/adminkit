@@ -18,6 +18,7 @@ import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 import { db, notifications, users, prReviews, projects } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import * as settings from './platformSettingsService.js'
+import { getAllGuardrails } from './guardrailsService.js'
 
 const GITHUB_API = 'https://api.github.com'
 const MAX_DIFF_SIZE = 50 * 1024 // 50KB max diff to avoid token limits
@@ -326,6 +327,9 @@ function buildReviewPrompt(
   repo: PRPayload['repository'],
   diff: string
 ): string {
+  // Load CodeVier guardrails for the review
+  const guardrails = getAllGuardrails()
+  
   return `You are reviewing a Pull Request for the CodeVier team. Be a helpful, thorough code reviewer.
 
 ## PR Details
@@ -337,26 +341,41 @@ function buildReviewPrompt(
 ### Description
 ${pr.body || '_No description provided._'}
 
+---
+
+## CodeVier Coding Standards
+
+**IMPORTANT: Review this PR against these mandatory standards. Flag any violations.**
+
+${guardrails}
+
+---
+
 ## Diff
 ${diff}
 
 ## Review Instructions
-Review this PR carefully. Focus on:
-1. **Bugs** — logic errors, off-by-one, null safety, race conditions
-2. **Security** — injection, auth issues, secret exposure, unsafe inputs
-3. **Performance** — N+1 queries, unnecessary re-renders, memory leaks
-4. **Code quality** — naming, readability, DRY, proper error handling
-5. **Missing tests** — if critical paths are untested, mention it
+Review this PR against the CodeVier standards above. Focus on:
+1. **Standards violations** — TypeScript strict mode, no \`any\`, ESLint rules
+2. **Bugs** — logic errors, off-by-one, null safety, race conditions
+3. **Security** — injection, auth issues, secret exposure, unsafe inputs
+4. **Performance** — N+1 queries, unnecessary re-renders, memory leaks
+5. **Code quality** — naming, readability, DRY, proper error handling
+6. **Git conventions** — branch naming, commit format, task ID reference
 
 ### Response format
 Start with an overall rating:
-- ✅ **Looks good** — no significant issues
-- ⚠️ **Suggestions** — minor improvements possible
-- ❌ **Issues found** — problems that should be addressed before merging
+- ✅ **Looks good** — meets standards, no significant issues
+- ⚠️ **Suggestions** — minor improvements or style issues
+- ❌ **Issues found** — standards violations or bugs that must be fixed
 
-Then list specific findings with file names and line references where possible.
+Then list specific findings with:
+- File name and line reference
+- Which standard is violated (if applicable)
+- Suggested fix
+
 Be concise. Don't repeat obvious things. Focus on what matters.
-If the PR looks clean, say so briefly — no need to invent issues.`
+If the PR meets all standards, say so briefly.`
 }
 
 /**
