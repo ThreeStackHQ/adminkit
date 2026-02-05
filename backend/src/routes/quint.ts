@@ -1349,9 +1349,10 @@ quintRouter.post('/tasks', async (req, res) => {
     const { projectId, epicId, title, description, icon, priority, assigneeId, isCodeTask } =
       validation.data
 
-    // Verify project exists
+    // Verify project exists — load with business unit for Discord channel routing
     const project = await db.query.projects.findFirst({
       where: eq(projects.id, projectId),
+      with: { businessUnit: true },
     })
 
     if (!project) {
