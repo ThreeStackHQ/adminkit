@@ -416,7 +416,7 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
   prompt += `\n## IMPORTANT: Guardrails First!\n`
   prompt += `Before starting ANY coding work, the worker MUST load the CodeVier guardrails:\n`
   prompt += `\`\`\`\n`
-  prompt += `get_relevant_guardrails task="${task.title}"\n`
+  prompt += `mcporter call codevier.get_relevant_guardrails task="${task.title}"\n`
   prompt += `\`\`\`\n`
   prompt += `This ensures consistent code quality across all CodeVier projects.\n\n`
   prompt += `⚠️ Do NOT code this yourself. Delegate to the appropriate Sonnet worker.\n`

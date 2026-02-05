@@ -325,8 +325,8 @@ async function handleChangesRequested(repo: any, pr: any, reviewer: string, prAu
       fixPrompt += `Do NOT create a new PR — push to the existing branch.\n\n`
       fixPrompt += `## IMPORTANT: Load Guardrails First!\n`
       fixPrompt += `Before making fixes, load the CodeVier guardrails:\n`
-      fixPrompt += `\`\`\`\n`
-      fixPrompt += `get_relevant_guardrails task="fix PR #${pr.number}"\n`
+      fixPrompt += `\`\`\`bash\n`
+      fixPrompt += `mcporter call codevier.get_relevant_guardrails task="fix PR issues"\n`
       fixPrompt += `\`\`\`\n`
 
       // Send to Quint with extended timeout

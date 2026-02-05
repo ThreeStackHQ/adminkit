@@ -351,10 +351,10 @@ ${diff}
 
 ## IMPORTANT: Load Guardrails First!
 
-Before reviewing this PR, you MUST load the current CodeVier guardrails via MCP:
+Before reviewing this PR, you MUST load the current CodeVier guardrails via mcporter:
 
-\`\`\`
-get_relevant_guardrails task="code review for ${repo.full_name} PR #${pr.number}"
+\`\`\`bash
+mcporter call codevier.get_relevant_guardrails task="code review for PR"
 \`\`\`
 
 This ensures you have the latest guardrails (TypeScript, security, API design, etc.) rather than outdated rules.
