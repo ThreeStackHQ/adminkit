@@ -455,37 +455,72 @@ export default function ApiKeysPage() {
         )}
       </div>
 
-      {/* QuintCoder setup instructions */}
+      {/* Integration setup instructions */}
       <div className="bg-glass-dark backdrop-blur-md rounded-xl border border-white/[0.08] overflow-hidden">
         <div className="px-5 py-4 border-b border-white/[0.08] bg-white/[0.02]">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-[20px] text-slate-400">terminal</span>
-            <h3 className="text-white font-medium">QuintCoder Setup</h3>
+            <span className="material-symbols-outlined text-[20px] text-slate-400">integration_instructions</span>
+            <h3 className="text-white font-medium">Setup Instructions</h3>
           </div>
+          <p className="text-xs text-slate-500 mt-1">Your API key works with all CodeVier integrations</p>
         </div>
-        <div className="p-5 flex flex-col gap-3">
-          <p className="text-sm text-slate-400">
-            To connect QuintCoder (VS Code extension) to Ops Hub:
-          </p>
-          <ol className="text-sm text-slate-400 list-decimal list-inside flex flex-col gap-2">
-            <li>
-              Generate an API key above (name it something like{' '}
-              <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">
-                QuintCoder — your-laptop
-              </code>
-              )
-            </li>
-            <li>
-              Open VS Code settings (<code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">Ctrl+,</code>) and search for{' '}
-              <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">quintcoder</code>
-            </li>
-            <li>
-              Set <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">quintcoder.opsHubUrl</code> to your Ops Hub URL
-            </li>
-            <li>
-              Paste the API key into <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">quintcoder.apiKey</code>
-            </li>
-          </ol>
+        
+        <div className="divide-y divide-white/[0.06]">
+          {/* QuintCoder */}
+          <div className="p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-lg">🧩</span>
+              <h4 className="text-sm font-medium text-white">QuintCoder (VS Code Extension)</h4>
+            </div>
+            <ol className="text-sm text-slate-400 list-decimal list-inside flex flex-col gap-2 ml-6">
+              <li>
+                Open VS Code settings (<code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">Ctrl+,</code>)
+              </li>
+              <li>
+                Search for <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">quintcoder</code>
+              </li>
+              <li>
+                Set <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">quintcoder.opsHubUrl</code> to{' '}
+                <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">https://api.codevier.com</code>
+              </li>
+              <li>
+                Paste your API key into <code className="text-xs bg-white/5 px-1.5 py-0.5 rounded text-slate-300 font-mono">quintcoder.apiKey</code>
+              </li>
+            </ol>
+          </div>
+
+          {/* Chrome Extension */}
+          <div className="p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-lg">🌐</span>
+              <h4 className="text-sm font-medium text-white">Chrome Meeting Extension</h4>
+            </div>
+            <ol className="text-sm text-slate-400 list-decimal list-inside flex flex-col gap-2 ml-6">
+              <li>Click the extension icon in your Chrome toolbar</li>
+              <li>Go to <strong className="text-slate-300">Options</strong> or <strong className="text-slate-300">Settings</strong></li>
+              <li>Paste your API key in the <strong className="text-slate-300">API Key</strong> field</li>
+              <li>Click <strong className="text-slate-300">Save</strong></li>
+            </ol>
+          </div>
+
+          {/* MCP Toolkit */}
+          <div className="p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-lg">🔧</span>
+              <h4 className="text-sm font-medium text-white">MCP Toolkit (@codevier/toolkit)</h4>
+            </div>
+            <p className="text-sm text-slate-400 mb-2 ml-6">
+              Set the environment variable before running your MCP client:
+            </p>
+            <div className="ml-6 bg-white/5 border border-white/[0.08] rounded-lg p-3 font-mono text-sm">
+              <code className="text-green-300">OPSHUB_API_KEY</code>
+              <span className="text-slate-500">=</span>
+              <span className="text-slate-400">your-api-key</span>
+            </div>
+            <p className="text-xs text-slate-500 mt-2 ml-6">
+              Works with Claude Desktop, Cursor, Windsurf, and other MCP-compatible tools.
+            </p>
+          </div>
         </div>
       </div>
 
