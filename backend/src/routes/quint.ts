@@ -2389,3 +2389,54 @@ quintRouter.post('/tasks/:id/retry', quintAuth, async (req, res) => {
     res.status(500).json({ error: 'Failed to retry task' })
   }
 })
+
+// ============================================
+// Ask Quint Proxy
+// ============================================
+
+const askQuintSchema = z.object({
+  message: z.string().min(1).max(10000),
+})
+
+// POST /api/quint/ask — Proxy requests to Quint gateway
+quintRouter.post('/ask', async (req, res) => {
+  try {
+    const validation = askQuintSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { message } = validation.data
+    
+    const QUINT_GATEWAY_URL = process.env.QUINT_GATEWAY_URL || 'http://localhost:41937'
+    const QUINT_GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN
+    
+    if (!QUINT_GATEWAY_TOKEN) {
+      return res.status(500).json({ error: 'Quint gateway not configured' })
+    }
+
+    const response = await fetch(`${QUINT_GATEWAY_URL}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${QUINT_GATEWAY_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'clawdbot',
+        messages: [{ role: 'user', content: message }],
+      }),
+    })
+
+    if (!response.ok) {
+      const text = await response.text()
+      return res.status(response.status).json({ error: text })
+    }
+
+    const data: any = await response.json()
+    const content = data.choices?.[0]?.message?.content || 'No response'
+    
+    res.json({ response: content })
+  } catch (error: any) {
+    res.status(500).json({ error: `Gateway error: ${error.message}` })
+  }
+})
