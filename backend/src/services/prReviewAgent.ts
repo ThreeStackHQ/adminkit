@@ -248,7 +248,7 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
     setQuintStatusWithReset({
       status: 'chatting',
       platform: null,
-      activity: `Review gepost op PR #${prNumber}`,
+      activity: `Review posted on PR #${prNumber}`,
     }, 10_000)
 
     console.log(`[PRReview] ✅ Review complete for ${prKey}`)
@@ -374,7 +374,9 @@ Start with an overall rating:
 - ❌ **Issues found** — guardrail violations or bugs that must be fixed
 
 Then list specific findings with file names and line references.
-Be concise. Focus on what matters. Don't invent issues if the PR is clean.`
+Be concise. Focus on what matters. Don't invent issues if the PR is clean.
+
+**IMPORTANT: Always respond in English.**`
 }
 
 /**
