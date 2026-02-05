@@ -4,7 +4,7 @@
  * When a PR is opened or updated (synchronize), this service:
  * 1. Fetches the PR diff via GitHub API
  * 2. Sends the diff to Quint for review via the gateway WebSocket
- * 3. Posts the review as a GitHub PR comment
+ * 3. Posts the review as a GitHub PR comment with inline comments
  * 4. Stores the review in the pr_reviews table
  * 5. Notifies the PR author via OpsHub notifications
  *
@@ -25,6 +25,19 @@ const RATE_LIMIT_MS = 5 * 60 * 1000 // 5 minutes between reviews per PR
 
 // In-memory rate limit tracker: PR key → last review timestamp
 const reviewTimestamps = new Map<string, number>()
+
+// TypeScript interfaces for structured review response
+interface InlineComment {
+  path: string
+  line: number
+  body: string
+}
+
+interface StructuredReview {
+  summary: string
+  rating: 'looks_good' | 'suggestions' | 'issues_found'
+  comments: InlineComment[]
+}
 
 interface PRPayload {
   action: string
@@ -110,6 +123,48 @@ function extractRating(reviewText: string): string | null {
   if (trimmed.startsWith('❌') || reviewText.includes('❌'))
     return 'issues_found'
   return null
+}
+
+/**
+ * Parse structured JSON review response from Quint.
+ * Falls back to legacy plain-text format if JSON parsing fails.
+ */
+function parseReviewResponse(response: string): StructuredReview {
+  try {
+    // Try to extract JSON from response (in case it's wrapped in markdown)
+    const jsonMatch = response.match(/\{[\s\S]*"summary"[\s\S]*\}/)
+    const jsonStr = jsonMatch ? jsonMatch[0] : response.trim()
+    
+    const parsed = JSON.parse(jsonStr)
+    
+    // Validate structure
+    if (!parsed.summary || !parsed.rating || !Array.isArray(parsed.comments)) {
+      throw new Error('Invalid review structure')
+    }
+
+    // Validate rating values
+    if (!['looks_good', 'suggestions', 'issues_found'].includes(parsed.rating)) {
+      throw new Error(`Invalid rating: ${parsed.rating}`)
+    }
+
+    // Validate inline comments
+    for (const comment of parsed.comments) {
+      if (!comment.path || typeof comment.line !== 'number' || !comment.body) {
+        throw new Error('Invalid comment structure')
+      }
+    }
+
+    return parsed as StructuredReview
+  } catch (error: any) {
+    // Fallback: treat entire response as summary with no inline comments
+    console.warn(`[PRReview] Failed to parse JSON response, using fallback: ${error.message}`)
+    
+    return {
+      summary: response,
+      rating: extractRating(response) as any || 'suggestions',
+      comments: []
+    }
+  }
 }
 
 /**
@@ -221,22 +276,23 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
     })
 
     console.log(`[PRReview] Sending to Quint (${reviewPrompt.length} chars)...`)
-    const reviewText = await sendToQuint(reviewPrompt, sessionKey)
+    const rawResponse = await sendToQuint(reviewPrompt, sessionKey)
 
-    if (!reviewText || reviewText.trim().length === 0) {
+    if (!rawResponse || rawResponse.trim().length === 0) {
       console.error(`[PRReview] Empty response from Quint for ${prKey}`)
       return
     }
 
-    // Extract rating from review text
-    const rating = extractRating(reviewText)
-    console.log(`[PRReview] Got review (${reviewText.length} chars, rating: ${rating}), posting to GitHub...`)
+    // Parse structured response
+    const structuredReview = parseReviewResponse(rawResponse)
+    console.log(`[PRReview] Got review (rating: ${structuredReview.rating}, ${structuredReview.comments.length} inline comments), posting to GitHub...`)
 
-    // Step 3: Post review as actual GitHub PR review (APPROVE/REQUEST_CHANGES/COMMENT)
-    const reviewId = await postGitHubReview(owner, repoName, prNumber, reviewText, rating)
+    // Step 3: Post review as actual GitHub PR review with inline comments
+    const reviewId = await postGitHubReview(owner, repoName, prNumber, structuredReview)
 
-    // Step 4: Store review in database
-    await storeReview(pr, repo.full_name, reviewText, reviewId)
+    // Step 4: Store review in database (store the full summary + inline comments)
+    const fullReviewText = formatReviewForStorage(structuredReview)
+    await storeReview(pr, repo.full_name, fullReviewText, reviewId)
 
     // Step 5: Notify PR author in OpsHub
     await notifyPRAuthor(pr.user.login, prNumber, pr.title, repo.full_name, pr.html_url)
@@ -327,6 +383,7 @@ async function fetchPRDiff(owner: string, repo: string, prNumber: number): Promi
 /**
  * Build the review prompt for Quint.
  * Includes CodeVier guardrails for consistent code quality.
+ * Instructs Quint to output structured JSON with inline comments.
  */
 function buildReviewPrompt(
   pr: PRPayload['pull_request'],
@@ -367,43 +424,130 @@ After loading guardrails, review the diff against them. Focus on:
 3. **Performance** — N+1 queries, unnecessary re-renders
 4. **Missing validation** — unvalidated inputs, missing error handling
 
-### Response format
-Start with an overall rating:
-- ✅ **Looks good** — follows guardrails, no significant issues
-- ⚠️ **Suggestions** — minor improvements, optional guardrail enhancements
-- ❌ **Issues found** — guardrail violations or bugs that must be fixed
+## CRITICAL: Response Format
 
-Then list specific findings with file names and line references.
-Be concise. Focus on what matters. Don't invent issues if the PR is clean.
+You MUST respond with VALID JSON in this EXACT format (no markdown, no code blocks, ONLY the JSON object):
 
-**IMPORTANT: Always respond in English.**`
+{
+  "summary": "Brief overall assessment (2-3 sentences)",
+  "rating": "looks_good" | "suggestions" | "issues_found",
+  "comments": [
+    {
+      "path": "src/example.ts",
+      "line": 42,
+      "body": "Specific issue or suggestion for this line"
+    }
+  ]
+}
+
+**Rules:**
+- **summary**: Overall assessment with rating emoji (✅/⚠️/❌) at the start
+- **rating**: MUST be exactly "looks_good", "suggestions", or "issues_found"
+- **comments**: Array of inline comments. Each comment MUST have:
+  - **path**: Exact file path from the diff (e.g., "src/services/auth.ts")
+  - **line**: Exact line number from the diff (the number after the + or - in the diff hunk)
+  - **body**: Clear, actionable feedback for that specific line
+- If the PR is clean, use an empty comments array: \`"comments": []\`
+- Be concise. Focus on what matters. Don't invent issues if the PR is clean.
+
+**IMPORTANT: Output ONLY the JSON object. No markdown, no code blocks, no extra text.**
+
+Example output:
+{
+  "summary": "✅ Looks good! Clean implementation following guardrails. Minor suggestion for error handling.",
+  "rating": "suggestions",
+  "comments": [
+    {
+      "path": "src/auth.ts",
+      "line": 42,
+      "body": "Consider adding null check here for edge case when user is not found."
+    }
+  ]
+}
+
+**Always respond in English.**`
 }
 
 /**
- * Post a GitHub PR review (not just a comment).
- * Uses the Pull Request Review API to submit an actual APPROVE/REQUEST_CHANGES/COMMENT review.
+ * Format structured review for database storage (combines summary + inline comments).
+ */
+function formatReviewForStorage(review: StructuredReview): string {
+  let text = review.summary
+
+  if (review.comments.length > 0) {
+    text += '\n\n### Inline Comments\n'
+    for (const comment of review.comments) {
+      text += `\n**${comment.path}:${comment.line}**\n${comment.body}\n`
+    }
+  }
+
+  return text
+}
+
+/**
+ * Post a GitHub PR review with inline comments.
+ * Uses the Pull Request Review API to submit an actual APPROVE/REQUEST_CHANGES/COMMENT review
+ * with inline comments on specific lines.
  */
 async function postGitHubReview(
   owner: string,
   repo: string,
   prNumber: number,
-  reviewText: string,
-  rating: string | null
+  review: StructuredReview
 ): Promise<string | undefined> {
   const token = await getGitHubToken()
 
   // Determine review event based on rating
   let event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'
-  if (rating === 'looks_good') {
+  if (review.rating === 'looks_good') {
     event = 'APPROVE'
-  } else if (rating === 'issues_found') {
+  } else if (review.rating === 'issues_found') {
     event = 'REQUEST_CHANGES'
   } else {
     // 'suggestions' or unknown → just comment (doesn't block merge)
     event = 'COMMENT'
   }
 
-  const reviewBody = `## 🤖 Quint Review\n\n${reviewText}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
+  // Build review body with summary
+  const reviewBody = `## 🤖 Quint Review\n\n${review.summary}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
+
+  // Fetch PR details to get the head commit SHA (required for inline comments)
+  const prRes = await fetch(
+    `${GITHUB_API}/repos/${owner}/${repo}/pulls/${prNumber}`,
+    {
+      headers: {
+        Authorization: `token ${token}`,
+        Accept: 'application/vnd.github+json',
+      },
+      signal: AbortSignal.timeout(10000),
+    }
+  )
+
+  if (!prRes.ok) {
+    throw new Error(`Failed to fetch PR details: ${prRes.status}`)
+  }
+
+  const prData = await prRes.json() as { head: { sha: string } }
+  const commitSha = prData.head.sha
+
+  // Build inline comments array for GitHub API
+  const comments = review.comments.map(comment => ({
+    path: comment.path,
+    line: comment.line,
+    body: comment.body,
+  }))
+
+  // Post review with inline comments
+  const reviewPayload: any = {
+    body: reviewBody,
+    event: event,
+    commit_id: commitSha,
+  }
+
+  // Only include comments array if there are inline comments
+  if (comments.length > 0) {
+    reviewPayload.comments = comments
+  }
 
   const res = await fetch(
     `${GITHUB_API}/repos/${owner}/${repo}/pulls/${prNumber}/reviews`,
@@ -414,10 +558,7 @@ async function postGitHubReview(
         Accept: 'application/vnd.github+json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ 
-        body: reviewBody,
-        event: event,
-      }),
+      body: JSON.stringify(reviewPayload),
       signal: AbortSignal.timeout(10000),
     }
   )
@@ -428,7 +569,8 @@ async function postGitHubReview(
   }
 
   const reviewData = await res.json() as { id: number }
-  console.log(`[PRReview] Posted ${event} review on ${owner}/${repo}#${prNumber} (review ID: ${reviewData.id})`)
+  const commentInfo = comments.length > 0 ? ` with ${comments.length} inline comments` : ''
+  console.log(`[PRReview] Posted ${event} review${commentInfo} on ${owner}/${repo}#${prNumber} (review ID: ${reviewData.id})`)
   return String(reviewData.id)
 }
 
