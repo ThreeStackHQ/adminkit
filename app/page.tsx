@@ -44,6 +44,7 @@ interface BoardTask {
   projectName: string | null
   projectSlug: string | null
   assigneeName: string | null
+  hasBlockers?: boolean
 }
 
 interface SessionData {

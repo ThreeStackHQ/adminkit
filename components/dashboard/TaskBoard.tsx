@@ -13,6 +13,7 @@ interface BoardTask {
   projectName: string | null
   projectSlug: string | null
   assigneeName: string | null
+  hasBlockers?: boolean
 }
 
 interface TaskBoardProps {
@@ -79,13 +80,21 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
                           'bg-white/[0.03] border border-white/[0.06]',
                           'hover:bg-white/[0.06] hover:border-white/[0.1]',
                           'transition-all duration-200',
-                          'animate-card-in'
+                          'animate-card-in',
+                          task.hasBlockers && 'opacity-70'
                         )}
                       >
                         <div className="flex items-start justify-between gap-1 mb-1.5">
-                          <p className="text-xs font-medium text-white leading-tight line-clamp-2">
-                            {task.title}
-                          </p>
+                          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                            {task.hasBlockers && (
+                              <span className="text-[12px] shrink-0" title="Blocked by other tasks">
+                                🔒
+                              </span>
+                            )}
+                            <p className="text-xs font-medium text-white leading-tight line-clamp-2">
+                              {task.title}
+                            </p>
+                          </div>
                           <span className="text-[10px] shrink-0">{getPriorityEmoji(task.priority)}</span>
                         </div>
                         <div className="flex items-center gap-2">

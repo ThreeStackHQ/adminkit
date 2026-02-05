@@ -6,12 +6,25 @@ import { apiFetch } from '@/lib/api'
 import { useQuintContext } from '@/lib/quint-context'
 import { getTaskPriorityIcon, getTaskTypeIcon } from '@/lib/icons'
 import { TimeTracking } from './TimeTracking'
+import { TaskBlockerSelector } from './TaskBlockerSelector'
 
 interface TaskComment {
   id: string
   content: string
   createdAt: string
   user: { id: string; name: string; email: string } | null
+}
+
+interface TaskBlocker {
+  id: string
+  taskId: string
+  blockedByTaskId: string
+  blockedByTask: {
+    id: string
+    displayId: string | null
+    title: string
+    status: string
+  }
 }
 
 interface TaskDetail {
@@ -75,13 +88,21 @@ export function TaskDetailPanel({
   const [posting, setPosting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [activeTab, setActiveTab] = useState<'details' | 'time'>('details')
+  const [blockers, setBlockers] = useState<TaskBlocker[]>([])
+  const [showBlockerSelector, setShowBlockerSelector] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { isOpen: quintOpen } = useQuintContext()
 
   useEffect(() => {
     setLoading(true)
-    apiFetch<TaskDetail>(`/api/tasks/${taskId}`)
-      .then(setTask)
+    Promise.all([
+      apiFetch<TaskDetail>(`/api/tasks/${taskId}`),
+      apiFetch<TaskBlocker[]>(`/api/tasks/${taskId}/blockers`)
+    ])
+      .then(([taskData, blockersData]) => {
+        setTask(taskData)
+        setBlockers(blockersData)
+      })
       .catch(console.error)
       .finally(() => setLoading(false))
   }, [taskId])
@@ -123,6 +144,24 @@ export function TaskDetailPanel({
     navigator.clipboard.writeText(url)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  async function removeBlocker(blockerId: string) {
+    try {
+      await apiFetch(`/api/tasks/${taskId}/blockers/${blockerId}`, {
+        method: 'DELETE',
+      })
+      setBlockers((prev) => prev.filter((b) => b.id !== blockerId))
+    } catch (err) {
+      console.error('Failed to remove blocker:', err)
+    }
+  }
+
+  function refreshBlockers() {
+    apiFetch<TaskBlocker[]>(`/api/tasks/${taskId}/blockers`)
+      .then(setBlockers)
+      .catch(console.error)
+    setShowBlockerSelector(false)
   }
 
   const status = statusConfig[task?.status || ''] || statusConfig.backlog
@@ -251,6 +290,77 @@ export function TaskDetailPanel({
                   <p className="text-sm text-slate-300 whitespace-pre-wrap leading-relaxed">{task.description}</p>
                 ) : (
                   <p className="text-sm text-slate-600 italic">No description</p>
+                )}
+              </div>
+
+              {/* Blockers */}
+              <div className="px-5 py-4 border-b border-white/[0.08]">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-medium text-slate-400">
+                    Blocked by ({blockers.length})
+                  </h4>
+                  {!showBlockerSelector && (
+                    <button
+                      onClick={() => setShowBlockerSelector(true)}
+                      className="text-xs text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">add</span>
+                      Add blocker
+                    </button>
+                  )}
+                </div>
+
+                {showBlockerSelector && (
+                  <TaskBlockerSelector
+                    taskId={taskId}
+                    onBlockerAdded={refreshBlockers}
+                    onCancel={() => setShowBlockerSelector(false)}
+                  />
+                )}
+
+                {!showBlockerSelector && blockers.length === 0 && (
+                  <p className="text-xs text-slate-600 italic">No blockers</p>
+                )}
+
+                {!showBlockerSelector && blockers.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {blockers.map((blocker) => (
+                      <div
+                        key={blocker.id}
+                        className="bg-white/[0.03] rounded-lg p-3 border border-white/[0.06] flex items-center justify-between"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            {blocker.blockedByTask.displayId && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {blocker.blockedByTask.displayId}
+                              </span>
+                            )}
+                            <span className="text-sm text-slate-300 truncate">
+                              {blocker.blockedByTask.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className={cn(
+                              'text-[10px] px-2 py-0.5 rounded border font-medium',
+                              blocker.blockedByTask.status === 'done'
+                                ? 'bg-green-500/10 border-green-500/20 text-green-400'
+                                : 'bg-slate-500/10 border-slate-500/20 text-slate-400'
+                            )}>
+                              {blocker.blockedByTask.status}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => removeBlocker(blocker.id)}
+                          className="text-slate-500 hover:text-red-400 transition-colors ml-2"
+                          title="Remove blocker"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">close</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 

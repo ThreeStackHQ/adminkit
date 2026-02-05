@@ -83,18 +83,38 @@ statsRouter.get('/live', async (req, res) => {
 
     // Board tasks (open tasks grouped by status)
     const boardStatuses = ['backlog', 'todo', 'in_progress', 'review'] as const
-    const boardTasks = allTasks
-      .filter((t) => boardStatuses.includes(t.status as any))
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
-        status: t.status,
-        priority: t.priority,
-        displayId: (t as any).displayId,
-        projectName: (t as any).project?.name || null,
-        projectSlug: (t as any).project?.slug || null,
-        assigneeName: (t as any).assignee?.name || null,
-      }))
+    const filteredBoardTasks = allTasks.filter((t) => boardStatuses.includes(t.status as any))
+    
+    // Fetch blocker counts for all board tasks
+    const taskIds = filteredBoardTasks.map((t) => t.id)
+    let blockerCounts = new Map<string, number>()
+    
+    if (taskIds.length > 0) {
+      try {
+        const blockersResult = await pool.query(
+          `SELECT task_id, COUNT(*) as count 
+           FROM task_blockers 
+           WHERE task_id = ANY($1)
+           GROUP BY task_id`,
+          [taskIds]
+        )
+        blockerCounts = new Map(blockersResult.rows.map((r: any) => [r.task_id, parseInt(r.count)]))
+      } catch {
+        // table might not exist yet
+      }
+    }
+    
+    const boardTasks = filteredBoardTasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      displayId: (t as any).displayId,
+      projectName: (t as any).project?.name || null,
+      projectSlug: (t as any).project?.slug || null,
+      assigneeName: (t as any).assignee?.name || null,
+      hasBlockers: (blockerCounts.get(t.id) || 0) > 0,
+    }))
 
     // Team status from QuintCoder heartbeats
     let teamStatusData: any[] = []
