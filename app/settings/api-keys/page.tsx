@@ -243,13 +243,35 @@ export default function ApiKeysPage() {
             </div>
 
             <div className="text-xs text-slate-500">
-              <p className="mb-1">
+              <p className="mb-3">
                 <strong className="text-slate-400">Name:</strong> {newKey.name}
               </p>
-              <p>
-                <strong className="text-slate-400">Use in QuintCoder:</strong>{' '}
-                Paste this key into VS Code settings → <code className="text-slate-400">quintcoder.apiKey</code>
-              </p>
+              <div className="bg-white/5 border border-white/[0.08] rounded-lg px-3 py-2.5">
+                <p className="text-slate-300 font-medium mb-2">Your API key works for all CodeVier tools:</p>
+                <ul className="space-y-1.5 text-slate-400">
+                  <li className="flex items-start gap-2">
+                    <span className="shrink-0">🧩</span>
+                    <span>
+                      <strong>QuintCoder (VS Code)</strong> → Settings → <code className="text-xs bg-white/10 px-1 py-0.5 rounded text-slate-300">quintcoder.apiKey</code>
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="shrink-0">🌐</span>
+                    <span>
+                      <strong>Chrome Extension</strong> → Options → API Key
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="shrink-0">🔧</span>
+                    <span>
+                      <strong>MCP Toolkit</strong> → <code className="text-xs bg-white/10 px-1 py-0.5 rounded text-slate-300">OPSHUB_API_KEY</code> env var
+                    </span>
+                  </li>
+                </ul>
+                <p className="text-yellow-300 mt-3 text-xs">
+                  Save this key securely — it won't be shown again.
+                </p>
+              </div>
             </div>
 
             <button
