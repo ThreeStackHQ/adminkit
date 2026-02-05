@@ -1,7 +1,7 @@
 import { checkAndTriggerCodingForNewTask, checkAndTriggerCoding } from '../services/quintCodingTrigger.js';
 import { Router } from 'express'
-import { db, tasks, projects, epics, bugReports } from '../db/index.js'
-import { eq } from 'drizzle-orm'
+import { db, tasks, projects, epics, bugReports, taskDependencies } from '../db/index.js'
+import { eq, and } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
@@ -85,6 +85,32 @@ tasksRouter.get('/:id', async (req, res) => {
         comments: {
           with: { user: true },
           orderBy: (comments, { asc }) => [asc(comments.createdAt)],
+        },
+        blockedBy: {
+          with: {
+            blockerTask: {
+              columns: {
+                id: true,
+                displayId: true,
+                title: true,
+                status: true,
+                priority: true,
+              },
+            },
+          },
+        },
+        blocking: {
+          with: {
+            task: {
+              columns: {
+                id: true,
+                displayId: true,
+                title: true,
+                status: true,
+                priority: true,
+              },
+            },
+          },
         },
       },
     })
@@ -245,6 +271,11 @@ tasksRouter.patch('/:id', auditMiddleware('tasks', 'update'), async (req, res) =
       await notifyReporterOfTaskStatusChange(id, validation.data.status)
     }
 
+    // CV-T133: Auto-notify when blocker task is completed
+    if (validation.data.status === 'done') {
+      await notifyBlockedTasksOnCompletion(id, updated)
+    }
+
     res.json(updated)
   } catch (error) {
     console.error('Error updating task:', error)
@@ -337,6 +368,165 @@ tasksRouter.patch('/:id/status', async (req, res) => {
   }
 })
 
+// GET /api/tasks/:id/blockers - Get task blockers
+tasksRouter.get('/:id/blockers', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    // Verify task exists
+    const task = await db.query.tasks.findFirst({
+      where: eq(tasks.id, id),
+    })
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    const blockers = await db.query.taskDependencies.findMany({
+      where: eq(taskDependencies.taskId, id),
+      with: {
+        blockerTask: {
+          columns: {
+            id: true,
+            displayId: true,
+            title: true,
+            status: true,
+            priority: true,
+          },
+        },
+      },
+    })
+
+    res.json(blockers)
+  } catch (error) {
+    console.error('Error fetching task blockers:', error)
+    res.status(500).json({ error: 'Failed to fetch task blockers' })
+  }
+})
+
+// POST /api/tasks/:id/blockers - Add blocker to task
+tasksRouter.post('/:id/blockers', async (req, res) => {
+  try {
+    const { id } = req.params
+    const { blockedByTaskId } = req.body
+
+    if (!blockedByTaskId) {
+      return res.status(400).json({ error: 'blockedByTaskId is required' })
+    }
+
+    // Verify both tasks exist
+    const task = await db.query.tasks.findFirst({
+      where: eq(tasks.id, id),
+      with: { project: { with: { businessUnit: true } } },
+    })
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    const blockerTask = await db.query.tasks.findFirst({
+      where: eq(tasks.id, blockedByTaskId),
+    })
+
+    if (!blockerTask) {
+      return res.status(404).json({ error: 'Blocker task not found' })
+    }
+
+    // Check if dependency already exists
+    const existing = await db.query.taskDependencies.findFirst({
+      where: and(
+        eq(taskDependencies.taskId, id),
+        eq(taskDependencies.blockedByTaskId, blockedByTaskId)
+      ),
+    })
+
+    if (existing) {
+      return res.status(400).json({ error: 'Dependency already exists' })
+    }
+
+    // Create dependency
+    const [newDependency] = await db
+      .insert(taskDependencies)
+      .values({
+        taskId: id,
+        blockedByTaskId,
+      } as any)
+      .returning()
+
+    // Emit to live dashboard
+    eventBus.emit('tasks', { action: 'blocker_added', taskId: id, blockedByTaskId })
+
+    // Send Discord notification
+    await discordNotifier.notifyTaskBlocked(task, blockerTask)
+
+    // Log to #quint-log
+    discordNotifier.notifyQuintLog(
+      `Task blocked: ${task.displayId || ''} ${task.title}`,
+      `Blocked by: ${blockerTask.displayId || ''} ${blockerTask.title}`
+    ).catch(() => {})
+
+    res.status(201).json(newDependency)
+  } catch (error) {
+    console.error('Error adding task blocker:', error)
+    res.status(500).json({ error: 'Failed to add task blocker' })
+  }
+})
+
+// DELETE /api/tasks/:id/blockers/:blockerId - Remove blocker from task
+tasksRouter.delete('/:id/blockers/:blockerId', async (req, res) => {
+  try {
+    const { id, blockerId } = req.params
+
+    // Verify task exists
+    const task = await db.query.tasks.findFirst({
+      where: eq(tasks.id, id),
+      with: { project: { with: { businessUnit: true } } },
+    })
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    // Delete dependency
+    const [deleted] = await db
+      .delete(taskDependencies)
+      .where(
+        and(
+          eq(taskDependencies.taskId, id),
+          eq(taskDependencies.blockedByTaskId, blockerId)
+        )
+      )
+      .returning()
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Dependency not found' })
+    }
+
+    // Emit to live dashboard
+    eventBus.emit('tasks', { action: 'blocker_removed', taskId: id, blockedByTaskId: blockerId })
+
+    // Send Discord notification
+    const blockerTask = await db.query.tasks.findFirst({
+      where: eq(tasks.id, blockerId),
+    })
+
+    if (blockerTask) {
+      await discordNotifier.notifyTaskUnblocked(task, blockerTask)
+
+      // Log to #quint-log
+      discordNotifier.notifyQuintLog(
+        `Task unblocked: ${task.displayId || ''} ${task.title}`,
+        `Unblocked from: ${blockerTask.displayId || ''} ${blockerTask.title}`
+      ).catch(() => {})
+    }
+
+    res.json({ success: true, deleted })
+  } catch (error) {
+    console.error('Error removing task blocker:', error)
+    res.status(500).json({ error: 'Failed to remove task blocker' })
+  }
+})
+
 // Helper function to notify bug report reporters when linked task status changes
 async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: string): Promise<void> {
   try {
@@ -372,5 +562,48 @@ async function notifyReporterOfTaskStatusChange(taskId: string, newStatus: strin
     }
   } catch (error) {
     console.error('[tasks] Error checking for linked bug reports:', error)
+  }
+}
+
+// Helper function to notify blocked tasks when blocker is completed (CV-T133)
+async function notifyBlockedTasksOnCompletion(taskId: string, completedTask: any): Promise<void> {
+  try {
+    // Find all tasks that are blocked by this task
+    const blockedDependencies = await db.query.taskDependencies.findMany({
+      where: eq(taskDependencies.blockedByTaskId, taskId),
+      with: {
+        task: {
+          with: {
+            project: {
+              with: { businessUnit: true },
+            },
+          },
+        },
+      },
+    })
+
+    if (blockedDependencies.length === 0) {
+      return // No tasks blocked by this one
+    }
+
+    console.log(`[tasks] Task ${taskId} completed. Notifying ${blockedDependencies.length} blocked task(s)`)
+
+    // Send notifications for each blocked task
+    for (const dep of blockedDependencies) {
+      const blockedTask = dep.task
+
+      if (!blockedTask) continue
+
+      // Send Discord notification that the blocker is now done
+      await discordNotifier.notifyTaskUnblocked(blockedTask, completedTask)
+
+      // Log to #quint-log
+      discordNotifier.notifyQuintLog(
+        `Task unblocked: ${blockedTask.displayId || ''} ${blockedTask.title}`,
+        `Blocker completed: ${completedTask.displayId || ''} ${completedTask.title}`
+      ).catch(() => {})
+    }
+  } catch (error) {
+    console.error('[tasks] Error notifying blocked tasks:', error)
   }
 }

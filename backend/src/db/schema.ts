@@ -252,6 +252,21 @@ export const tasks = pgTable('tasks', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
+// ============================================
+// Table: task_dependencies (CV-T133)
+// Junction table for task blocking relationships
+// ============================================
+export const taskDependencies = pgTable('task_dependencies', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  taskId: uuid('task_id')
+    .references(() => tasks.id, { onDelete: 'cascade' })
+    .notNull(), // The blocked task
+  blockedByTaskId: uuid('blocked_by_task_id')
+    .references(() => tasks.id, { onDelete: 'cascade' })
+    .notNull(), // The blocker task
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 
 // ============================================
 // Table: time_entries
@@ -528,6 +543,21 @@ export const tasksRelations = relations(tasks, ({ one, many }) => ({
   }),
   comments: many(comments),
   timeEntries: many(timeEntries),
+  blockedBy: many(taskDependencies, { relationName: 'blockedTasks' }),
+  blocking: many(taskDependencies, { relationName: 'blockerTasks' }),
+}))
+
+export const taskDependenciesRelations = relations(taskDependencies, ({ one }) => ({
+  task: one(tasks, {
+    fields: [taskDependencies.taskId],
+    references: [tasks.id],
+    relationName: 'blockedTasks',
+  }),
+  blockerTask: one(tasks, {
+    fields: [taskDependencies.blockedByTaskId],
+    references: [tasks.id],
+    relationName: 'blockerTasks',
+  }),
 }))
 
 export const timeEntriesRelations = relations(timeEntries, ({ one }) => ({
@@ -859,6 +889,8 @@ export type Epic = typeof epics.$inferSelect
 export type NewEpic = typeof epics.$inferInsert
 export type Task = typeof tasks.$inferSelect
 export type NewTask = typeof tasks.$inferInsert
+export type TaskDependency = typeof taskDependencies.$inferSelect
+export type NewTaskDependency = typeof taskDependencies.$inferInsert
 export type MoltbotSession = typeof moltbotSessions.$inferSelect
 export type MoltbotCommand = typeof moltbotCommands.$inferSelect
 export type ProvisioningJob = typeof provisioningJobs.$inferSelect

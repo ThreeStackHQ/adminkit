@@ -688,3 +688,73 @@ export async function createIdeaChannel(idea: any, project: any): Promise<string
     return null
   }
 }
+
+// ---- Task Dependencies (CV-T133) ----
+
+/**
+ * Notify when a task is blocked by another task.
+ */
+export async function notifyTaskBlocked(task: any, blockerTask: any): Promise<string | null> {
+  if (!task?.projectId) return null
+
+  const project = await getProjectById(task.projectId)
+  if (!project) return null
+
+  const channelId = await getProjectChannelAsync(project, 'tasks')
+  if (!channelId) return null
+
+  const taskRef = task.displayId || task.id?.substring(0, 8)
+  const blockerRef = blockerTask.displayId || blockerTask.id?.substring(0, 8)
+
+  return postEmbed(channelId, {
+    title: `🚧 Task Blocked: ${taskRef}`,
+    description: `**${task.title}** is now blocked by **${blockerTask.title}** (${blockerRef})`,
+    color: COLORS.cancelled,
+    footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
+    replyTo: task.discordMessageId || undefined,
+    fields: [
+      { name: 'Task', value: `${taskRef}: ${task.title}`, inline: false },
+      { name: 'Blocked By', value: `${blockerRef}: ${blockerTask.title}`, inline: false },
+      { name: 'Blocker Status', value: blockerTask.status || 'unknown', inline: true },
+    ],
+  })
+}
+
+/**
+ * Notify when a task is unblocked (blocker removed or completed).
+ */
+export async function notifyTaskUnblocked(task: any, blockerTask: any): Promise<string | null> {
+  if (!task?.projectId) return null
+
+  const project = await getProjectById(task.projectId)
+  if (!project) return null
+
+  const channelId = await getProjectChannelAsync(project, 'tasks')
+  if (!channelId) return null
+
+  const taskRef = task.displayId || task.id?.substring(0, 8)
+  const blockerRef = blockerTask.displayId || blockerTask.id?.substring(0, 8)
+
+  return postEmbed(channelId, {
+    title: `✅ Task Unblocked: ${taskRef}`,
+    description: `**${task.title}** is no longer blocked by **${blockerTask.title}** (${blockerRef})`,
+    color: COLORS.done,
+    footer: `[${getBuPrefix(project)}] ${getProjectName(project)}`,
+    replyTo: task.discordMessageId || undefined,
+    fields: [
+      { name: 'Task', value: `${taskRef}: ${task.title}`, inline: false },
+      { name: 'Was Blocked By', value: `${blockerRef}: ${blockerTask.title}`, inline: false },
+    ],
+  })
+}
+
+// Helper: Get project by ID (used by task dependency notifiers)
+async function getProjectById(projectId: string): Promise<any> {
+  try {
+    const result = await pool.query('SELECT * FROM projects WHERE id = $1', [projectId])
+    return result.rows[0] || null
+  } catch (error) {
+    console.error('[DiscordNotifier] Failed to fetch project:', error)
+    return null
+  }
+}
