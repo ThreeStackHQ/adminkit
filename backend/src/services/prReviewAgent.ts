@@ -194,6 +194,8 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
   }
 
   // Guard: rate limit for synchronize events
+  // Synchronize events fire on every push to the PR branch. To avoid overwhelming
+  // Quint and GitHub API with duplicate reviews, we enforce a cooldown period.
   if (action === 'synchronize' && !checkRateLimit(prKey)) {
     console.log(`[PRReview] Rate limited — skipping ${prKey}`)
     return
