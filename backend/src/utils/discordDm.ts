@@ -129,7 +129,7 @@ export async function updateReportEmbed(report: {
   displayId?: string | null
   description: string
   reporterDiscordId: string
-  reporterDiscordName: string
+  reporterDiscordName: string | null
 }, taskStatus: string): Promise<void> {
   if (!DISCORD_BOT_TOKEN || !report.discordMessageId) return
 
