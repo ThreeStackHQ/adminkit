@@ -19,48 +19,94 @@ import { db, notifications, users, prReviews, projects } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import * as settings from './platformSettingsService.js'
 
+/**
+ * GitHub API base URL for all API requests
+ */
 const GITHUB_API = 'https://api.github.com'
-const MAX_DIFF_SIZE = 50 * 1024 // 50KB max diff to avoid token limits
-const RATE_LIMIT_MS = 5 * 60 * 1000 // 5 minutes between reviews per PR
 
-// In-memory rate limit tracker: PR key → last review timestamp
+/**
+ * Maximum diff size in bytes (50KB) to prevent token limit issues when sending to Quint
+ */
+const MAX_DIFF_SIZE = 50 * 1024
+
+/**
+ * Rate limit cooldown period in milliseconds (5 minutes) between reviews for the same PR
+ * Applies only to synchronize events to prevent overwhelming the system on rapid pushes
+ */
+const RATE_LIMIT_MS = 5 * 60 * 1000
+
+/**
+ * In-memory rate limit tracker mapping PR keys to last review timestamps
+ * @example "CodeVier/OpsHub#123" -> 1706543210000
+ */
 const reviewTimestamps = new Map<string, number>()
 
-// TypeScript interfaces for structured review response
+/**
+ * Represents an inline code review comment on a specific file and line
+ */
 interface InlineComment {
+  /** Relative path to the file from repository root */
   path: string
+  /** Line number in the file where the comment applies */
   line: number
+  /** Review comment text/feedback for this line */
   body: string
 }
 
+/**
+ * Structured review response format from Quint with inline comments support
+ */
 interface StructuredReview {
+  /** Overall review summary (2-3 sentences) */
   summary: string
+  /** Rating category determining GitHub review event (APPROVE/REQUEST_CHANGES/COMMENT) */
   rating: 'looks_good' | 'suggestions' | 'issues_found'
+  /** Array of inline comments on specific files/lines */
   comments: InlineComment[]
 }
 
+/**
+ * GitHub webhook payload structure for pull request events
+ */
 interface PRPayload {
+  /** Webhook action type (opened, synchronize, reopened, etc.) */
   action: string
+  /** PR number (deprecated field, use pull_request.number instead) */
   number: number
+  /** Pull request details */
   pull_request: {
+    /** PR number */
     number: number
+    /** PR title */
     title: string
+    /** PR description/body (may be null) */
     body: string | null
+    /** Whether this is a draft PR */
     draft: boolean
+    /** PR author information */
     user: { login: string }
+    /** GitHub web URL for the PR */
     html_url: string
+    /** Head commit SHA */
     head: { sha: string }
+    /** PR labels */
     labels: Array<{ name: string }>
   }
+  /** Repository information */
   repository: {
+    /** Repository name (without owner) */
     name: string
+    /** Full repository name (owner/repo) */
     full_name: string
+    /** Repository owner information */
     owner: { login: string }
   }
 }
 
 /**
- * Check if PR review is enabled.
+ * Check if PR review feature is enabled via environment variable.
+ * 
+ * @returns True if PR_REVIEW_ENABLED is not explicitly set to 'false' or '0'
  */
 function isEnabled(): boolean {
   const env = process.env.PR_REVIEW_ENABLED
@@ -69,7 +115,11 @@ function isEnabled(): boolean {
 }
 
 /**
- * Get GitHub auth token. Prefers DB setting, falls back to env var.
+ * Get GitHub authentication token from database settings or environment variables.
+ * Prefers GITHUB_ORG_TOKEN from database settings, falls back to env vars.
+ * 
+ * @returns GitHub personal access token with repo permissions
+ * @throws {Error} If no token is available in either DB settings or environment
  */
 async function getGitHubToken(): Promise<string> {
   // Try DB setting first (same as githubService.ts)
@@ -88,7 +138,11 @@ async function getGitHubToken(): Promise<string> {
 }
 
 /**
- * Check rate limit for a given PR. Returns true if review is allowed.
+ * Check if a PR has exceeded the rate limit for reviews.
+ * Used to prevent spamming reviews on synchronize events (rapid pushes).
+ * 
+ * @param prKey - Unique PR identifier (format: "owner/repo#number")
+ * @returns True if review is allowed (no recent review or cooldown expired)
  */
 function checkRateLimit(prKey: string): boolean {
   const lastReview = reviewTimestamps.get(prKey)
@@ -97,7 +151,10 @@ function checkRateLimit(prKey: string): boolean {
 }
 
 /**
- * Record that a review was performed for rate limiting.
+ * Record that a review was performed for rate limiting purposes.
+ * Also cleans up old entries (older than 1 hour) to prevent memory leaks.
+ * 
+ * @param prKey - Unique PR identifier (format: "owner/repo#number")
  */
 function recordReview(prKey: string): void {
   reviewTimestamps.set(prKey, Date.now())
@@ -110,8 +167,10 @@ function recordReview(prKey: string): void {
 }
 
 /**
- * Extract rating from review text based on emoji at the beginning.
- * Returns 'looks_good', 'suggestions', 'issues_found', or null.
+ * Extract overall rating from review text based on emoji markers.
+ * 
+ * @param reviewText - The full review text from Quint
+ * @returns Rating string ('looks_good' | 'suggestions' | 'issues_found') or null if no rating found
  */
 function extractRating(reviewText: string): string | null {
   // Strip markdown heading prefixes (## ) before checking emoji
@@ -128,6 +187,13 @@ function extractRating(reviewText: string): string | null {
 /**
  * Parse structured JSON review response from Quint.
  * Falls back to legacy plain-text format if JSON parsing fails.
+ * 
+ * @param response - Raw response string from Quint
+ * @returns Structured review object with summary, rating, and inline comments
+ * 
+ * @example
+ * const review = parseReviewResponse('{"summary": "...", "rating": "looks_good", "comments": []}');
+ * // Returns: { summary: "...", rating: "looks_good", comments: [] }
  */
 function parseReviewResponse(response: string): StructuredReview {
   try {
@@ -168,7 +234,11 @@ function parseReviewResponse(response: string): StructuredReview {
 }
 
 /**
- * Try to find the project_id for a given repo full_name.
+ * Find the OpsHub project ID for a given GitHub repository.
+ * Matches by repository name (without owner).
+ * 
+ * @param repoFullName - Full repository name (format: "owner/repo")
+ * @returns Project ID if found, null otherwise
  */
 async function findProjectId(repoFullName: string): Promise<string | null> {
   try {
@@ -188,7 +258,13 @@ async function findProjectId(repoFullName: string): Promise<string | null> {
 }
 
 /**
- * Store a review in the pr_reviews table.
+ * Store a completed review in the pr_reviews database table.
+ * Links the review to a project if found, and stores the GitHub comment ID.
+ * 
+ * @param pr - Pull request object from webhook payload
+ * @param repoFullName - Full repository name (owner/repo)
+ * @param reviewText - The review text from Quint
+ * @param githubCommentId - Optional GitHub review ID
  */
 async function storeReview(
   pr: PRPayload['pull_request'],
@@ -220,8 +296,22 @@ async function storeReview(
 }
 
 /**
- * Main entry point — called from the GitHub webhook handler.
- * Handles the full review flow: fetch diff → Quint review → post comment → store → notify.
+ * Main entry point for PR review flow.
+ * Called from the GitHub webhook handler when a PR is opened or updated.
+ * 
+ * Performs the full review pipeline:
+ * 1. Validates guards (enabled, not draft, not rate limited)
+ * 2. Fetches PR diff from GitHub
+ * 3. Sends to Quint for review
+ * 4. Posts review as GitHub PR review (APPROVE/REQUEST_CHANGES/COMMENT)
+ * 5. Stores in database
+ * 6. Notifies team members
+ * 
+ * @param payload - GitHub webhook payload for pull_request event
+ * 
+ * @example
+ * // Called from webhook handler:
+ * await handlePRForReview(webhookPayload);
  */
 export async function handlePRForReview(payload: PRPayload): Promise<void> {
   const { action, pull_request: pr, repository: repo } = payload
@@ -316,8 +406,27 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
 }
 
 /**
- * Fetch the PR diff/files via GitHub API.
- * Returns a formatted diff string, truncated to MAX_DIFF_SIZE.
+ * Fetch the diff/changed files for a PR from GitHub API.
+ * Returns a formatted string with file summaries and patches, truncated to MAX_DIFF_SIZE.
+ * 
+ * @param owner - Repository owner (organization or user)
+ * @param repo - Repository name
+ * @param prNumber - Pull request number
+ * @returns Formatted diff string with file changes
+ * @throws {Error} If GitHub API request fails or returns non-OK status
+ * 
+ * @example
+ * const diff = await fetchPRDiff('CodeVier', 'OpsHub', 123);
+ * // Returns:
+ * // ### Changed files (2):
+ * // - src/file.ts (modified: +10 -5)
+ * // 
+ * // ### src/file.ts
+ * // ```diff
+ * // @@ ... @@
+ * // + added line
+ * // - removed line
+ * // ```
  */
 async function fetchPRDiff(owner: string, repo: string, prNumber: number): Promise<string> {
   const token = await getGitHubToken()
@@ -383,9 +492,13 @@ async function fetchPRDiff(owner: string, repo: string, prNumber: number): Promi
 }
 
 /**
- * Build the review prompt for Quint.
- * Includes CodeVier guardrails for consistent code quality.
- * Instructs Quint to output structured JSON with inline comments.
+ * Build the review prompt for Quint with PR details, diff, and guardrail instructions.
+ * Instructs Quint to load current guardrails via mcporter and output structured JSON.
+ * 
+ * @param pr - Pull request object from webhook payload
+ * @param repo - Repository object from webhook payload
+ * @param diff - Formatted diff string from fetchPRDiff
+ * @returns Complete review prompt string ready to send to Quint
  */
 function buildReviewPrompt(
   pr: PRPayload['pull_request'],
@@ -471,7 +584,25 @@ Example output:
 }
 
 /**
- * Format structured review for database storage (combines summary + inline comments).
+ * Format structured review for database storage.
+ * Combines summary and inline comments into a single readable text string.
+ * 
+ * @param review - Structured review object from parseReviewResponse
+ * @returns Formatted review text with summary and inline comments section
+ * 
+ * @example
+ * const formatted = formatReviewForStorage({
+ *   summary: "Looks good!",
+ *   rating: "looks_good",
+ *   comments: [{ path: "src/file.ts", line: 42, body: "Nice fix!" }]
+ * });
+ * // Returns:
+ * // Looks good!
+ * //
+ * // ### Inline Comments
+ * //
+ * // **src/file.ts:42**
+ * // Nice fix!
  */
 function formatReviewForStorage(review: StructuredReview): string {
   let text = review.summary
@@ -487,9 +618,24 @@ function formatReviewForStorage(review: StructuredReview): string {
 }
 
 /**
- * Post a GitHub PR review with inline comments.
- * Uses the Pull Request Review API to submit an actual APPROVE/REQUEST_CHANGES/COMMENT review
- * with inline comments on specific lines.
+ * Post a GitHub PR review using the Pull Request Review API.
+ * Creates an actual review (APPROVE/REQUEST_CHANGES/COMMENT) with inline comments
+ * rather than just posting a comment.
+ * 
+ * @param owner - Repository owner
+ * @param repo - Repository name
+ * @param prNumber - Pull request number
+ * @param review - Structured review object with summary, rating, and inline comments
+ * @returns GitHub review ID as string, or undefined if posting failed
+ * @throws {Error} If GitHub API request fails
+ * 
+ * @example
+ * const reviewId = await postGitHubReview('CodeVier', 'OpsHub', 123, {
+ *   summary: "Looks good!",
+ *   rating: "looks_good",
+ *   comments: []
+ * });
+ * // Returns: "12345678" (GitHub review ID)
  */
 async function postGitHubReview(
   owner: string,
@@ -577,9 +723,18 @@ async function postGitHubReview(
 }
 
 /**
- * Notify the PR author AND all team members in OpsHub about a completed review.
- * The PR author gets a personalized message; other team members get an info notification.
+ * Notify all OpsHub team members about a completed PR review.
+ * The PR author receives a personalized message; other team members get an info notification.
  * Quint (the reviewer) is excluded from notifications.
+ * 
+ * @param githubUsername - GitHub username of the PR author
+ * @param prNumber - Pull request number
+ * @param prTitle - Pull request title
+ * @param repoFullName - Full repository name (owner/repo)
+ * @param prUrl - GitHub web URL for the PR
+ * 
+ * @example
+ * await notifyPRAuthor('john-doe', 123, 'Add feature X', 'CodeVier/OpsHub', 'https://github.com/...');
  */
 async function notifyPRAuthor(
   githubUsername: string,
