@@ -42,28 +42,26 @@ const RATE_LIMIT_MS = 5 * 60 * 1000
 const reviewTimestamps = new Map<string, number>()
 
 /**
- * Inline comment for a specific line in a file.
- * Used in StructuredReview for posting GitHub PR review comments.
+ * Represents an inline code review comment on a specific file and line
  */
 interface InlineComment {
-  /** File path relative to repository root */
+  /** Relative path to the file from repository root */
   path: string
-  /** Line number in the file (from diff hunk) */
+  /** Line number in the file where the comment applies */
   line: number
-  /** Comment body/feedback for this line */
+  /** Review comment text/feedback for this line */
   body: string
 }
 
 /**
- * Structured review response from Quint.
- * Contains overall summary, rating, and inline comments for specific lines.
+ * Structured review response format from Quint with inline comments support
  */
 interface StructuredReview {
-  /** Brief overall assessment (2-3 sentences) with emoji prefix */
+  /** Overall review summary (2-3 sentences) */
   summary: string
-  /** Overall rating determining GitHub review event type */
+  /** Rating category determining GitHub review event (APPROVE/REQUEST_CHANGES/COMMENT) */
   rating: 'looks_good' | 'suggestions' | 'issues_found'
-  /** Array of inline comments for specific lines */
+  /** Array of inline comments on specific files/lines */
   comments: InlineComment[]
 }
 
@@ -190,8 +188,12 @@ function extractRating(reviewText: string): string | null {
  * Parse structured JSON review response from Quint.
  * Falls back to legacy plain-text format if JSON parsing fails.
  * 
- * @param response - Raw response string from Quint (may be JSON or plain text)
- * @returns Parsed StructuredReview object with summary, rating, and inline comments
+ * @param response - Raw response string from Quint
+ * @returns Structured review object with summary, rating, and inline comments
+ * 
+ * @example
+ * const review = parseReviewResponse('{"summary": "...", "rating": "looks_good", "comments": []}');
+ * // Returns: { summary: "...", rating: "looks_good", comments: [] }
  */
 function parseReviewResponse(response: string): StructuredReview {
   try {
@@ -306,6 +308,10 @@ async function storeReview(
  * 6. Notifies team members
  * 
  * @param payload - GitHub webhook payload for pull_request event
+ * 
+ * @example
+ * // Called from webhook handler:
+ * await handlePRForReview(webhookPayload);
  */
 export async function handlePRForReview(payload: PRPayload): Promise<void> {
   const { action, pull_request: pr, repository: repo } = payload
@@ -487,8 +493,7 @@ async function fetchPRDiff(owner: string, repo: string, prNumber: number): Promi
 
 /**
  * Build the review prompt for Quint with PR details, diff, and guardrail instructions.
- * Includes CodeVier guardrails for consistent code quality.
- * Instructs Quint to output structured JSON with inline comments.
+ * Instructs Quint to load current guardrails via mcporter and output structured JSON.
  * 
  * @param pr - Pull request object from webhook payload
  * @param repo - Repository object from webhook payload
@@ -580,10 +585,24 @@ Example output:
 
 /**
  * Format structured review for database storage.
- * Combines summary with inline comments in a readable markdown format.
+ * Combines summary and inline comments into a single readable text string.
  * 
- * @param review - Structured review from parseReviewResponse
- * @returns Formatted markdown string with summary and inline comments
+ * @param review - Structured review object from parseReviewResponse
+ * @returns Formatted review text with summary and inline comments section
+ * 
+ * @example
+ * const formatted = formatReviewForStorage({
+ *   summary: "Looks good!",
+ *   rating: "looks_good",
+ *   comments: [{ path: "src/file.ts", line: 42, body: "Nice fix!" }]
+ * });
+ * // Returns:
+ * // Looks good!
+ * //
+ * // ### Inline Comments
+ * //
+ * // **src/file.ts:42**
+ * // Nice fix!
  */
 function formatReviewForStorage(review: StructuredReview): string {
   let text = review.summary
@@ -599,16 +618,24 @@ function formatReviewForStorage(review: StructuredReview): string {
 }
 
 /**
- * Post a GitHub PR review with inline comments.
- * Uses the Pull Request Review API to submit an actual APPROVE/REQUEST_CHANGES/COMMENT review
- * with inline comments on specific lines.
+ * Post a GitHub PR review using the Pull Request Review API.
+ * Creates an actual review (APPROVE/REQUEST_CHANGES/COMMENT) with inline comments
+ * rather than just posting a comment.
  * 
  * @param owner - Repository owner
  * @param repo - Repository name
  * @param prNumber - Pull request number
- * @param review - Structured review with summary, rating, and inline comments
+ * @param review - Structured review object with summary, rating, and inline comments
  * @returns GitHub review ID as string, or undefined if posting failed
  * @throws {Error} If GitHub API request fails
+ * 
+ * @example
+ * const reviewId = await postGitHubReview('CodeVier', 'OpsHub', 123, {
+ *   summary: "Looks good!",
+ *   rating: "looks_good",
+ *   comments: []
+ * });
+ * // Returns: "12345678" (GitHub review ID)
  */
 async function postGitHubReview(
   owner: string,
@@ -705,6 +732,9 @@ async function postGitHubReview(
  * @param prTitle - Pull request title
  * @param repoFullName - Full repository name (owner/repo)
  * @param prUrl - GitHub web URL for the PR
+ * 
+ * @example
+ * await notifyPRAuthor('john-doe', 123, 'Add feature X', 'CodeVier/OpsHub', 'https://github.com/...');
  */
 async function notifyPRAuthor(
   githubUsername: string,
