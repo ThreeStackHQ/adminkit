@@ -1,12 +1,12 @@
 import { db } from '../db/index.js'
-import { businessUnits, projects } from '../db/schema.js'
-import { eq, sql } from 'drizzle-orm'
+import { businessUnits, projects, tasks, epics, bugReports, ideas } from '../db/schema.js'
+import { eq, sql, like } from 'drizzle-orm'
 
 type EntityType = 'P' | 'E' | 'T' | 'B' | 'F' | 'I'
 
 /**
  * Generate a display ID like CV-T42 or SM-B1
- * Uses PostgreSQL sequences per business unit per entity type.
+ * Finds the highest existing number for the business unit + type, then increments.
  * 
  * @param businessUnitId UUID of the business unit
  * @param type Entity type: P(roject), E(pic), T(ask), B(ug), F(eature), I(dea)
@@ -23,17 +23,43 @@ export async function generateDisplayId(businessUnitId: string, type: EntityType
   }
 
   const code = (bu as any).code as string // e.g. 'CV', 'SM', 'SQ'
-  const seqName = `display_id_seq_${code.toLowerCase()}_${type.toLowerCase()}`
+  const prefix = `${code}-${type}`
 
-  // Get next value from the sequence
-  const result = await db.execute(sql.raw(`SELECT nextval('${seqName}') as next_val`))
-  const nextVal = (result as any)[0]?.next_val || (result as any).rows?.[0]?.next_val
-
-  if (!nextVal) {
-    throw new Error(`Failed to get next value from sequence ${seqName}`)
+  // Select the appropriate table based on entity type
+  let tableName: string
+  switch (type) {
+    case 'T':
+      tableName = 'tasks'
+      break
+    case 'E':
+      tableName = 'epics'
+      break
+    case 'B':
+      tableName = 'bug_reports'
+      break
+    case 'F':
+    case 'I':
+      tableName = 'ideas'
+      break
+    case 'P':
+      tableName = 'projects'
+      break
+    default:
+      throw new Error(`Unknown entity type: ${type}`)
   }
 
-  return `${code}-${type}${nextVal}`
+  // Get the highest existing number for this prefix
+  // Example: for "CV-T", we extract numbers from "CV-T1", "CV-T42", "CV-T127", etc.
+  const result = await db.execute(sql.raw(`
+    SELECT MAX(CAST(SUBSTRING(display_id FROM ${prefix.length + 1}) AS INTEGER)) as max_num
+    FROM ${tableName}
+    WHERE display_id LIKE '${prefix}%'
+  `))
+
+  const maxNum = (result as any)[0]?.max_num || (result as any).rows?.[0]?.max_num || 0
+  const nextNum = parseInt(String(maxNum)) + 1
+
+  return `${prefix}${nextNum}`
 }
 
 /**
