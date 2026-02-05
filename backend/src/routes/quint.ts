@@ -2399,7 +2399,7 @@ const askQuintSchema = z.object({
 })
 
 // POST /api/quint/ask — Proxy requests to Quint gateway
-quintRouter.post('/ask', async (req, res) => {
+quintRouter.post('/ask', quintAuth, async (req, res) => {
   try {
     const validation = askQuintSchema.safeParse(req.body)
     if (!validation.success) {
