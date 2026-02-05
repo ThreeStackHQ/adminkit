@@ -523,13 +523,11 @@ ${diff}
 
 ## IMPORTANT: Load Guardrails First!
 
-Before reviewing this PR, you MUST load the current CodeVier guardrails via mcporter:
+Before reviewing this PR, you MUST load the current CodeVier guardrails using the get_relevant_guardrails tool:
 
-\`\`\`bash
-mcporter call codevier.get_relevant_guardrails task="code review for PR"
-\`\`\`
+get_relevant_guardrails task="code review for ${pr.title}"
 
-This ensures you have the latest guardrails (TypeScript, security, API design, etc.) rather than outdated rules.
+This is MANDATORY. Do not skip this step. The guardrails contain TypeScript, security, API design rules that you must check against.
 
 ## Review Instructions
 
