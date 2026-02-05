@@ -228,13 +228,15 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
       return
     }
 
-    console.log(`[PRReview] Got review (${reviewText.length} chars), posting to GitHub...`)
+    // Extract rating from review text
+    const rating = extractRating(reviewText)
+    console.log(`[PRReview] Got review (${reviewText.length} chars, rating: ${rating}), posting to GitHub...`)
 
-    // Step 3: Post review as GitHub comment
-    const commentId = await postGitHubComment(owner, repoName, prNumber, reviewText)
+    // Step 3: Post review as actual GitHub PR review (APPROVE/REQUEST_CHANGES/COMMENT)
+    const reviewId = await postGitHubReview(owner, repoName, prNumber, reviewText, rating)
 
     // Step 4: Store review in database
-    await storeReview(pr, repo.full_name, reviewText, commentId)
+    await storeReview(pr, repo.full_name, reviewText, reviewId)
 
     // Step 5: Notify PR author in OpsHub
     await notifyPRAuthor(pr.user.login, prNumber, pr.title, repo.full_name, pr.html_url)
@@ -375,18 +377,34 @@ Then list specific findings with file names and line references.
 Be concise. Focus on what matters. Don't invent issues if the PR is clean.`
 }
 
-async function postGitHubComment(
+/**
+ * Post a GitHub PR review (not just a comment).
+ * Uses the Pull Request Review API to submit an actual APPROVE/REQUEST_CHANGES/COMMENT review.
+ */
+async function postGitHubReview(
   owner: string,
   repo: string,
   prNumber: number,
-  reviewText: string
+  reviewText: string,
+  rating: string | null
 ): Promise<string | undefined> {
   const token = await getGitHubToken()
 
-  const commentBody = `## 🤖 Quint Review\n\n${reviewText}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
+  // Determine review event based on rating
+  let event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'
+  if (rating === 'looks_good') {
+    event = 'APPROVE'
+  } else if (rating === 'issues_found') {
+    event = 'REQUEST_CHANGES'
+  } else {
+    // 'suggestions' or unknown → just comment (doesn't block merge)
+    event = 'COMMENT'
+  }
+
+  const reviewBody = `## 🤖 Quint Review\n\n${reviewText}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
 
   const res = await fetch(
-    `${GITHUB_API}/repos/${owner}/${repo}/issues/${prNumber}/comments`,
+    `${GITHUB_API}/repos/${owner}/${repo}/pulls/${prNumber}/reviews`,
     {
       method: 'POST',
       headers: {
@@ -394,19 +412,22 @@ async function postGitHubComment(
         Accept: 'application/vnd.github+json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ body: commentBody }),
+      body: JSON.stringify({ 
+        body: reviewBody,
+        event: event,
+      }),
       signal: AbortSignal.timeout(10000),
     }
   )
 
   if (!res.ok) {
     const errorBody = await res.text()
-    throw new Error(`Failed to post GitHub comment: ${res.status} ${errorBody}`)
+    throw new Error(`Failed to post GitHub review: ${res.status} ${errorBody}`)
   }
 
-  const commentData = await res.json() as { id: number }
-  console.log(`[PRReview] Posted comment on ${owner}/${repo}#${prNumber} (comment ID: ${commentData.id})`)
-  return String(commentData.id)
+  const reviewData = await res.json() as { id: number }
+  console.log(`[PRReview] Posted ${event} review on ${owner}/${repo}#${prNumber} (review ID: ${reviewData.id})`)
+  return String(reviewData.id)
 }
 
 /**
