@@ -1,12 +1,12 @@
 /**
  * Embeddings service for the Quint Memory Engine.
- * Uses Google Gemini text-embedding-004 model for generating embeddings.
+ * Uses Google Gemini gemini-embedding-001 model for generating embeddings.
  * Falls back gracefully if API key is not configured.
  */
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''
-const EMBEDDING_MODEL = 'text-embedding-004'
-const EMBEDDING_DIM = 768
+const EMBEDDING_MODEL = 'gemini-embedding-001'
+const EMBEDDING_DIM = 3072
 
 /**
  * Generate an embedding vector for the given text using Gemini.
