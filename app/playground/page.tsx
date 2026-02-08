@@ -106,7 +106,8 @@ function formatTokens(count: number): string {
 
 function estimateCost(usage: { input: number; output: number }, model: string): string {
   // Rough pricing for Claude models (per 1M tokens)
-  const isOpus = model.includes('opus')
+  const modelStr = typeof model === 'object' ? (model as any).primary || JSON.stringify(model) : String(model || '')
+  const isOpus = modelStr.includes('opus')
   const inputRate = isOpus ? 15 : 3 // $/1M tokens
   const outputRate = isOpus ? 75 : 15
 
@@ -318,7 +319,7 @@ function AgentCard({
             </div>
           </div>
           <p className="text-xs text-slate-500">{agent.role}</p>
-          <p className="text-[10px] text-slate-600 font-mono mt-1">{agent.model}</p>
+          <p className="text-[10px] text-slate-600 font-mono mt-1">{typeof agent.model === 'object' ? (agent.model as any).primary || JSON.stringify(agent.model) : agent.model}</p>
         </div>
       </div>
 
@@ -613,7 +614,8 @@ function TeamStats({ agents }: { agents: AgentStatus[] }) {
 
   const totalCost = agents.reduce((sum, a) => {
     if (!a.tokenUsage) return sum
-    const isOpus = a.model.includes('opus')
+    const modelStr = typeof a.model === 'object' ? (a.model as any).primary || JSON.stringify(a.model) : String(a.model || '')
+    const isOpus = modelStr.includes('opus')
     const inputRate = isOpus ? 15 : 3
     const outputRate = isOpus ? 75 : 15
     return sum + (a.tokenUsage.input * inputRate + a.tokenUsage.output * outputRate) / 1_000_000
