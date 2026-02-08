@@ -1041,3 +1041,65 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
 // Type exports for audit_logs
 export type AuditLog = typeof auditLogs.$inferSelect
 export type NewAuditLog = typeof auditLogs.$inferInsert
+
+// ============================================
+// Table: playground_tasks (CV-T153)
+// ============================================
+export const playgroundTaskStatusEnum = pgEnum('playground_task_status', [
+  'todo',
+  'in_progress',
+  'review',
+  'done',
+])
+
+export const playgroundTasks = pgTable('playground_tasks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: varchar('title', { length: 500 }).notNull(),
+  description: text('description'),
+  status: playgroundTaskStatusEnum('status').default('todo').notNull(),
+  agentId: varchar('agent_id', { length: 50 }), // sage, bolt, wren
+  projectId: uuid('project_id').references(() => playgroundProjects.id),
+  deadline: timestamp('deadline'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// ============================================
+// Table: playground_projects (CV-T153)
+// ============================================
+export const playgroundProjectStatusEnum = pgEnum('playground_project_status', [
+  'idea',
+  'active',
+  'completed',
+  'archived',
+])
+
+export const playgroundProjects = pgTable('playground_projects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: varchar('name', { length: 255 }).notNull(),
+  description: text('description'),
+  status: playgroundProjectStatusEnum('status').default('idea').notNull(),
+  repoUrl: varchar('repo_url', { length: 500 }),
+  demoUrl: varchar('demo_url', { length: 500 }),
+  techStack: text('tech_stack'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// Relations
+export const playgroundTasksRelations = relations(playgroundTasks, ({ one }) => ({
+  project: one(playgroundProjects, {
+    fields: [playgroundTasks.projectId],
+    references: [playgroundProjects.id],
+  }),
+}))
+
+export const playgroundProjectsRelations = relations(playgroundProjects, ({ many }) => ({
+  tasks: many(playgroundTasks),
+}))
+
+// Type exports
+export type PlaygroundTask = typeof playgroundTasks.$inferSelect
+export type NewPlaygroundTask = typeof playgroundTasks.$inferInsert
+export type PlaygroundProject = typeof playgroundProjects.$inferSelect
+export type NewPlaygroundProject = typeof playgroundProjects.$inferInsert

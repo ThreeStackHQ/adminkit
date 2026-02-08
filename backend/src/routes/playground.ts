@@ -1,6 +1,9 @@
 import { Router } from 'express'
 import fs from 'fs/promises'
 import path from 'path'
+import { db, playgroundTasks, playgroundProjects } from '../db/index.js'
+import { eq, and } from 'drizzle-orm'
+import { z } from 'zod'
 
 export const playgroundRouter = Router()
 
@@ -639,5 +642,274 @@ playgroundRouter.get('/sites', async (_req, res) => {
   } catch (err) {
     console.error('Error checking sites health:', err)
     res.status(500).json({ error: 'Failed to check sites health' })
+  }
+})
+
+// ============================================
+// Validation Schemas (CV-T153)
+// ============================================
+
+const createPlaygroundTaskSchema = z.object({
+  title: z.string().min(1).max(500),
+  description: z.string().optional(),
+  status: z.enum(['todo', 'in_progress', 'review', 'done']).optional(),
+  agentId: z.string().max(50).optional(),
+  projectId: z.string().uuid().optional(),
+  deadline: z.string().datetime().optional(),
+})
+
+const updatePlaygroundTaskSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().nullable().optional(),
+  status: z.enum(['todo', 'in_progress', 'review', 'done']).optional(),
+  agentId: z.string().max(50).nullable().optional(),
+  projectId: z.string().uuid().nullable().optional(),
+  deadline: z.string().datetime().nullable().optional(),
+})
+
+const createPlaygroundProjectSchema = z.object({
+  name: z.string().min(1).max(255),
+  description: z.string().optional(),
+  status: z.enum(['idea', 'active', 'completed', 'archived']).optional(),
+  repoUrl: z.string().max(500).optional(),
+  demoUrl: z.string().max(500).optional(),
+  techStack: z.string().optional(),
+})
+
+const updatePlaygroundProjectSchema = z.object({
+  name: z.string().min(1).max(255).optional(),
+  description: z.string().nullable().optional(),
+  status: z.enum(['idea', 'active', 'completed', 'archived']).optional(),
+  repoUrl: z.string().max(500).nullable().optional(),
+  demoUrl: z.string().max(500).nullable().optional(),
+  techStack: z.string().nullable().optional(),
+})
+
+// ============================================
+// Playground Task Routes (CV-T153)
+// ============================================
+
+// GET /api/playground/tasks — List tasks (filter by agentId, status, projectId)
+playgroundRouter.get('/tasks', async (req, res) => {
+  try {
+    const { agentId, status, projectId } = req.query
+
+    const result = await db.query.playgroundTasks.findMany({
+      with: {
+        project: true,
+      },
+      orderBy: (tasks, { desc }) => [desc(tasks.createdAt)],
+    })
+
+    // Filter based on query params
+    let filtered = result
+    if (agentId) {
+      filtered = filtered.filter(t => t.agentId === agentId)
+    }
+    if (status) {
+      filtered = filtered.filter(t => t.status === status)
+    }
+    if (projectId) {
+      filtered = filtered.filter(t => t.projectId === projectId)
+    }
+
+    res.json(filtered)
+  } catch (error) {
+    console.error('Error fetching playground tasks:', error)
+    res.status(500).json({ error: 'Failed to fetch playground tasks' })
+  }
+})
+
+// POST /api/playground/tasks — Create new task
+playgroundRouter.post('/tasks', async (req, res) => {
+  try {
+    const data = createPlaygroundTaskSchema.parse(req.body)
+
+    const newTask = await db
+      .insert(playgroundTasks)
+      .values({
+        ...data,
+        deadline: data.deadline ? new Date(data.deadline) : null,
+      })
+      .returning()
+
+    res.status(201).json(newTask[0])
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Validation failed', details: error.errors })
+    }
+    console.error('Error creating playground task:', error)
+    res.status(500).json({ error: 'Failed to create playground task' })
+  }
+})
+
+// PATCH /api/playground/tasks/:id — Update task
+playgroundRouter.patch('/tasks/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const data = updatePlaygroundTaskSchema.parse(req.body)
+
+    const updated = await db
+      .update(playgroundTasks)
+      .set({
+        ...data,
+        deadline: data.deadline ? new Date(data.deadline) : undefined,
+        updatedAt: new Date(),
+      })
+      .where(eq(playgroundTasks.id, id))
+      .returning()
+
+    if (updated.length === 0) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.json(updated[0])
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Validation failed', details: error.errors })
+    }
+    console.error('Error updating playground task:', error)
+    res.status(500).json({ error: 'Failed to update playground task' })
+  }
+})
+
+// DELETE /api/playground/tasks/:id — Delete task
+playgroundRouter.delete('/tasks/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const deleted = await db
+      .delete(playgroundTasks)
+      .where(eq(playgroundTasks.id, id))
+      .returning()
+
+    if (deleted.length === 0) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.status(204).send()
+  } catch (error) {
+    console.error('Error deleting playground task:', error)
+    res.status(500).json({ error: 'Failed to delete playground task' })
+  }
+})
+
+// ============================================
+// Playground Project Routes (CV-T153)
+// ============================================
+
+// GET /api/playground/projects — List projects (filter by status)
+playgroundRouter.get('/projects', async (req, res) => {
+  try {
+    const { status } = req.query
+
+    const result = await db.query.playgroundProjects.findMany({
+      with: {
+        tasks: true,
+      },
+      orderBy: (projects, { desc }) => [desc(projects.createdAt)],
+    })
+
+    // Filter by status if provided
+    const filtered = status
+      ? result.filter(p => p.status === status)
+      : result
+
+    res.json(filtered)
+  } catch (error) {
+    console.error('Error fetching playground projects:', error)
+    res.status(500).json({ error: 'Failed to fetch playground projects' })
+  }
+})
+
+// POST /api/playground/projects — Create new project
+playgroundRouter.post('/projects', async (req, res) => {
+  try {
+    const data = createPlaygroundProjectSchema.parse(req.body)
+
+    const newProject = await db
+      .insert(playgroundProjects)
+      .values(data)
+      .returning()
+
+    res.status(201).json(newProject[0])
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Validation failed', details: error.errors })
+    }
+    console.error('Error creating playground project:', error)
+    res.status(500).json({ error: 'Failed to create playground project' })
+  }
+})
+
+// PATCH /api/playground/projects/:id — Update project
+playgroundRouter.patch('/projects/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const data = updatePlaygroundProjectSchema.parse(req.body)
+
+    const updated = await db
+      .update(playgroundProjects)
+      .set({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .where(eq(playgroundProjects.id, id))
+      .returning()
+
+    if (updated.length === 0) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    res.json(updated[0])
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Validation failed', details: error.errors })
+    }
+    console.error('Error updating playground project:', error)
+    res.status(500).json({ error: 'Failed to update playground project' })
+  }
+})
+
+// ============================================
+// Metrics Route (CV-T153)
+// ============================================
+
+// GET /api/playground/metrics — Aggregated metrics
+playgroundRouter.get('/metrics', async (_req, res) => {
+  try {
+    const tasks = await db.query.playgroundTasks.findMany()
+    const projects = await db.query.playgroundProjects.findMany()
+
+    // Tasks per status
+    const tasksByStatus = tasks.reduce((acc, task) => {
+      acc[task.status] = (acc[task.status] || 0) + 1
+      return acc
+    }, {} as Record<string, number>)
+
+    // Tasks per agent
+    const tasksByAgent = tasks.reduce((acc, task) => {
+      if (task.agentId) {
+        acc[task.agentId] = (acc[task.agentId] || 0) + 1
+      }
+      return acc
+    }, {} as Record<string, number>)
+
+    // Projects per status
+    const projectsByStatus = projects.reduce((acc, project) => {
+      acc[project.status] = (acc[project.status] || 0) + 1
+      return acc
+    }, {} as Record<string, number>)
+
+    res.json({
+      tasksByStatus,
+      tasksByAgent,
+      projectsByStatus,
+      totalTasks: tasks.length,
+      totalProjects: projects.length,
+    })
+  } catch (error) {
+    console.error('Error fetching playground metrics:', error)
+    res.status(500).json({ error: 'Failed to fetch playground metrics' })
   }
 })
