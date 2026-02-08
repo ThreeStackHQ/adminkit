@@ -72,6 +72,7 @@ export function createApp(): express.Application {
   app.use('/api/memory', memoryRouter);    // Has own quintAuth middleware
   app.use('/api/health', healthRouter);
   app.use('/api/discord', discordRouter);  // Webhook receiver, has own auth
+  app.use('/api/playground', playgroundRouter); // Public: Agent Playground dashboard
 
   // Protected routes (require authenticated user via JWT)
   app.use('/api/projects', requireAuth, projectsRouter);
@@ -99,7 +100,6 @@ export function createApp(): express.Application {
   app.use('/api/branches', requireAuth, branchesRouter);
   app.use('/api/releases', requireAuth, releasesRouter);
   app.use('/api/ai', requireAuth, aiModelsRouter);
-  app.use('/api/playground', playgroundRouter); // Public: Agent Playground dashboard
   app.use('/api/email', requireAuth, emailRouter);
   app.use('/api/sms', requireAuth, smsRouter);
   app.use('/api/audit-logs', requireAuth, auditLogsRouter);
