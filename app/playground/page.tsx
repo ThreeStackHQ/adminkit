@@ -48,6 +48,34 @@ interface SiteHealth {
   lastChecked: string
 }
 
+interface PlaygroundTask {
+  id: string
+  title: string
+  description: string | null
+  status: 'todo' | 'in_progress' | 'review' | 'done'
+  agentId: string | null
+  projectId: string | null
+  deadline: string | null
+  createdAt: string
+  updatedAt: string
+  project?: PlaygroundProject
+}
+
+interface PlaygroundProject {
+  id: string
+  name: string
+  description: string | null
+  status: 'idea' | 'active' | 'completed' | 'archived'
+  repoUrl: string | null
+  demoUrl: string | null
+  techStack: string | null
+  createdAt: string
+  updatedAt: string
+  tasks?: PlaygroundTask[]
+}
+
+type TabType = 'agents' | 'tasks' | 'projects'
+
 // ============================================
 // Constants
 // ============================================
@@ -83,6 +111,27 @@ const relayStatusConfig: Record<string, { color: string; label: string }> = {
   error: { color: 'text-orange-400', label: 'Error' },
 }
 
+const taskStatusLabels: Record<string, string> = {
+  todo: 'To Do',
+  in_progress: 'In Progress',
+  review: 'Review',
+  done: 'Done',
+}
+
+const projectStatusLabels: Record<string, string> = {
+  idea: 'Idea',
+  active: 'Active',
+  completed: 'Completed',
+  archived: 'Archived',
+}
+
+const projectStatusColors: Record<string, string> = {
+  idea: 'bg-purple-500/10 border-purple-500/20 text-purple-400',
+  active: 'bg-green-500/10 border-green-500/20 text-green-400',
+  completed: 'bg-blue-500/10 border-blue-500/20 text-blue-400',
+  archived: 'bg-slate-500/10 border-slate-500/20 text-slate-400',
+}
+
 // ============================================
 // Utility Functions
 // ============================================
@@ -113,6 +162,20 @@ function estimateCost(usage: { input: number; output: number }, model: string): 
 
   const cost = (usage.input * inputRate + usage.output * outputRate) / 1_000_000
   return `$${cost.toFixed(2)}`
+}
+
+function formatDeadline(deadline: string | null): string {
+  if (!deadline) return ''
+  const date = new Date(deadline)
+  const now = new Date()
+  const diffMs = date.getTime() - now.getTime()
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  
+  if (diffDays < 0) return 'Overdue'
+  if (diffDays === 0) return 'Today'
+  if (diffDays === 1) return 'Tomorrow'
+  if (diffDays < 7) return `${diffDays}d`
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 // ============================================
@@ -446,10 +509,6 @@ function ActivityItem({ entry }: { entry: ActivityEntry }) {
   )
 }
 
-// ============================================
-// Component: Team Activity Feed
-// ============================================
-
 function TeamActivityFeed({
   activities,
   loading,
@@ -762,10 +821,622 @@ function SitesPanel({
 }
 
 // ============================================
-// Main Page
+// Component: Task Card (for Kanban)
 // ============================================
 
-export default function PlaygroundDashboard() {
+function TaskCard({ task, onUpdate, onDelete }: { 
+  task: PlaygroundTask
+  onUpdate: (id: string, updates: Partial<PlaygroundTask>) => void
+  onDelete: (id: string) => void
+}) {
+  const deadlineText = formatDeadline(task.deadline)
+  const isOverdue = task.deadline && new Date(task.deadline) < new Date() && task.status !== 'done'
+
+  return (
+    <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-3 hover:bg-white/[0.05] hover:border-white/[0.15] transition-all group">
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <h4 className="text-sm font-semibold text-white flex-1 line-clamp-2">
+          {task.title}
+        </h4>
+        <button
+          onClick={() => onDelete(task.id)}
+          className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500 hover:text-red-400"
+        >
+          <span className="material-symbols-outlined text-[16px]">delete</span>
+        </button>
+      </div>
+
+      {task.description && (
+        <p className="text-xs text-slate-400 mb-2 line-clamp-2">{task.description}</p>
+      )}
+
+      <div className="flex items-center gap-2 flex-wrap text-xs">
+        {task.agentId && (
+          <span className="bg-purple-500/10 border border-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded capitalize">
+            {task.agentId}
+          </span>
+        )}
+        {task.deadline && (
+          <span className={cn(
+            'px-1.5 py-0.5 rounded border',
+            isOverdue ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-blue-500/10 border-blue-500/20 text-blue-400'
+          )}>
+            {deadlineText}
+          </span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Kanban Column
+// ============================================
+
+function KanbanColumn({ 
+  status, 
+  tasks, 
+  onUpdate,
+  onDelete,
+}: { 
+  status: 'todo' | 'in_progress' | 'review' | 'done'
+  tasks: PlaygroundTask[]
+  onUpdate: (id: string, updates: Partial<PlaygroundTask>) => void
+  onDelete: (id: string) => void
+}) {
+  return (
+    <div className="flex flex-col min-w-[280px]">
+      <div className="flex items-center gap-2 mb-3 px-2">
+        <h3 className="text-sm font-semibold text-white">{taskStatusLabels[status]}</h3>
+        <span className="bg-white/10 text-slate-400 px-1.5 py-0.5 rounded text-xs">
+          {tasks.length}
+        </span>
+      </div>
+      <div className="flex flex-col gap-2 flex-1">
+        {tasks.map(task => (
+          <TaskCard 
+            key={task.id} 
+            task={task} 
+            onUpdate={onUpdate}
+            onDelete={onDelete}
+          />
+        ))}
+        {tasks.length === 0 && (
+          <div className="text-center py-8 text-slate-600 text-xs border border-dashed border-white/[0.08] rounded-lg">
+            No tasks
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: New Task Modal
+// ============================================
+
+function NewTaskModal({ onClose, onCreate }: {
+  onClose: () => void
+  onCreate: (task: Omit<PlaygroundTask, 'id' | 'createdAt' | 'updatedAt'>) => void
+}) {
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [status, setStatus] = useState<'todo' | 'in_progress' | 'review' | 'done'>('todo')
+  const [agentId, setAgentId] = useState('')
+  const [deadline, setDeadline] = useState('')
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    onCreate({
+      title,
+      description: description || null,
+      status,
+      agentId: agentId || null,
+      projectId: null,
+      deadline: deadline || null,
+    })
+    onClose()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+          <h2 className="text-lg font-bold text-white">New Task</h2>
+          <button onClick={onClose} className="p-2 rounded-lg hover:bg-white/10 text-slate-400">
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Title</label>
+            <input
+              type="text"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Description</label>
+            <textarea
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary min-h-[80px]"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Status</label>
+            <select
+              value={status}
+              onChange={e => setStatus(e.target.value as any)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            >
+              {Object.entries(taskStatusLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Agent</label>
+            <select
+              value={agentId}
+              onChange={e => setAgentId(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            >
+              <option value="">None</option>
+              <option value="sage">Sage</option>
+              <option value="bolt">Bolt</option>
+              <option value="wren">Wren</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Deadline</label>
+            <input
+              type="datetime-local"
+              value={deadline}
+              onChange={e => setDeadline(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-sm font-medium transition-all border border-white/[0.08]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-sm font-medium transition-all"
+            >
+              Create
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Project Card
+// ============================================
+
+function ProjectCard({ project, onUpdate, onDelete }: {
+  project: PlaygroundProject
+  onUpdate: (id: string, updates: Partial<PlaygroundProject>) => void
+  onDelete: (id: string) => void
+}) {
+  const taskCount = project.tasks?.length || 0
+
+  return (
+    <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 hover:border-white/[0.15] transition-all group">
+      <div className="flex items-start justify-between gap-2 mb-3">
+        <h3 className="text-base font-bold text-white flex-1">{project.name}</h3>
+        <button
+          onClick={() => onDelete(project.id)}
+          className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500 hover:text-red-400"
+        >
+          <span className="material-symbols-outlined text-[18px]">delete</span>
+        </button>
+      </div>
+
+      {project.description && (
+        <p className="text-sm text-slate-400 mb-3 line-clamp-2">{project.description}</p>
+      )}
+
+      <div className="flex items-center gap-2 mb-3">
+        <span className={cn('px-2 py-1 rounded text-xs font-medium border', projectStatusColors[project.status])}>
+          {projectStatusLabels[project.status]}
+        </span>
+        {taskCount > 0 && (
+          <span className="bg-white/5 text-slate-400 px-2 py-1 rounded text-xs border border-white/[0.08]">
+            {taskCount} task{taskCount !== 1 ? 's' : ''}
+          </span>
+        )}
+      </div>
+
+      {project.techStack && (
+        <p className="text-xs text-slate-500 mb-3 line-clamp-1">
+          <span className="font-medium">Tech:</span> {project.techStack}
+        </p>
+      )}
+
+      <div className="flex gap-2">
+        {project.repoUrl && (
+          <a
+            href={project.repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded text-xs transition-all border border-white/[0.08]"
+          >
+            <span className="material-symbols-outlined text-[14px]">code</span>
+            Repo
+          </a>
+        )}
+        {project.demoUrl && (
+          <a
+            href={project.demoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded text-xs transition-all border border-white/[0.08]"
+          >
+            <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+            Demo
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: New Project Modal
+// ============================================
+
+function NewProjectModal({ onClose, onCreate }: {
+  onClose: () => void
+  onCreate: (project: Omit<PlaygroundProject, 'id' | 'createdAt' | 'updatedAt' | 'tasks'>) => void
+}) {
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [status, setStatus] = useState<'idea' | 'active' | 'completed' | 'archived'>('idea')
+  const [repoUrl, setRepoUrl] = useState('')
+  const [demoUrl, setDemoUrl] = useState('')
+  const [techStack, setTechStack] = useState('')
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    onCreate({
+      name,
+      description: description || null,
+      status,
+      repoUrl: repoUrl || null,
+      demoUrl: demoUrl || null,
+      techStack: techStack || null,
+    })
+    onClose()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+          <h2 className="text-lg font-bold text-white">New Project</h2>
+          <button onClick={onClose} className="p-2 rounded-lg hover:bg-white/10 text-slate-400">
+            <span className="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Description</label>
+            <textarea
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary min-h-[80px]"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Status</label>
+            <select
+              value={status}
+              onChange={e => setStatus(e.target.value as any)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            >
+              {Object.entries(projectStatusLabels).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Repo URL</label>
+            <input
+              type="url"
+              value={repoUrl}
+              onChange={e => setRepoUrl(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Demo URL</label>
+            <input
+              type="url"
+              value={demoUrl}
+              onChange={e => setDemoUrl(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Tech Stack</label>
+            <input
+              type="text"
+              value={techStack}
+              onChange={e => setTechStack(e.target.value)}
+              placeholder="e.g., Next.js, TypeScript, PostgreSQL"
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-sm font-medium transition-all border border-white/[0.08]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-sm font-medium transition-all"
+            >
+              Create
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
+// Component: Tasks Tab
+// ============================================
+
+function TasksTab() {
+  const [tasks, setTasks] = useState<PlaygroundTask[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showNewTask, setShowNewTask] = useState(false)
+  const [filterAgent, setFilterAgent] = useState<string>('')
+
+  const loadTasks = useCallback(() => {
+    setLoading(true)
+    apiFetch<PlaygroundTask[]>('/api/playground/tasks')
+      .then(setTasks)
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    loadTasks()
+  }, [loadTasks])
+
+  const handleCreate = useCallback((taskData: Omit<PlaygroundTask, 'id' | 'createdAt' | 'updatedAt'>) => {
+    apiFetch<PlaygroundTask>('/api/playground/tasks', {
+      method: 'POST',
+      body: JSON.stringify(taskData),
+    })
+      .then(() => loadTasks())
+      .catch(console.error)
+  }, [loadTasks])
+
+  const handleUpdate = useCallback((id: string, updates: Partial<PlaygroundTask>) => {
+    apiFetch<PlaygroundTask>(`/api/playground/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    })
+      .then(() => loadTasks())
+      .catch(console.error)
+  }, [loadTasks])
+
+  const handleDelete = useCallback((id: string) => {
+    if (!confirm('Delete this task?')) return
+    apiFetch(`/api/playground/tasks/${id}`, { method: 'DELETE' })
+      .then(() => loadTasks())
+      .catch(console.error)
+  }, [loadTasks])
+
+  const filteredTasks = filterAgent
+    ? tasks.filter(t => t.agentId === filterAgent)
+    : tasks
+
+  const tasksByStatus = {
+    todo: filteredTasks.filter(t => t.status === 'todo'),
+    in_progress: filteredTasks.filter(t => t.status === 'in_progress'),
+    review: filteredTasks.filter(t => t.status === 'review'),
+    done: filteredTasks.filter(t => t.status === 'done'),
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 gap-2">
+        <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-sm text-slate-500">Loading tasks...</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-slate-400">Filter by agent:</label>
+          <select
+            value={filterAgent}
+            onChange={e => setFilterAgent(e.target.value)}
+            className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+          >
+            <option value="">All</option>
+            <option value="sage">Sage</option>
+            <option value="bolt">Bolt</option>
+            <option value="wren">Wren</option>
+          </select>
+        </div>
+        <button
+          onClick={() => setShowNewTask(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-sm font-medium transition-all"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          New Task
+        </button>
+      </div>
+
+      <div className="flex gap-4 overflow-x-auto pb-4">
+        <KanbanColumn status="todo" tasks={tasksByStatus.todo} onUpdate={handleUpdate} onDelete={handleDelete} />
+        <KanbanColumn status="in_progress" tasks={tasksByStatus.in_progress} onUpdate={handleUpdate} onDelete={handleDelete} />
+        <KanbanColumn status="review" tasks={tasksByStatus.review} onUpdate={handleUpdate} onDelete={handleDelete} />
+        <KanbanColumn status="done" tasks={tasksByStatus.done} onUpdate={handleUpdate} onDelete={handleDelete} />
+      </div>
+
+      {showNewTask && (
+        <NewTaskModal
+          onClose={() => setShowNewTask(false)}
+          onCreate={handleCreate}
+        />
+      )}
+    </div>
+  )
+}
+
+// ============================================
+// Component: Projects Tab
+// ============================================
+
+function ProjectsTab() {
+  const [projects, setProjects] = useState<PlaygroundProject[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showNewProject, setShowNewProject] = useState(false)
+  const [filterStatus, setFilterStatus] = useState<string>('')
+
+  const loadProjects = useCallback(() => {
+    setLoading(true)
+    apiFetch<PlaygroundProject[]>('/api/playground/projects')
+      .then(setProjects)
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    loadProjects()
+  }, [loadProjects])
+
+  const handleCreate = useCallback((projectData: Omit<PlaygroundProject, 'id' | 'createdAt' | 'updatedAt' | 'tasks'>) => {
+    apiFetch<PlaygroundProject>('/api/playground/projects', {
+      method: 'POST',
+      body: JSON.stringify(projectData),
+    })
+      .then(() => loadProjects())
+      .catch(console.error)
+  }, [loadProjects])
+
+  const handleUpdate = useCallback((id: string, updates: Partial<PlaygroundProject>) => {
+    apiFetch<PlaygroundProject>(`/api/playground/projects/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    })
+      .then(() => loadProjects())
+      .catch(console.error)
+  }, [loadProjects])
+
+  const handleDelete = useCallback((id: string) => {
+    if (!confirm('Delete this project?')) return
+    apiFetch(`/api/playground/projects/${id}`, { method: 'DELETE' })
+      .then(() => loadProjects())
+      .catch(console.error)
+  }, [loadProjects])
+
+  const filteredProjects = filterStatus
+    ? projects.filter(p => p.status === filterStatus)
+    : projects
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 gap-2">
+        <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-sm text-slate-500">Loading projects...</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-slate-400">Filter by status:</label>
+          <select
+            value={filterStatus}
+            onChange={e => setFilterStatus(e.target.value)}
+            className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+          >
+            <option value="">All</option>
+            {Object.entries(projectStatusLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
+        <button
+          onClick={() => setShowNewProject(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-sm font-medium transition-all"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          New Project
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredProjects.map(project => (
+          <ProjectCard
+            key={project.id}
+            project={project}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+          />
+        ))}
+        {filteredProjects.length === 0 && (
+          <div className="col-span-full text-center py-12 text-slate-500 text-sm">
+            No projects found
+          </div>
+        )}
+      </div>
+
+      {showNewProject && (
+        <NewProjectModal
+          onClose={() => setShowNewProject(false)}
+          onCreate={handleCreate}
+        />
+      )}
+    </div>
+  )
+}
+
+// ============================================
+// Component: Agents Tab
+// ============================================
+
+function AgentsTab() {
   const [agents, setAgents] = useState<AgentStatus[]>([])
   const [activities, setActivities] = useState<ActivityEntry[]>([])
   const [relayMessages, setRelayMessages] = useState<RelayMessage[]>([])
@@ -776,7 +1447,6 @@ export default function PlaygroundDashboard() {
   const [sitesLoading, setSitesLoading] = useState(true)
   const [selectedAgent, setSelectedAgent] = useState<AgentStatus | null>(null)
 
-  // Load data
   const loadAgents = useCallback(() => {
     apiFetch<AgentStatus[]>('/api/playground/agents')
       .then(setAgents)
@@ -832,29 +1502,7 @@ export default function PlaygroundDashboard() {
   }, [loadSites])
 
   return (
-    <div className="flex flex-col gap-5 max-w-[1400px] mx-auto">
-      {/* Page Header */}
-      <header className="flex flex-wrap justify-between items-center gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-3">
-            <span className="material-symbols-outlined text-primary">groups</span>
-            Agent Playground
-          </h1>
-          <p className="text-sm text-slate-400">
-            Autonomous agent team — Sage, Bolt &amp; Wren
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => { loadAgents(); loadActivities(); loadRelay(); loadSites() }}
-            className="flex items-center gap-2 h-8 px-3 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-xs font-medium transition-all border border-white/[0.08]"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            Refresh
-          </button>
-        </div>
-      </header>
-
+    <div className="space-y-5">
       {/* Team Stats */}
       {!agentsLoading && <TeamStats agents={agents} />}
 
@@ -916,6 +1564,75 @@ export default function PlaygroundDashboard() {
           onClose={() => setSelectedAgent(null)}
         />
       )}
+    </div>
+  )
+}
+
+// ============================================
+// Main Page with Tabs
+// ============================================
+
+export default function PlaygroundDashboard() {
+  const [activeTab, setActiveTab] = useState<TabType>('agents')
+
+  return (
+    <div className="flex flex-col gap-5 max-w-[1400px] mx-auto">
+      {/* Page Header */}
+      <header className="flex flex-wrap justify-between items-center gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-3">
+            <span className="material-symbols-outlined text-primary">groups</span>
+            Agent Playground
+          </h1>
+          <p className="text-sm text-slate-400">
+            Autonomous agent team — Sage, Bolt &amp; Wren
+          </p>
+        </div>
+      </header>
+
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-white/[0.08]">
+        <button
+          onClick={() => setActiveTab('agents')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium transition-all border-b-2',
+            activeTab === 'agents'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-slate-400 hover:text-white'
+          )}
+        >
+          Agents
+        </button>
+        <button
+          onClick={() => setActiveTab('tasks')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium transition-all border-b-2',
+            activeTab === 'tasks'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-slate-400 hover:text-white'
+          )}
+        >
+          Tasks
+        </button>
+        <button
+          onClick={() => setActiveTab('projects')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium transition-all border-b-2',
+            activeTab === 'projects'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-slate-400 hover:text-white'
+          )}
+        >
+          Projects
+        </button>
+      </div>
+
+      {/* Tab Content */}
+      <div className="min-h-[400px]">
+        {activeTab === 'agents' && <AgentsTab />}
+        {activeTab === 'tasks' && <TasksTab />}
+        {activeTab === 'projects' && <ProjectsTab />}
+      </div>
     </div>
   )
 }
