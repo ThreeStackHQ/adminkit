@@ -99,7 +99,7 @@ export function createApp(): express.Application {
   app.use('/api/branches', requireAuth, branchesRouter);
   app.use('/api/releases', requireAuth, releasesRouter);
   app.use('/api/ai', requireAuth, aiModelsRouter);
-  app.use('/api/playground', requireAuth, playgroundRouter);
+  app.use('/api/playground', playgroundRouter); // Public: Agent Playground dashboard
   app.use('/api/email', requireAuth, emailRouter);
   app.use('/api/sms', requireAuth, smsRouter);
   app.use('/api/audit-logs', requireAuth, auditLogsRouter);
