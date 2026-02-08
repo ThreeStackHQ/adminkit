@@ -37,7 +37,7 @@ import { emailRouter } from './routes/email.js';
 import { smsRouter } from './routes/sms.js';
 import { healthRouter } from './routes/health.js';
 import { auditLogsRouter } from './routes/audit-logs.js';
-import { optionalAuth } from './middleware/auth.js';
+import { optionalAuth, requireAuth } from './middleware/auth.js';
 
 export function createApp(): express.Application {
   const app = express();
@@ -63,44 +63,46 @@ export function createApp(): express.Application {
     });
   });
 
-  // API Routes
-  app.use('/api/projects', projectsRouter);
-  app.use('/api/epics', epicsRouter);
-  app.use('/api/tasks', tasksRouter);
+  // Public routes (no auth required — have own auth or are public by design)
+  app.use('/api/auth', authRouter);
   app.use('/api/github', githubRouter);
   app.use('/api/webhooks/moltbot', moltbotWebhooksRouter);
-  app.use('/api/business-units', businessUnitsRouter);
-  app.use('/api/activity', activityRouter);
-  app.use('/api/moltbot', moltbotRouter);
-  app.use('/api/settings', settingsRouter);
-  app.use('/api/stats', statsRouter);
-  app.use('/api/users', usersRouter);
-  app.use('/api/auth', authRouter);
-  app.use('/api/comments', commentsRouter);
-  app.use('/api/credentials', credentialsRouter);
-  app.use('/api/projects/:id/variables', projectVariablesRouter);
-  app.use('/api/platform-link', platformLinksRouter);
-  app.use('/api/quint', quintRouter);
-  app.use('/api/discord', discordRouter);
-  app.use('/api/support-codes', supportCodesRouter);
-  app.use('/api/reports', reportsRouter);
-  app.use('/api/uploads', uploadsRouter);
-  app.use('/api/chat', chatRouter);
   app.use('/api/webhooks', deploysRouter);
-  app.use('/api/messages', messagesRouter);
-  app.use('/api/notifications', notificationsRouter);
-  app.use('/api/reviews', reviewsRouter);
-  app.use('/api/memory', memoryRouter);
-  app.use('/api/meetings', meetingsRouter);
-  app.use('/api', timeEntriesRouter);
-  app.use('/api/branches', branchesRouter);
-  app.use('/api/releases', releasesRouter);
-  app.use('/api/ai', aiModelsRouter);
-  app.use('/api/playground', playgroundRouter);
-  app.use('/api/email', emailRouter);
-  app.use('/api/sms', smsRouter);
+  app.use('/api/quint', quintRouter);      // Has own quintAuth middleware
+  app.use('/api/memory', memoryRouter);    // Has own quintAuth middleware
   app.use('/api/health', healthRouter);
-  app.use('/api/audit-logs', auditLogsRouter);
+  app.use('/api/discord', discordRouter);  // Webhook receiver, has own auth
+
+  // Protected routes (require authenticated user via JWT)
+  app.use('/api/projects', requireAuth, projectsRouter);
+  app.use('/api/epics', requireAuth, epicsRouter);
+  app.use('/api/tasks', requireAuth, tasksRouter);
+  app.use('/api/business-units', requireAuth, businessUnitsRouter);
+  app.use('/api/activity', requireAuth, activityRouter);
+  app.use('/api/moltbot', requireAuth, moltbotRouter);
+  app.use('/api/settings', requireAuth, settingsRouter);
+  app.use('/api/stats', requireAuth, statsRouter);
+  app.use('/api/users', requireAuth, usersRouter);
+  app.use('/api/comments', requireAuth, commentsRouter);
+  app.use('/api/credentials', requireAuth, credentialsRouter);
+  app.use('/api/projects/:id/variables', requireAuth, projectVariablesRouter);
+  app.use('/api/platform-link', requireAuth, platformLinksRouter);
+  app.use('/api/support-codes', requireAuth, supportCodesRouter);
+  app.use('/api/reports', requireAuth, reportsRouter);
+  app.use('/api/uploads', requireAuth, uploadsRouter);
+  app.use('/api/chat', requireAuth, chatRouter);
+  app.use('/api/messages', requireAuth, messagesRouter);
+  app.use('/api/notifications', requireAuth, notificationsRouter);
+  app.use('/api/reviews', requireAuth, reviewsRouter);
+  app.use('/api/meetings', requireAuth, meetingsRouter);
+  app.use('/api', requireAuth, timeEntriesRouter);
+  app.use('/api/branches', requireAuth, branchesRouter);
+  app.use('/api/releases', requireAuth, releasesRouter);
+  app.use('/api/ai', requireAuth, aiModelsRouter);
+  app.use('/api/playground', requireAuth, playgroundRouter);
+  app.use('/api/email', requireAuth, emailRouter);
+  app.use('/api/sms', requireAuth, smsRouter);
+  app.use('/api/audit-logs', requireAuth, auditLogsRouter);
 
   // 404 handler
   app.use((req, res) => {
