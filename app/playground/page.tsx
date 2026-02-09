@@ -72,9 +72,21 @@ interface PlaygroundProject {
   createdAt: string
   updatedAt: string
   tasks?: PlaygroundTask[]
+  docs?: PlaygroundDoc[]
 }
 
-type TabType = 'agents' | 'tasks' | 'projects'
+interface PlaygroundDoc {
+  id: string
+  projectId: string
+  title: string
+  content: string | null
+  docType: 'meeting_notes' | 'research' | 'prd' | 'architecture' | 'other'
+  createdAt: string
+  updatedAt: string
+  project?: PlaygroundProject
+}
+
+type TabType = 'agents' | 'tasks' | 'projects' | 'docs'
 
 // ============================================
 // Constants
@@ -130,6 +142,22 @@ const projectStatusColors: Record<string, string> = {
   active: 'bg-green-500/10 border-green-500/20 text-green-400',
   completed: 'bg-blue-500/10 border-blue-500/20 text-blue-400',
   archived: 'bg-slate-500/10 border-slate-500/20 text-slate-400',
+}
+
+const docTypeLabels: Record<string, string> = {
+  meeting_notes: 'Meeting Notes',
+  research: 'Research',
+  prd: 'PRD',
+  architecture: 'Architecture',
+  other: 'Other',
+}
+
+const docTypeIcons: Record<string, string> = {
+  meeting_notes: 'event_note',
+  research: 'science',
+  prd: 'description',
+  architecture: 'architecture',
+  other: 'article',
 }
 
 // ============================================
@@ -821,25 +849,280 @@ function SitesPanel({
 }
 
 // ============================================
+// Component: Task Detail Panel
+// ============================================
+
+function TaskDetailPanel({
+  taskId,
+  onClose,
+  onUpdate,
+}: {
+  taskId: string
+  onClose: () => void
+  onUpdate: () => void
+}) {
+  const [task, setTask] = useState<PlaygroundTask | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState(false)
+  const [formData, setFormData] = useState<Partial<PlaygroundTask>>({})
+
+  useEffect(() => {
+    apiFetch<PlaygroundTask>(`/api/playground/tasks/${taskId}`)
+      .then(data => {
+        setTask(data)
+        setFormData(data)
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [taskId])
+
+  const handleSave = useCallback(() => {
+    if (!task) return
+    apiFetch(`/api/playground/tasks/${task.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(formData),
+    })
+      .then(() => {
+        setEditing(false)
+        onUpdate()
+        // Refresh task data
+        return apiFetch<PlaygroundTask>(`/api/playground/tasks/${taskId}`)
+      })
+      .then(setTask)
+      .catch(console.error)
+  }, [task, formData, onUpdate, taskId])
+
+  if (loading) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+        <div className="flex flex-col items-center gap-2">
+          <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm text-slate-400">Loading task...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (!task) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+        <div className="text-center text-slate-400">Task not found</div>
+      </div>
+    )
+  }
+
+  const deadlineText = formatDeadline(task.deadline)
+  const isOverdue = task.deadline && new Date(task.deadline) < new Date() && task.status !== 'done'
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      
+      <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <span className="material-symbols-outlined text-primary text-[24px]">task_alt</span>
+            {editing ? (
+              <input
+                type="text"
+                value={formData.title || ''}
+                onChange={e => setFormData({ ...formData, title: e.target.value })}
+                className="flex-1 px-2 py-1 bg-white/5 border border-white/10 rounded text-white text-lg font-bold focus:outline-none focus:border-primary"
+              />
+            ) : (
+              <h2 className="text-lg font-bold text-white truncate">{task.title}</h2>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {editing ? (
+              <>
+                <button
+                  onClick={() => {
+                    setEditing(false)
+                    setFormData(task)
+                  }}
+                  className="px-3 py-1.5 text-sm bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSave}
+                  className="px-3 py-1.5 text-sm bg-primary hover:bg-primary/90 text-white rounded-lg transition-all"
+                >
+                  Save
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setEditing(true)}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+              >
+                <span className="material-symbols-outlined">edit</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+            >
+              <span className="material-symbols-outlined">close</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Status */}
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Status</label>
+            {editing ? (
+              <select
+                value={formData.status || ''}
+                onChange={e => setFormData({ ...formData, status: e.target.value as any })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+              >
+                {Object.entries(taskStatusLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            ) : (
+              <span className={cn('inline-flex px-3 py-1.5 rounded-lg text-sm font-medium border', {
+                'bg-slate-500/10 border-slate-500/20 text-slate-400': task.status === 'todo',
+                'bg-blue-500/10 border-blue-500/20 text-blue-400': task.status === 'in_progress',
+                'bg-amber-500/10 border-amber-500/20 text-amber-400': task.status === 'review',
+                'bg-green-500/10 border-green-500/20 text-green-400': task.status === 'done',
+              })}>
+                {taskStatusLabels[task.status]}
+              </span>
+            )}
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Description</label>
+            {editing ? (
+              <textarea
+                value={formData.description || ''}
+                onChange={e => setFormData({ ...formData, description: e.target.value })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary min-h-[120px]"
+                placeholder="Describe what needs to be done..."
+              />
+            ) : task.description ? (
+              <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">{task.description}</p>
+            ) : (
+              <p className="text-sm text-slate-500 italic">No description</p>
+            )}
+          </div>
+
+          {/* Agent & Deadline */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Assigned Agent</label>
+              {editing ? (
+                <select
+                  value={formData.agentId || ''}
+                  onChange={e => setFormData({ ...formData, agentId: e.target.value })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                >
+                  <option value="">None</option>
+                  <option value="sage">🧠 Sage</option>
+                  <option value="bolt">⚡ Bolt</option>
+                  <option value="wren">🕊️ Wren</option>
+                </select>
+              ) : task.agentId ? (
+                <span className={cn('inline-flex px-3 py-1.5 rounded-lg text-sm font-medium border capitalize', {
+                  'bg-violet-500/10 border-violet-500/20 text-violet-400': task.agentId === 'sage',
+                  'bg-amber-500/10 border-amber-500/20 text-amber-400': task.agentId === 'bolt',
+                  'bg-sky-500/10 border-sky-500/20 text-sky-400': task.agentId === 'wren',
+                  'bg-purple-500/10 border-purple-500/20 text-purple-400': !['sage', 'bolt', 'wren'].includes(task.agentId),
+                })}>
+                  {task.agentId === 'sage' ? '🧠 Sage' : task.agentId === 'bolt' ? '⚡ Bolt' : task.agentId === 'wren' ? '🕊️ Wren' : task.agentId}
+                </span>
+              ) : (
+                <p className="text-sm text-slate-500 italic">Not assigned</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Deadline</label>
+              {editing ? (
+                <input
+                  type="datetime-local"
+                  value={formData.deadline ? new Date(formData.deadline).toISOString().slice(0, 16) : ''}
+                  onChange={e => setFormData({ ...formData, deadline: e.target.value || null })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                />
+              ) : task.deadline ? (
+                <span className={cn('inline-flex px-3 py-1.5 rounded-lg text-sm font-medium border', {
+                  'bg-red-500/10 border-red-500/20 text-red-400': isOverdue,
+                  'bg-blue-500/10 border-blue-500/20 text-blue-400': !isOverdue,
+                })}>
+                  {deadlineText}
+                  {isOverdue && ' (Overdue)'}
+                </span>
+              ) : (
+                <p className="text-sm text-slate-500 italic">No deadline</p>
+              )}
+            </div>
+          </div>
+
+          {/* Project */}
+          {task.project && (
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Project</label>
+              <div className="flex items-center gap-2 px-3 py-2 bg-white/[0.03] rounded-lg">
+                <span className="material-symbols-outlined text-[18px] text-slate-400">folder</span>
+                <span className="text-sm text-slate-300">{task.project.name}</span>
+                <span className={cn('ml-auto px-2 py-0.5 rounded text-xs border', projectStatusColors[task.project.status])}>
+                  {projectStatusLabels[task.project.status]}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Metadata */}
+          <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/[0.08]">
+            <div>
+              <span className="block text-xs text-slate-500 mb-1">Created</span>
+              <span className="text-sm text-slate-300">{new Date(task.createdAt).toLocaleDateString()}</span>
+            </div>
+            <div>
+              <span className="block text-xs text-slate-500 mb-1">Updated</span>
+              <span className="text-sm text-slate-300">{new Date(task.updatedAt).toLocaleDateString()}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
 // Component: Task Card (for Kanban)
 // ============================================
 
-function TaskCard({ task, onUpdate, onDelete }: { 
+function TaskCard({ task, onUpdate, onDelete, onOpenDetail }: { 
   task: PlaygroundTask
   onUpdate: (id: string, updates: Partial<PlaygroundTask>) => void
   onDelete: (id: string) => void
+  onOpenDetail: (id: string) => void
 }) {
   const deadlineText = formatDeadline(task.deadline)
   const isOverdue = task.deadline && new Date(task.deadline) < new Date() && task.status !== 'done'
 
   return (
-    <div className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-3 hover:bg-white/[0.05] hover:border-white/[0.15] transition-all group">
+    <div 
+      className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-3 hover:bg-white/[0.05] hover:border-white/[0.15] transition-all group cursor-pointer"
+      onClick={() => onOpenDetail(task.id)}
+    >
       <div className="flex items-start justify-between gap-2 mb-2">
         <h4 className="text-sm font-semibold text-white flex-1 line-clamp-2">
           {task.title}
         </h4>
         <button
-          onClick={() => onDelete(task.id)}
+          onClick={(e) => {
+            e.stopPropagation()
+            onDelete(task.id)
+          }}
           className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500 hover:text-red-400"
         >
           <span className="material-symbols-outlined text-[16px]">delete</span>
@@ -884,11 +1167,13 @@ function KanbanColumn({
   tasks, 
   onUpdate,
   onDelete,
+  onOpenDetail,
 }: { 
   status: 'todo' | 'in_progress' | 'review' | 'done'
   tasks: PlaygroundTask[]
   onUpdate: (id: string, updates: Partial<PlaygroundTask>) => void
   onDelete: (id: string) => void
+  onOpenDetail: (id: string) => void
 }) {
   return (
     <div className="flex flex-col min-w-[280px]">
@@ -905,6 +1190,7 @@ function KanbanColumn({
             task={task} 
             onUpdate={onUpdate}
             onDelete={onDelete}
+            onOpenDetail={onOpenDetail}
           />
         ))}
         {tasks.length === 0 && (
@@ -1029,22 +1315,298 @@ function NewTaskModal({ onClose, onCreate }: {
 }
 
 // ============================================
+// Component: Project Detail Panel
+// ============================================
+
+function ProjectDetailPanel({
+  projectId,
+  onClose,
+  onUpdate,
+}: {
+  projectId: string
+  onClose: () => void
+  onUpdate: () => void
+}) {
+  const [project, setProject] = useState<PlaygroundProject | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState(false)
+  const [formData, setFormData] = useState<Partial<PlaygroundProject>>({})
+
+  useEffect(() => {
+    apiFetch<PlaygroundProject>(`/api/playground/projects/${projectId}`)
+      .then(data => {
+        setProject(data)
+        setFormData(data)
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }, [projectId])
+
+  const handleSave = useCallback(() => {
+    if (!project) return
+    apiFetch(`/api/playground/projects/${project.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(formData),
+    })
+      .then(() => {
+        setEditing(false)
+        onUpdate()
+        // Refresh project data
+        return apiFetch<PlaygroundProject>(`/api/playground/projects/${projectId}`)
+      })
+      .then(setProject)
+      .catch(console.error)
+  }, [project, formData, onUpdate, projectId])
+
+  if (loading) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+        <div className="flex flex-col items-center gap-2">
+          <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <span className="text-sm text-slate-400">Loading project...</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (!project) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+        <div className="text-center text-slate-400">Project not found</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      
+      <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-t-2xl sm:rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <span className="material-symbols-outlined text-primary text-[24px]">folder</span>
+            {editing ? (
+              <input
+                type="text"
+                value={formData.name || ''}
+                onChange={e => setFormData({ ...formData, name: e.target.value })}
+                className="flex-1 px-2 py-1 bg-white/5 border border-white/10 rounded text-white text-lg font-bold focus:outline-none focus:border-primary"
+              />
+            ) : (
+              <h2 className="text-lg font-bold text-white truncate">{project.name}</h2>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {editing ? (
+              <>
+                <button
+                  onClick={() => {
+                    setEditing(false)
+                    setFormData(project)
+                  }}
+                  className="px-3 py-1.5 text-sm bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSave}
+                  className="px-3 py-1.5 text-sm bg-primary hover:bg-primary/90 text-white rounded-lg transition-all"
+                >
+                  Save
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setEditing(true)}
+                className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+              >
+                <span className="material-symbols-outlined">edit</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+            >
+              <span className="material-symbols-outlined">close</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {/* Status */}
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Status</label>
+            {editing ? (
+              <select
+                value={formData.status || ''}
+                onChange={e => setFormData({ ...formData, status: e.target.value as any })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+              >
+                {Object.entries(projectStatusLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            ) : (
+              <span className={cn('inline-flex px-3 py-1.5 rounded-lg text-sm font-medium border', projectStatusColors[project.status])}>
+                {projectStatusLabels[project.status]}
+              </span>
+            )}
+          </div>
+
+          {/* Description */}
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Description</label>
+            {editing ? (
+              <textarea
+                value={formData.description || ''}
+                onChange={e => setFormData({ ...formData, description: e.target.value })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary min-h-[120px]"
+                placeholder="Describe the project, target audience, what problem it solves, and why you're building it..."
+              />
+            ) : project.description ? (
+              <div className={cn('text-sm text-slate-300 leading-relaxed whitespace-pre-wrap', markdownClasses)}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{project.description}</ReactMarkdown>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500 italic">No description</p>
+            )}
+          </div>
+
+          {/* Tech Stack */}
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Tech Stack</label>
+            {editing ? (
+              <input
+                type="text"
+                value={formData.techStack || ''}
+                onChange={e => setFormData({ ...formData, techStack: e.target.value })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                placeholder="e.g., Next.js, TypeScript, PostgreSQL, Tailwind"
+              />
+            ) : project.techStack ? (
+              <p className="text-sm text-slate-300">{project.techStack}</p>
+            ) : (
+              <p className="text-sm text-slate-500 italic">No tech stack specified</p>
+            )}
+          </div>
+
+          {/* Links */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Repository URL</label>
+              {editing ? (
+                <input
+                  type="url"
+                  value={formData.repoUrl || ''}
+                  onChange={e => setFormData({ ...formData, repoUrl: e.target.value })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                  placeholder="https://github.com/..."
+                />
+              ) : project.repoUrl ? (
+                <a
+                  href={project.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-sm text-blue-400 hover:text-blue-300 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">code</span>
+                  <span className="truncate">{project.repoUrl}</span>
+                </a>
+              ) : (
+                <p className="text-sm text-slate-500 italic">No repository</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Demo URL</label>
+              {editing ? (
+                <input
+                  type="url"
+                  value={formData.demoUrl || ''}
+                  onChange={e => setFormData({ ...formData, demoUrl: e.target.value })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                  placeholder="https://..."
+                />
+              ) : project.demoUrl ? (
+                <a
+                  href={project.demoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-sm text-blue-400 hover:text-blue-300 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  <span className="truncate">{project.demoUrl}</span>
+                </a>
+              ) : (
+                <p className="text-sm text-slate-500 italic">No demo</p>
+              )}
+            </div>
+          </div>
+
+          {/* Tasks */}
+          {project.tasks && project.tasks.length > 0 && (
+            <div>
+              <label className="block text-sm font-medium text-slate-400 mb-2">Tasks ({project.tasks.length})</label>
+              <div className="space-y-2">
+                {project.tasks.map(task => (
+                  <div key={task.id} className="flex items-center gap-2 px-3 py-2 bg-white/[0.03] rounded-lg text-sm">
+                    <span className={cn('px-1.5 py-0.5 rounded text-xs border', {
+                      'bg-slate-500/10 border-slate-500/20 text-slate-400': task.status === 'todo',
+                      'bg-blue-500/10 border-blue-500/20 text-blue-400': task.status === 'in_progress',
+                      'bg-amber-500/10 border-amber-500/20 text-amber-400': task.status === 'review',
+                      'bg-green-500/10 border-green-500/20 text-green-400': task.status === 'done',
+                    })}>
+                      {taskStatusLabels[task.status]}
+                    </span>
+                    <span className="flex-1 text-slate-300 truncate">{task.title}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Metadata */}
+          <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/[0.08]">
+            <div>
+              <span className="block text-xs text-slate-500 mb-1">Created</span>
+              <span className="text-sm text-slate-300">{new Date(project.createdAt).toLocaleDateString()}</span>
+            </div>
+            <div>
+              <span className="block text-xs text-slate-500 mb-1">Updated</span>
+              <span className="text-sm text-slate-300">{new Date(project.updatedAt).toLocaleDateString()}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ============================================
 // Component: Project Card
 // ============================================
 
-function ProjectCard({ project, onUpdate, onDelete }: {
+function ProjectCard({ project, onUpdate, onDelete, onOpenDetail }: {
   project: PlaygroundProject
   onUpdate: (id: string, updates: Partial<PlaygroundProject>) => void
   onDelete: (id: string) => void
+  onOpenDetail: (id: string) => void
 }) {
   const taskCount = project.tasks?.length || 0
 
   return (
-    <div className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 hover:border-white/[0.15] transition-all group">
+    <div 
+      className="bg-[#141414] border border-white/[0.08] rounded-xl p-4 hover:border-white/[0.15] transition-all group cursor-pointer"
+      onClick={() => onOpenDetail(project.id)}
+    >
       <div className="flex items-start justify-between gap-2 mb-3">
         <h3 className="text-base font-bold text-white flex-1">{project.name}</h3>
         <button
-          onClick={() => onDelete(project.id)}
+          onClick={(e) => {
+            e.stopPropagation()
+            onDelete(project.id)
+          }}
           className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500 hover:text-red-400"
         >
           <span className="material-symbols-outlined text-[18px]">delete</span>
@@ -1078,6 +1640,7 @@ function ProjectCard({ project, onUpdate, onDelete }: {
             href={project.repoUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
             className="flex items-center gap-1 px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded text-xs transition-all border border-white/[0.08]"
           >
             <span className="material-symbols-outlined text-[14px]">code</span>
@@ -1089,6 +1652,7 @@ function ProjectCard({ project, onUpdate, onDelete }: {
             href={project.demoUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
             className="flex items-center gap-1 px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded text-xs transition-all border border-white/[0.08]"
           >
             <span className="material-symbols-outlined text-[14px]">open_in_new</span>
@@ -1106,7 +1670,7 @@ function ProjectCard({ project, onUpdate, onDelete }: {
 
 function NewProjectModal({ onClose, onCreate }: {
   onClose: () => void
-  onCreate: (project: Omit<PlaygroundProject, 'id' | 'createdAt' | 'updatedAt' | 'tasks'>) => void
+  onCreate: (project: Omit<PlaygroundProject, 'id' | 'createdAt' | 'updatedAt' | 'tasks' | 'docs'>) => void
 }) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -1227,6 +1791,7 @@ function TasksTab() {
   const [loading, setLoading] = useState(true)
   const [showNewTask, setShowNewTask] = useState(false)
   const [filterAgent, setFilterAgent] = useState<string>('')
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
   const loadTasks = useCallback(() => {
     setLoading(true)
@@ -1311,16 +1876,24 @@ function TasksTab() {
       </div>
 
       <div className="flex gap-4 overflow-x-auto pb-4">
-        <KanbanColumn status="todo" tasks={tasksByStatus.todo} onUpdate={handleUpdate} onDelete={handleDelete} />
-        <KanbanColumn status="in_progress" tasks={tasksByStatus.in_progress} onUpdate={handleUpdate} onDelete={handleDelete} />
-        <KanbanColumn status="review" tasks={tasksByStatus.review} onUpdate={handleUpdate} onDelete={handleDelete} />
-        <KanbanColumn status="done" tasks={tasksByStatus.done} onUpdate={handleUpdate} onDelete={handleDelete} />
+        <KanbanColumn status="todo" tasks={tasksByStatus.todo} onUpdate={handleUpdate} onDelete={handleDelete} onOpenDetail={setSelectedTaskId} />
+        <KanbanColumn status="in_progress" tasks={tasksByStatus.in_progress} onUpdate={handleUpdate} onDelete={handleDelete} onOpenDetail={setSelectedTaskId} />
+        <KanbanColumn status="review" tasks={tasksByStatus.review} onUpdate={handleUpdate} onDelete={handleDelete} onOpenDetail={setSelectedTaskId} />
+        <KanbanColumn status="done" tasks={tasksByStatus.done} onUpdate={handleUpdate} onDelete={handleDelete} onOpenDetail={setSelectedTaskId} />
       </div>
 
       {showNewTask && (
         <NewTaskModal
           onClose={() => setShowNewTask(false)}
           onCreate={handleCreate}
+        />
+      )}
+
+      {selectedTaskId && (
+        <TaskDetailPanel
+          taskId={selectedTaskId}
+          onClose={() => setSelectedTaskId(null)}
+          onUpdate={loadTasks}
         />
       )}
     </div>
@@ -1336,6 +1909,7 @@ function ProjectsTab() {
   const [loading, setLoading] = useState(true)
   const [showNewProject, setShowNewProject] = useState(false)
   const [filterStatus, setFilterStatus] = useState<string>('')
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
 
   const loadProjects = useCallback(() => {
     setLoading(true)
@@ -1349,7 +1923,7 @@ function ProjectsTab() {
     loadProjects()
   }, [loadProjects])
 
-  const handleCreate = useCallback((projectData: Omit<PlaygroundProject, 'id' | 'createdAt' | 'updatedAt' | 'tasks'>) => {
+  const handleCreate = useCallback((projectData: Omit<PlaygroundProject, 'id' | 'createdAt' | 'updatedAt' | 'tasks' | 'docs'>) => {
     apiFetch<PlaygroundProject>('/api/playground/projects', {
       method: 'POST',
       body: JSON.stringify(projectData),
@@ -1419,6 +1993,7 @@ function ProjectsTab() {
             project={project}
             onUpdate={handleUpdate}
             onDelete={handleDelete}
+            onOpenDetail={setSelectedProjectId}
           />
         ))}
         {filteredProjects.length === 0 && (
@@ -1433,6 +2008,359 @@ function ProjectsTab() {
           onClose={() => setShowNewProject(false)}
           onCreate={handleCreate}
         />
+      )}
+
+      {selectedProjectId && (
+        <ProjectDetailPanel
+          projectId={selectedProjectId}
+          onClose={() => setSelectedProjectId(null)}
+          onUpdate={loadProjects}
+        />
+      )}
+    </div>
+  )
+}
+
+// ============================================
+// Component: Docs Tab
+// ============================================
+
+function DocsTab() {
+  const [projects, setProjects] = useState<PlaygroundProject[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedDoc, setSelectedDoc] = useState<PlaygroundDoc | null>(null)
+  const [editingDoc, setEditingDoc] = useState(false)
+  const [showNewDoc, setShowNewDoc] = useState<string | null>(null) // projectId
+  const [docFormData, setDocFormData] = useState<Partial<PlaygroundDoc>>({})
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const loadData = () => {
+    setLoading(true)
+    apiFetch<PlaygroundProject[]>('/api/playground/projects')
+      .then(async (projectsData) => {
+        // Load docs for each project
+        const projectsWithDocs = await Promise.all(
+          projectsData.map(async (project) => {
+            try {
+              const docs = await apiFetch<PlaygroundDoc[]>(`/api/playground/projects/${project.id}/docs`)
+              return { ...project, docs }
+            } catch {
+              return { ...project, docs: [] }
+            }
+          })
+        )
+        setProjects(projectsWithDocs)
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false))
+  }
+
+  const handleCreateDoc = (projectId: string, docData: Omit<PlaygroundDoc, 'id' | 'projectId' | 'createdAt' | 'updatedAt'>) => {
+    apiFetch(`/api/playground/projects/${projectId}/docs`, {
+      method: 'POST',
+      body: JSON.stringify(docData),
+    })
+      .then(() => {
+        loadData()
+        setShowNewDoc(null)
+      })
+      .catch(console.error)
+  }
+
+  const handleUpdateDoc = (docId: string, updates: Partial<PlaygroundDoc>) => {
+    apiFetch(`/api/playground/docs/${docId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    })
+      .then(() => {
+        loadData()
+        setEditingDoc(false)
+        if (selectedDoc) {
+          return apiFetch<PlaygroundDoc>(`/api/playground/docs/${docId}`)
+        }
+      })
+      .then((doc) => {
+        if (doc) setSelectedDoc(doc)
+      })
+      .catch(console.error)
+  }
+
+  const handleDeleteDoc = (docId: string) => {
+    if (!confirm('Delete this document?')) return
+    apiFetch(`/api/playground/docs/${docId}`, { method: 'DELETE' })
+      .then(() => {
+        loadData()
+        if (selectedDoc?.id === docId) {
+          setSelectedDoc(null)
+        }
+      })
+      .catch(console.error)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 gap-2">
+        <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-sm text-slate-500">Loading docs...</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {projects.map(project => {
+        const docs = project.docs || []
+        return (
+          <div key={project.id} className="bg-[#141414] border border-white/[0.08] rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-white/[0.08] flex items-center gap-3">
+              <span className="material-symbols-outlined text-primary text-[20px]">folder</span>
+              <h3 className="text-sm font-semibold text-white flex-1">{project.name}</h3>
+              <span className={cn('px-2 py-0.5 rounded text-xs font-medium border', projectStatusColors[project.status])}>
+                {projectStatusLabels[project.status]}
+              </span>
+              <button
+                onClick={() => setShowNewDoc(project.id)}
+                className="flex items-center gap-1 px-2 py-1 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded text-xs transition-all border border-white/[0.08]"
+              >
+                <span className="material-symbols-outlined text-[14px]">add</span>
+                New Doc
+              </button>
+            </div>
+            <div className="p-4">
+              {docs.length === 0 ? (
+                <div className="text-center py-6 text-slate-500 text-sm">
+                  No documentation yet
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {docs.map(doc => (
+                    <div
+                      key={doc.id}
+                      onClick={() => {
+                        setSelectedDoc(doc)
+                        setDocFormData(doc)
+                      }}
+                      className="bg-white/[0.03] border border-white/[0.08] rounded-lg p-3 hover:bg-white/[0.05] hover:border-white/[0.15] transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-start gap-2 mb-2">
+                        <span className="material-symbols-outlined text-[18px] text-slate-400 mt-0.5">
+                          {docTypeIcons[doc.docType]}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <h4 className="text-sm font-semibold text-white truncate">{doc.title}</h4>
+                          <span className="text-xs text-slate-500">{docTypeLabels[doc.docType]}</span>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDeleteDoc(doc.id)
+                          }}
+                          className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500 hover:text-red-400"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
+                      </div>
+                      {doc.content && (
+                        <p className="text-xs text-slate-400 line-clamp-2">{doc.content.substring(0, 100)}</p>
+                      )}
+                      <span className="text-[10px] text-slate-600 mt-2 block">
+                        {new Date(doc.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })}
+
+      {projects.length === 0 && (
+        <div className="text-center py-12 text-slate-500 text-sm">
+          No projects found. Create a project first to add documentation.
+        </div>
+      )}
+
+      {/* Doc Detail Modal */}
+      {selectedDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setSelectedDoc(null)} />
+          <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <span className="material-symbols-outlined text-primary text-[24px]">
+                  {docTypeIcons[selectedDoc.docType]}
+                </span>
+                {editingDoc ? (
+                  <input
+                    type="text"
+                    value={docFormData.title || ''}
+                    onChange={e => setDocFormData({ ...docFormData, title: e.target.value })}
+                    className="flex-1 px-2 py-1 bg-white/5 border border-white/10 rounded text-white text-lg font-bold focus:outline-none focus:border-primary"
+                  />
+                ) : (
+                  <h2 className="text-lg font-bold text-white truncate">{selectedDoc.title}</h2>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {editingDoc ? (
+                  <>
+                    <button
+                      onClick={() => {
+                        setEditingDoc(false)
+                        setDocFormData(selectedDoc)
+                      }}
+                      className="px-3 py-1.5 text-sm bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => handleUpdateDoc(selectedDoc.id, docFormData)}
+                      className="px-3 py-1.5 text-sm bg-primary hover:bg-primary/90 text-white rounded-lg transition-all"
+                    >
+                      Save
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => setEditingDoc(true)}
+                    className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                  >
+                    <span className="material-symbols-outlined">edit</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setSelectedDoc(null)}
+                  className="p-2 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                >
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">Type</label>
+                {editingDoc ? (
+                  <select
+                    value={docFormData.docType || ''}
+                    onChange={e => setDocFormData({ ...docFormData, docType: e.target.value as any })}
+                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                  >
+                    {Object.entries(docTypeLabels).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="inline-flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg text-sm text-slate-300">
+                    <span className="material-symbols-outlined text-[16px]">{docTypeIcons[selectedDoc.docType]}</span>
+                    {docTypeLabels[selectedDoc.docType]}
+                  </span>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-400 mb-2">Content</label>
+                {editingDoc ? (
+                  <textarea
+                    value={docFormData.content || ''}
+                    onChange={e => setDocFormData({ ...docFormData, content: e.target.value })}
+                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary min-h-[300px] font-mono"
+                    placeholder="Write your documentation in markdown..."
+                  />
+                ) : selectedDoc.content ? (
+                  <div className={cn('text-sm text-slate-300 leading-relaxed', markdownClasses)}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{selectedDoc.content}</ReactMarkdown>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500 italic">No content</p>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/[0.08]">
+                <div>
+                  <span className="block text-xs text-slate-500 mb-1">Created</span>
+                  <span className="text-sm text-slate-300">{new Date(selectedDoc.createdAt).toLocaleDateString()}</span>
+                </div>
+                <div>
+                  <span className="block text-xs text-slate-500 mb-1">Updated</span>
+                  <span className="text-sm text-slate-300">{new Date(selectedDoc.updatedAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Doc Modal */}
+      {showNewDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowNewDoc(null)} />
+          <div className="relative bg-[#1a1a1a] border border-white/[0.1] rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+              <h2 className="text-lg font-bold text-white">New Document</h2>
+              <button onClick={() => setShowNewDoc(null)} className="p-2 rounded-lg hover:bg-white/10 text-slate-400">
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleCreateDoc(showNewDoc, docFormData as Omit<PlaygroundDoc, 'id' | 'projectId' | 'createdAt' | 'updatedAt'>)
+              }}
+              className="p-6 space-y-4"
+            >
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1">Title</label>
+                <input
+                  type="text"
+                  value={docFormData.title || ''}
+                  onChange={e => setDocFormData({ ...docFormData, title: e.target.value })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1">Type</label>
+                <select
+                  value={docFormData.docType || 'other'}
+                  onChange={e => setDocFormData({ ...docFormData, docType: e.target.value as any })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                >
+                  {Object.entries(docTypeLabels).map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-300 mb-1">Content (Markdown)</label>
+                <textarea
+                  value={docFormData.content || ''}
+                  onChange={e => setDocFormData({ ...docFormData, content: e.target.value })}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary min-h-[200px] font-mono"
+                  placeholder="# Document Title
+
+Write your content here..."
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNewDoc(null)}
+                  className="flex-1 px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-sm font-medium transition-all border border-white/[0.08]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg text-sm font-medium transition-all"
+                >
+                  Create
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )
@@ -1631,6 +2559,17 @@ export default function PlaygroundDashboard() {
         >
           Projects
         </button>
+        <button
+          onClick={() => setActiveTab('docs')}
+          className={cn(
+            'px-4 py-2 text-sm font-medium transition-all border-b-2',
+            activeTab === 'docs'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-slate-400 hover:text-white'
+          )}
+        >
+          Docs
+        </button>
       </div>
 
       {/* Tab Content */}
@@ -1638,6 +2577,7 @@ export default function PlaygroundDashboard() {
         {activeTab === 'agents' && <AgentsTab />}
         {activeTab === 'tasks' && <TasksTab />}
         {activeTab === 'projects' && <ProjectsTab />}
+        {activeTab === 'docs' && <DocsTab />}
       </div>
     </div>
   )

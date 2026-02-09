@@ -1094,8 +1094,41 @@ export const playgroundTasksRelations = relations(playgroundTasks, ({ one }) => 
   }),
 }))
 
-export const playgroundProjectsRelations = relations(playgroundProjects, ({ many }) => ({
+// ============================================
+// Table: playground_docs (CV-T154)
+// ============================================
+export const playgroundDocTypeEnum = pgEnum('playground_doc_type', [
+  'meeting_notes',
+  'research',
+  'prd',
+  'architecture',
+  'other',
+])
+
+export const playgroundDocs = pgTable('playground_docs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .references(() => playgroundProjects.id, { onDelete: 'cascade' })
+    .notNull(),
+  title: varchar('title', { length: 500 }).notNull(),
+  content: text('content'),
+  docType: playgroundDocTypeEnum('doc_type').default('other').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+// Relations
+export const playgroundDocsRelations = relations(playgroundDocs, ({ one }) => ({
+  project: one(playgroundProjects, {
+    fields: [playgroundDocs.projectId],
+    references: [playgroundProjects.id],
+  }),
+}))
+
+// Update playground projects relations to include docs
+export const playgroundProjectsRelationsUpdated = relations(playgroundProjects, ({ many }) => ({
   tasks: many(playgroundTasks),
+  docs: many(playgroundDocs),
 }))
 
 // Type exports
@@ -1103,3 +1136,5 @@ export type PlaygroundTask = typeof playgroundTasks.$inferSelect
 export type NewPlaygroundTask = typeof playgroundTasks.$inferInsert
 export type PlaygroundProject = typeof playgroundProjects.$inferSelect
 export type NewPlaygroundProject = typeof playgroundProjects.$inferInsert
+export type PlaygroundDoc = typeof playgroundDocs.$inferSelect
+export type NewPlaygroundDoc = typeof playgroundDocs.$inferInsert

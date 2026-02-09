@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import fs from 'fs/promises'
 import path from 'path'
-import { db, playgroundTasks, playgroundProjects } from '../db/index.js'
+import { db, playgroundTasks, playgroundProjects, playgroundDocs } from '../db/index.js'
 import { eq, and } from 'drizzle-orm'
 import { z } from 'zod'
 
@@ -685,6 +685,19 @@ const updatePlaygroundProjectSchema = z.object({
   techStack: z.string().nullable().optional(),
 })
 
+// Validation Schemas for Docs (CV-T154)
+const createPlaygroundDocSchema = z.object({
+  title: z.string().min(1).max(500),
+  content: z.string().optional(),
+  docType: z.enum(['meeting_notes', 'research', 'prd', 'architecture', 'other']).optional(),
+})
+
+const updatePlaygroundDocSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  content: z.string().nullable().optional(),
+  docType: z.enum(['meeting_notes', 'research', 'prd', 'architecture', 'other']).optional(),
+})
+
 // ============================================
 // Playground Task Routes (CV-T153)
 // ============================================
@@ -717,6 +730,29 @@ playgroundRouter.get('/tasks', async (req, res) => {
   } catch (error) {
     console.error('Error fetching playground tasks:', error)
     res.status(500).json({ error: 'Failed to fetch playground tasks' })
+  }
+})
+
+// GET /api/playground/tasks/:id — Get single task with project
+playgroundRouter.get('/tasks/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const task = await db.query.playgroundTasks.findFirst({
+      where: eq(playgroundTasks.id, id),
+      with: {
+        project: true,
+      },
+    })
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' })
+    }
+
+    res.json(task)
+  } catch (error) {
+    console.error('Error fetching playground task:', error)
+    res.status(500).json({ error: 'Failed to fetch playground task' })
   }
 })
 
@@ -822,6 +858,30 @@ playgroundRouter.get('/projects', async (req, res) => {
   }
 })
 
+// GET /api/playground/projects/:id — Get single project with tasks and docs
+playgroundRouter.get('/projects/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const project = await db.query.playgroundProjects.findFirst({
+      where: eq(playgroundProjects.id, id),
+      with: {
+        tasks: true,
+        docs: true,
+      },
+    })
+
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found' })
+    }
+
+    res.json(project)
+  } catch (error) {
+    console.error('Error fetching playground project:', error)
+    res.status(500).json({ error: 'Failed to fetch playground project' })
+  }
+})
+
 // POST /api/playground/projects — Create new project
 playgroundRouter.post('/projects', async (req, res) => {
   try {
@@ -868,6 +928,124 @@ playgroundRouter.patch('/projects/:id', async (req, res) => {
     }
     console.error('Error updating playground project:', error)
     res.status(500).json({ error: 'Failed to update playground project' })
+  }
+})
+
+// ============================================
+// Playground Docs Routes (CV-T154)
+// ============================================
+
+// GET /api/playground/projects/:id/docs — List docs for a project
+playgroundRouter.get('/projects/:id/docs', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const docs = await db.query.playgroundDocs.findMany({
+      where: eq(playgroundDocs.projectId, id),
+      orderBy: (docs, { desc }) => [desc(docs.createdAt)],
+    })
+
+    res.json(docs)
+  } catch (error) {
+    console.error('Error fetching playground docs:', error)
+    res.status(500).json({ error: 'Failed to fetch playground docs' })
+  }
+})
+
+// POST /api/playground/projects/:id/docs — Create new doc
+playgroundRouter.post('/projects/:id/docs', async (req, res) => {
+  try {
+    const { id } = req.params
+    const data = createPlaygroundDocSchema.parse(req.body)
+
+    const newDoc = await db
+      .insert(playgroundDocs)
+      .values({
+        projectId: id,
+        ...data,
+      })
+      .returning()
+
+    res.status(201).json(newDoc[0])
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Validation failed', details: error.errors })
+    }
+    console.error('Error creating playground doc:', error)
+    res.status(500).json({ error: 'Failed to create playground doc' })
+  }
+})
+
+// GET /api/playground/docs/:id — Get single doc
+playgroundRouter.get('/docs/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const doc = await db.query.playgroundDocs.findFirst({
+      where: eq(playgroundDocs.id, id),
+      with: {
+        project: true,
+      },
+    })
+
+    if (!doc) {
+      return res.status(404).json({ error: 'Doc not found' })
+    }
+
+    res.json(doc)
+  } catch (error) {
+    console.error('Error fetching playground doc:', error)
+    res.status(500).json({ error: 'Failed to fetch playground doc' })
+  }
+})
+
+// PATCH /api/playground/docs/:id — Update doc
+playgroundRouter.patch('/docs/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+    const data = updatePlaygroundDocSchema.parse(req.body)
+
+    const updated = await db
+      .update(playgroundDocs)
+      .set({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .where(eq(playgroundDocs.id, id))
+      .returning()
+
+    if (updated.length === 0) {
+      return res.status(404).json({ error: 'Doc not found' })
+    }
+
+    res.json(updated[0])
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ error: 'Validation failed', details: error.errors })
+    }
+    console.error('Error updating playground doc:', error)
+    res.status(500).json({ error: 'Failed to update playground doc' })
+  }
+})
+
+// DELETE /api/playground/docs/:id — Delete doc
+playgroundRouter.delete('/docs/:id', async (req, res) => {
+  try {
+    const { id } = req.params
+
+    const deleted = await db
+      .delete(playgroundDocs)
+      .where(eq(playgroundDocs.id, id))
+      .returning()
+
+    if (deleted.length === 0) {
+      return res.status(404).json({ error: 'Doc not found' })
+    }
+
+    res.status(204).send()
+  } catch (error) {
+    console.error('Error deleting playground doc:', error)
+    res.status(500).json({ error: 'Failed to delete playground doc' })
   }
 })
 
