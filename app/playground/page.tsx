@@ -1788,9 +1788,11 @@ function NewProjectModal({ onClose, onCreate }: {
 
 function TasksTab() {
   const [tasks, setTasks] = useState<PlaygroundTask[]>([])
+  const [projects, setProjects] = useState<PlaygroundProject[]>([])
   const [loading, setLoading] = useState(true)
   const [showNewTask, setShowNewTask] = useState(false)
   const [filterAgent, setFilterAgent] = useState<string>('')
+  const [filterProject, setFilterProject] = useState<string>('')
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
   const loadTasks = useCallback(() => {
@@ -1801,9 +1803,16 @@ function TasksTab() {
       .finally(() => setLoading(false))
   }, [])
 
+  const loadProjects = useCallback(() => {
+    apiFetch<PlaygroundProject[]>('/api/playground/projects')
+      .then(setProjects)
+      .catch(console.error)
+  }, [])
+
   useEffect(() => {
     loadTasks()
-  }, [loadTasks])
+    loadProjects()
+  }, [loadTasks, loadProjects])
 
   const handleCreate = useCallback((taskData: Omit<PlaygroundTask, 'id' | 'createdAt' | 'updatedAt'>) => {
     apiFetch<PlaygroundTask>('/api/playground/tasks', {
@@ -1830,9 +1839,11 @@ function TasksTab() {
       .catch(console.error)
   }, [loadTasks])
 
-  const filteredTasks = filterAgent
-    ? tasks.filter(t => t.agentId === filterAgent)
-    : tasks
+  const filteredTasks = tasks.filter(t => {
+    if (filterAgent && t.agentId !== filterAgent) return false
+    if (filterProject && t.projectId !== filterProject) return false
+    return true
+  })
 
   const tasksByStatus = {
     todo: filteredTasks.filter(t => t.status === 'todo'),
@@ -1853,18 +1864,33 @@ function TasksTab() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-slate-400">Filter by agent:</label>
-          <select
-            value={filterAgent}
-            onChange={e => setFilterAgent(e.target.value)}
-            className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
-          >
-            <option value="">All</option>
-            <option value="sage">Sage</option>
-            <option value="bolt">Bolt</option>
-            <option value="wren">Wren</option>
-          </select>
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-slate-400">Project:</label>
+            <select
+              value={filterProject}
+              onChange={e => setFilterProject(e.target.value)}
+              className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            >
+              <option value="">All Projects</option>
+              {projects.map(p => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-slate-400">Agent:</label>
+            <select
+              value={filterAgent}
+              onChange={e => setFilterAgent(e.target.value)}
+              className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            >
+              <option value="">All</option>
+              <option value="sage">Sage</option>
+              <option value="bolt">Bolt</option>
+              <option value="wren">Wren</option>
+            </select>
+          </div>
         </div>
         <button
           onClick={() => setShowNewTask(true)}
