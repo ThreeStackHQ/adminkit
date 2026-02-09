@@ -852,8 +852,14 @@ function TaskCard({ task, onUpdate, onDelete }: {
 
       <div className="flex items-center gap-2 flex-wrap text-xs">
         {task.agentId && (
-          <span className="bg-purple-500/10 border border-purple-500/20 text-purple-400 px-1.5 py-0.5 rounded capitalize">
-            {task.agentId}
+          <span className={cn(
+            'px-1.5 py-0.5 rounded capitalize border',
+            task.agentId === 'sage' && 'bg-violet-500/10 border-violet-500/20 text-violet-400',
+            task.agentId === 'bolt' && 'bg-amber-500/10 border-amber-500/20 text-amber-400',
+            task.agentId === 'wren' && 'bg-sky-500/10 border-sky-500/20 text-sky-400',
+            !['sage', 'bolt', 'wren'].includes(task.agentId) && 'bg-purple-500/10 border-purple-500/20 text-purple-400'
+          )}>
+            {task.agentId === 'sage' ? '🧠 Sage' : task.agentId === 'bolt' ? '⚡ Bolt' : task.agentId === 'wren' ? '🕊️ Wren' : task.agentId}
           </span>
         )}
         {task.deadline && (
