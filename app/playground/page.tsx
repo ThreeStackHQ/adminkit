@@ -68,6 +68,7 @@ interface PlaygroundProject {
   status: 'idea' | 'active' | 'completed' | 'archived'
   repoUrl: string | null
   demoUrl: string | null
+  previewUrl: string | null
   techStack: string | null
   createdAt: string
   updatedAt: string
@@ -1544,6 +1545,32 @@ function ProjectDetailPanel({
             </div>
           </div>
 
+          {/* Preview URL */}
+          <div>
+            <label className="block text-sm font-medium text-slate-400 mb-2">Preview URL</label>
+            {editing ? (
+              <input
+                type="url"
+                value={formData.previewUrl || ''}
+                onChange={e => setFormData({ ...formData, previewUrl: e.target.value })}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+                placeholder="https://my-project-dev.codevier.com"
+              />
+            ) : project.previewUrl ? (
+              <a
+                href={project.previewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 rounded-lg text-sm font-medium transition-all border border-emerald-500/20"
+              >
+                <span className="material-symbols-outlined text-[16px]">launch</span>
+                Open Preview
+              </a>
+            ) : (
+              <p className="text-sm text-slate-500 italic">No preview URL</p>
+            )}
+          </div>
+
           {/* Tasks */}
           {project.tasks && project.tasks.length > 0 && (
             <div>
@@ -1659,6 +1686,18 @@ function ProjectCard({ project, onUpdate, onDelete, onOpenDetail }: {
             Demo
           </a>
         )}
+        {project.previewUrl && (
+          <a
+            href={project.previewUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-1 px-2 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 rounded text-xs transition-all border border-emerald-500/20"
+          >
+            <span className="material-symbols-outlined text-[14px]">launch</span>
+            Preview
+          </a>
+        )}
       </div>
     </div>
   )
@@ -1677,6 +1716,7 @@ function NewProjectModal({ onClose, onCreate }: {
   const [status, setStatus] = useState<'idea' | 'active' | 'completed' | 'archived'>('idea')
   const [repoUrl, setRepoUrl] = useState('')
   const [demoUrl, setDemoUrl] = useState('')
+  const [previewUrl, setPreviewUrl] = useState('')
   const [techStack, setTechStack] = useState('')
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1687,6 +1727,7 @@ function NewProjectModal({ onClose, onCreate }: {
       status,
       repoUrl: repoUrl || null,
       demoUrl: demoUrl || null,
+      previewUrl: previewUrl || null,
       techStack: techStack || null,
     })
     onClose()
@@ -1748,6 +1789,16 @@ function NewProjectModal({ onClose, onCreate }: {
               type="url"
               value={demoUrl}
               onChange={e => setDemoUrl(e.target.value)}
+              className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-1">Preview URL</label>
+            <input
+              type="url"
+              value={previewUrl}
+              onChange={e => setPreviewUrl(e.target.value)}
+              placeholder="Auto-generated if empty"
               className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-primary"
             />
           </div>

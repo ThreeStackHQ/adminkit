@@ -1,0 +1,1 @@
+ALTER TABLE "playground_projects" ADD COLUMN "preview_url" varchar(500);

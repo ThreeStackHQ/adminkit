@@ -673,6 +673,7 @@ const createPlaygroundProjectSchema = z.object({
   status: z.enum(['idea', 'active', 'completed', 'archived']).optional(),
   repoUrl: z.string().max(500).optional(),
   demoUrl: z.string().max(500).optional(),
+  previewUrl: z.string().max(500).optional(),
   techStack: z.string().optional(),
 })
 
@@ -682,6 +683,7 @@ const updatePlaygroundProjectSchema = z.object({
   status: z.enum(['idea', 'active', 'completed', 'archived']).optional(),
   repoUrl: z.string().max(500).nullable().optional(),
   demoUrl: z.string().max(500).nullable().optional(),
+  previewUrl: z.string().max(500).nullable().optional(),
   techStack: z.string().nullable().optional(),
 })
 
@@ -886,6 +888,12 @@ playgroundRouter.get('/projects/:id', async (req, res) => {
 playgroundRouter.post('/projects', async (req, res) => {
   try {
     const data = createPlaygroundProjectSchema.parse(req.body)
+
+    // Auto-generate previewUrl if not provided
+    if (!data.previewUrl && data.name) {
+      const slug = data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      data.previewUrl = `https://${slug}-dev.codevier.com`
+    }
 
     const newProject = await db
       .insert(playgroundProjects)

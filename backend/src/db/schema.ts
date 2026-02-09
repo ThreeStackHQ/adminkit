@@ -1081,6 +1081,7 @@ export const playgroundProjects = pgTable('playground_projects', {
   status: playgroundProjectStatusEnum('status').default('idea').notNull(),
   repoUrl: varchar('repo_url', { length: 500 }),
   demoUrl: varchar('demo_url', { length: 500 }),
+  previewUrl: varchar('preview_url', { length: 500 }),
   techStack: text('tech_stack'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
