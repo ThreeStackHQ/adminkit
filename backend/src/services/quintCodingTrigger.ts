@@ -9,8 +9,6 @@
  *   processNext() picks first item, runs it, then calls processNext() again
  */
 
-import { exec } from 'child_process'
-import { promisify } from 'util'
 import { eq } from 'drizzle-orm'
 import {
   db,
@@ -28,7 +26,6 @@ import { setQuintStatus, setQuintStatusWithReset } from '../services/quintStatus
 import * as discordNotifier from '../services/discordNotifier.js'
 import { eventBus } from '../services/eventBus.js'
 
-const execAsync = promisify(exec)
 
 // Quint's user ID — configurable via env var
 const QUINT_USER_ID = process.env.QUINT_USER_ID || 'a831cd23-d448-4989-afed-f9b7688a2056'
@@ -140,28 +137,6 @@ export function isQuintUser(userId: string | null | undefined): boolean {
  */
 export function getQuintUserId(): string {
   return QUINT_USER_ID
-}
-
-/**
- * Auto-create a PR from any changes in the container's source code.
- * Compares container /app/src against the repo master branch.
- */
-async function createAutoPR(displayId: string, title: string): Promise<string | null> {
-  try {
-    console.log(`[QuintCodingTrigger] Running auto-pr.sh for ${displayId}...`)
-    const { stdout, stderr } = await execAsync(
-      `su - quint -c 'bash /home/quint/clawd/scripts/auto-pr.sh "${displayId.replace(/"/g, '\\"')}" "${title.replace(/"/g, '\\"')}"'`,
-      { timeout: 120_000 }
-    )
-    if (stdout) console.log(`[QuintCodingTrigger] auto-pr: ${stdout.trim().split('\n').slice(-3).join(' | ')}`)
-    if (stderr) console.error(`[QuintCodingTrigger] auto-pr stderr: ${stderr.substring(0, 200)}`)
-
-    const prMatch = stdout.match(/https:\/\/github\.com\/[^\s]+\/pull\/\d+/)
-    return prMatch ? prMatch[0] : null
-  } catch (err: any) {
-    console.error(`[QuintCodingTrigger] auto-pr failed:`, err.message)
-    return null
-  }
 }
 
 /**
@@ -298,47 +273,6 @@ async function executeTask(taskId: string): Promise<void> {
       } as any)
     }
 
-    // 7. POST-CODING: Auto-create PR from container changes
-    // This runs REGARDLESS of whether Quint responded — catches changes from any source
-    console.log(`[QuintCodingTrigger] Running post-coding auto-PR check...`)
-    const prUrl = await createAutoPR(displayId, task.title)
-
-    if (prUrl) {
-      console.log(`[QuintCodingTrigger] ✅ PR created: ${prUrl}`)
-      
-      // Update task to review
-      await db.update(tasks).set({ status: 'review', updatedAt: new Date() } as any).where(eq(tasks.id, taskId))
-      eventBus.emit('tasks', { action: 'updated', task: { ...task, status: 'review' } })
-
-      // Log + notify
-      await db.insert(activityLog).values({
-        userId: QUINT_USER_ID,
-        projectId: project.id,
-        action: 'quint.coding.pr_created',
-        details: { taskId, taskDisplayId: displayId, prUrl },
-      } as any)
-
-      discordNotifier.notifyQuintLog(
-        `✅ PR created: ${displayId} ${task.title}`,
-        `PR: ${prUrl}`
-      ).catch(() => {})
-
-      // Notify team about PR
-      for (const member of teamMembers) {
-        if (member.id === QUINT_USER_ID) continue
-        await db.insert(notifications).values({
-          userId: member.id,
-          title: `✅ Quint PR ready: ${displayId}`,
-          message: `PR created for ${displayId} ${task.title}: ${prUrl}`,
-          type: 'info',
-          source: 'quint-coding-trigger',
-          sourceUrl: prUrl,
-        } as any).catch(() => {})
-      }
-    } else {
-      console.log(`[QuintCodingTrigger] No container changes detected for auto-PR`)
-    }
-
     // Reset Quint status (in-memory + DB)
     setQuintStatusWithReset({ status: 'idle', platform: null, activity: '' }, 15_000)
     await db.update(quintTeamStatus).set({
@@ -418,7 +352,6 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
   prompt += `\n`
   prompt += `get_relevant_guardrails task="${task.title}"\n`
   prompt += `\n`
-  prompt += `(For Sonnet workers: use mcporter call codevier.get_relevant_guardrails)\n`
   prompt += `This is MANDATORY. Do not skip. The guardrails contain TypeScript, security, and code quality rules.\n\n`
   prompt += `⚠️ Do NOT code this yourself. Delegate to the appropriate Sonnet worker.\n`
 
