@@ -246,6 +246,38 @@ quintRouter.use(
   quintAuth,
 )
 // ============================================
+// Secrets — Decrypted platform settings
+// ============================================
+
+// GET /api/quint/secrets/:key — Get a decrypted platform setting
+quintRouter.get('/secrets/:key', quintAuth, async (req, res) => {
+  try {
+    const key = req.params.key as string
+    // Validate key exists in PLATFORM_KEYS to prevent arbitrary DB reads
+    if (!(key in settings.PLATFORM_KEYS)) {
+      return res.status(400).json({ error: `Unknown setting key: ${key}` })
+    }
+    const value = await settings.get(key as any)
+    if (!value) return res.status(404).json({ error: `Setting ${key} not configured` })
+    res.json({ key, value })
+  } catch (error: any) {
+    console.error('[Quint API] Secrets error:', error)
+    res.status(500).json({ error: error.message || 'Failed to fetch secret' })
+  }
+})
+
+// GET /api/quint/secrets — List all available setting keys (no values)
+quintRouter.get('/secrets', quintAuth, async (_req, res) => {
+  const keys = Object.entries(settings.PLATFORM_KEYS).map(([key, meta]) => ({
+    key,
+    category: meta.category,
+    label: meta.label,
+    sensitive: meta.sensitive,
+  }))
+  res.json({ keys })
+})
+
+// ============================================
 // Projects
 // ============================================
 

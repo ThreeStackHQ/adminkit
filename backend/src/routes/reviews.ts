@@ -23,7 +23,19 @@ const mergeSchema = z.object({
 
 // ---------- helpers ----------
 
-async function getGitHubToken(): Promise<string> {
+async function getGitHubToken(userName?: string): Promise<string> {
+  // Try user-specific PAT first (for member review actions)
+  if (userName) {
+    const userKey = `GITHUB_PAT_${userName.toUpperCase()}` as any
+    if (userKey in settings.PLATFORM_KEYS) {
+      try {
+        const userToken = await settings.get(userKey)
+        if (userToken) return userToken
+      } catch { /* fallback to org token */ }
+    }
+  }
+
+  // Fallback to org token (QuintBot)
   try {
     const orgToken = await settings.get('GITHUB_ORG_TOKEN')
     if (orgToken) return orgToken
@@ -214,7 +226,7 @@ router.post('/:id/approve', async (req, res) => {
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
-    const token = await getGitHubToken()
+    const token = await getGitHubToken(req.user?.name ?? undefined)
     const [owner, repo] = review.repoFullName.split('/')
 
     await githubApi('POST', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token, {
@@ -241,7 +253,7 @@ router.post('/:id/changes', async (req, res) => {
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
-    const token = await getGitHubToken()
+    const token = await getGitHubToken(req.user?.name ?? undefined)
     const [owner, repo] = review.repoFullName.split('/')
 
     await githubApi('POST', `/repos/${owner}/${repo}/pulls/${review.prNumber}/reviews`, token, {
@@ -268,7 +280,7 @@ router.post('/:id/merge', async (req, res) => {
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
-    const token = await getGitHubToken()
+    const token = await getGitHubToken(req.user?.name ?? undefined)
     const [owner, repo] = review.repoFullName.split('/')
 
     // Check if PR has been approved
@@ -302,7 +314,7 @@ router.post('/:id/comment', async (req, res) => {
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
-    const token = await getGitHubToken()
+    const token = await getGitHubToken(req.user?.name ?? undefined)
     const [owner, repo] = review.repoFullName.split('/')
 
     // Use issues API (PR comments are issue comments)
@@ -392,7 +404,7 @@ router.post('/:id/close', async (req, res) => {
     const review = await getReviewById(req.params.id)
     if (!review) return res.status(404).json({ error: 'Review not found' })
 
-    const token = await getGitHubToken()
+    const token = await getGitHubToken(req.user?.name ?? undefined)
     const [owner, repo] = review.repoFullName.split('/')
 
     await githubApi('PATCH', `/repos/${owner}/${repo}/pulls/${review.prNumber}`, token, {

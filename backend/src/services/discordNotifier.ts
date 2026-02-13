@@ -6,9 +6,25 @@
  * Creates private threads for task and report discussions.
  */
 import pool from '../db/pool.js'
+import * as settings from './platformSettingsService.js'
 
 const DISCORD_API = 'https://discord.com/api/v10'
-const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
+let _cachedBotToken: string | null = null
+let _tokenFetchedAt = 0
+
+async function getBotToken(): Promise<string> {
+  // Cache for 5 minutes
+  if (_cachedBotToken && Date.now() - _tokenFetchedAt < 5 * 60 * 1000) return _cachedBotToken
+  try {
+    const token = await settings.get('DISCORD_BOT_TOKEN')
+    if (token) {
+      _cachedBotToken = token
+      _tokenFetchedAt = Date.now()
+      return token
+    }
+  } catch { /* DB not ready yet */ }
+  return process.env.DISCORD_BOT_TOKEN || ''
+}
 const GUILD_ID = '1466680539330248756'
 
 // Fallback channels (global)
@@ -53,6 +69,7 @@ interface EmbedOptions {
 }
 
 async function postEmbed(channelId: string, embed: EmbedOptions): Promise<string | null> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN) return null
 
   const body: any = {
@@ -141,6 +158,7 @@ async function refreshProjectChannels(projectId: string): Promise<any> {
  * Creates a category + 6 sub-channels and stores the IDs in the DB.
  */
 async function provisionProjectChannels(project: any): Promise<DiscordChannelIds | null> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN || !project?.id) return null
   const projectId = project.id as string
 
@@ -240,6 +258,7 @@ async function createPrivateThread(
   messageId: string,
   threadName: string,
 ): Promise<string | null> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN) return null
 
   try {
@@ -293,6 +312,7 @@ async function postThreadCompletion(
   message: string,
   archive: boolean = true
 ): Promise<void> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN || !threadId) return
 
   try {
@@ -332,6 +352,7 @@ async function postThreadCompletion(
  * Fetch guild members with the CodeVier Team role and add them to a thread.
  */
 async function inviteTeamMembersToThread(threadId: string): Promise<void> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN) return
 
   try {
@@ -626,6 +647,7 @@ export async function notifyQuintLog(action: string, details?: string): Promise<
  * E.g., "idea-mobile-app-redesign"
  */
 export async function createIdeaChannel(idea: any, project: any): Promise<string | null> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN || !idea?.id) return null
 
   try {

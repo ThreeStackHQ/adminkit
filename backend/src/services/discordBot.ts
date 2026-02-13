@@ -3,6 +3,7 @@ import { db } from '../db/index.js'
 import { bugReports, users } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 import { processAttachments } from '../utils/attachmentStorage.js'
+import * as settings from './platformSettingsService.js'
 import { sendToQuint, processResponseActions } from '../routes/chat.js'
 import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 
@@ -62,11 +63,7 @@ class DiscordBot {
   // CodeVier Team Role — members with this role bypass auto-moderation
   private readonly CODEVIER_TEAM_ROLE = '1466751089528279102'
 
-  constructor() {
-    const token = process.env.DISCORD_BOT_TOKEN
-    if (!token) {
-      throw new Error('DISCORD_BOT_TOKEN environment variable is required')
-    }
+  constructor(token: string) {
     this.botToken = token
   }
 
@@ -587,10 +584,15 @@ class DiscordBot {
 // Singleton instance
 let discordBot: DiscordBot | null = null
 
-export function startDiscordBot(): void {
+export async function startDiscordBot(): Promise<void> {
   if (!discordBot) {
     try {
-      discordBot = new DiscordBot()
+      const token = await settings.get('DISCORD_BOT_TOKEN') || process.env.DISCORD_BOT_TOKEN
+      if (!token) {
+        console.error('[DiscordBot] No DISCORD_BOT_TOKEN configured')
+        return
+      }
+      discordBot = new DiscordBot(token)
       discordBot.start()
     } catch (error) {
       console.error('[DiscordBot] Failed to start:', error)

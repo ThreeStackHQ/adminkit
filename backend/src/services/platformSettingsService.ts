@@ -4,10 +4,20 @@ import { encrypt, decrypt, mask } from '../utils/encryption.js'
 
 // All platform-level config keys with their metadata
 export const PLATFORM_KEYS = {
-  // GitHub
+  // GitHub — org tokens
   GITHUB_ORG_TOKEN: { category: 'github', label: 'GitHub Organization Token', sensitive: true },
   GITHUB_WEBHOOK_SECRET: { category: 'github', label: 'Webhook Secret', sensitive: true },
   GITHUB_ORG: { category: 'github', label: 'GitHub Organization', sensitive: false },
+
+  // GitHub — bot PATs (QuintBot account)
+  GITHUB_PAT_CODEVIER: { category: 'github', label: 'QuintBot CodeVier PAT', sensitive: true },
+  GITHUB_PAT_THREESTACK: { category: 'github', label: 'QuintBot ThreeStack PAT', sensitive: true },
+
+  // GitHub — member PATs (for OpsHub review actions)
+  GITHUB_PAT_RUUD: { category: 'github', label: 'Ruud GitHub PAT', sensitive: true },
+  GITHUB_PAT_ROLAND: { category: 'github', label: 'Roland GitHub PAT', sensitive: true },
+  GITHUB_PAT_MARIJN: { category: 'github', label: 'Marijn GitHub PAT', sensitive: true },
+  GITHUB_PAT_BAS: { category: 'github', label: 'Bas GitHub PAT', sensitive: true },
 
   // Coolify
   COOLIFY_API_URL: { category: 'coolify', label: 'Coolify API URL', sensitive: false },
@@ -15,12 +25,32 @@ export const PLATFORM_KEYS = {
   COOLIFY_SERVER_ID: { category: 'coolify', label: 'Server ID', sensitive: false },
   COOLIFY_GITHUB_APP_UUID: { category: 'coolify', label: 'GitHub App UUID', sensitive: false },
   COOLIFY_SERVER_IP: { category: 'coolify', label: 'Server IP', sensitive: false },
+  COOLIFY_SERVER_UUID: { category: 'coolify', label: 'Server UUID', sensitive: false },
 
   // Cloudflare
   CLOUDFLARE_API_TOKEN: { category: 'cloudflare', label: 'API Token', sensitive: true },
   CLOUDFLARE_ZONE_ID: { category: 'cloudflare', label: 'Zone ID', sensitive: false },
 
-  // MoltBot
+  // Discord
+  DISCORD_BOT_TOKEN: { category: 'discord', label: 'Bot Token', sensitive: true },
+  DISCORD_APP_ID: { category: 'discord', label: 'Application ID', sensitive: false },
+  DISCORD_PUBLIC_KEY: { category: 'discord', label: 'Public Key', sensitive: false },
+  DISCORD_GITHUB_EVENTS_WEBHOOK: { category: 'discord', label: 'GitHub Events Webhook', sensitive: true },
+
+  // Quint Gateway
+  QUINT_GATEWAY_URL: { category: 'gateway', label: 'Gateway URL', sensitive: false },
+  QUINT_GATEWAY_TOKEN: { category: 'gateway', label: 'Gateway Token', sensitive: true },
+
+  // Email
+  RESEND_API_KEY: { category: 'email', label: 'Resend API Key', sensitive: true },
+
+  // AI / Services
+  WHISPER_SERVICE_URL: { category: 'services', label: 'Whisper Service URL', sensitive: false },
+
+  // Infrastructure
+  SERVER_IP: { category: 'infrastructure', label: 'VPS IP Address', sensitive: false },
+
+  // MoltBot (legacy)
   MOLTBOT_GATEWAY_URL: { category: 'moltbot', label: 'Gateway URL', sensitive: false },
   MOLTBOT_WEBHOOK_SECRET: { category: 'moltbot', label: 'Webhook Secret', sensitive: true },
 } as const
