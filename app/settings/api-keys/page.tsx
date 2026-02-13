@@ -509,18 +509,41 @@ export default function ApiKeysPage() {
               <span className="text-lg">🔧</span>
               <h4 className="text-sm font-medium text-white">MCP Toolkit (@codevier/toolkit)</h4>
             </div>
-            <p className="text-sm text-slate-400 mb-2 ml-6">
-              Set the environment variable before running your MCP client:
-            </p>
-            <div className="ml-6 bg-white/5 border border-white/[0.08] rounded-lg p-3 font-mono text-sm">
-              <code className="text-green-300">OPSHUB_API_KEY</code>
-              <span className="text-slate-500">=</span>
-              <span className="text-slate-400">your-api-key</span>
-            </div>
-            <p className="text-xs text-slate-500 mt-2 ml-6">
-              Works with Claude Desktop, Cursor, Windsurf, and other MCP-compatible tools.
-            </p>
+            <ol className="text-sm text-slate-400 list-decimal list-inside flex flex-col gap-3 ml-6">
+              <li>
+                <strong className="text-slate-300">One-time npm setup</strong> — configure access to private GitHub Packages:
+                <div className="mt-1.5 bg-white/5 border border-white/[0.08] rounded-lg p-3 font-mono text-xs leading-relaxed">
+                  <div><span className="text-slate-500"># Add to ~/.npmrc</span></div>
+                  <div><span className="text-green-300">@codevier:registry</span><span className="text-slate-500">=</span><span className="text-slate-300">https://npm.pkg.github.com</span></div>
+                  <div><span className="text-green-300">//npm.pkg.github.com/:_authToken</span><span className="text-slate-500">=</span><span className="text-slate-300">YOUR_GITHUB_TOKEN</span></div>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Need a GitHub token with <code className="bg-white/5 px-1 py-0.5 rounded text-slate-300">read:packages</code> scope.
+                  Ask Ruud for the shared token if needed.
+                </p>
+              </li>
+              <li>
+                <strong className="text-slate-300">Add to your IDE MCP config</strong>
+                <div className="mt-1.5 bg-white/5 border border-white/[0.08] rounded-lg p-3 font-mono text-xs leading-relaxed">
+                  <pre className="text-slate-300">{`{
+  "mcpServers": {
+    "codevier": {
+      "command": "npx",
+      "args": ["-y", "@codevier/toolkit@latest"],
+      "env": {
+        "OPSHUB_API_KEY": "your-qk-key-here"
+      }
+    }
+  }
+}`}</pre>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Works with Claude Code, Cursor, Windsurf, and other MCP-compatible tools.
+                </p>
+              </li>
+            </ol>
           </div>
+
         </div>
       </div>
 

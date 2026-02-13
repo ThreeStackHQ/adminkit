@@ -49,6 +49,7 @@ export const PLATFORM_KEYS = {
 
   // Infrastructure
   SERVER_IP: { category: 'infrastructure', label: 'VPS IP Address', sensitive: false },
+  GITHUB_PACKAGES_TOKEN: { category: 'infrastructure', label: 'GitHub Packages Token', sensitive: true, hidden: true },
 
   // MoltBot (legacy)
   MOLTBOT_GATEWAY_URL: { category: 'moltbot', label: 'Gateway URL', sensitive: false },
@@ -130,6 +131,7 @@ export async function getByCategory(category: string) {
   const dbKeys = new Set(allSettings.map((s) => s.key))
   const allKeys = Object.entries(PLATFORM_KEYS)
     .filter(([_, meta]) => meta.category === category)
+    .filter(([_, meta]) => !(meta as any).hidden)
 
   return allKeys.map(([key, meta]) => {
     const dbSetting = allSettings.find((s) => s.key === key)
