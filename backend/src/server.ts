@@ -11,7 +11,7 @@ const PORT = process.env.PORT || 3001;
 const server = app.listen(PORT, () => {
   console.log(`🚀 CodeVier Ops Hub backend running on http://localhost:${PORT}`)
   console.log(`📊 Health check: http://localhost:${PORT}/health`)
-  
+
   // Start Discord bot for auto-moderation + DMs
   if (process.env.DISCORD_BOT_TOKEN) {
     console.log('🤖 Starting Discord bot...')

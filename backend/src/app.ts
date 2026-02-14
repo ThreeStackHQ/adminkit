@@ -33,6 +33,7 @@ import { branchesRouter } from './routes/branches.js';
 import { releasesRouter } from './routes/releases.js';
 import { aiModelsRouter } from './routes/aiModels.js';
 import { playgroundRouter } from './routes/playground.js';
+import { agentsRouter } from './routes/agents.js';
 import { emailRouter } from './routes/email.js';
 import { smsRouter } from './routes/sms.js';
 import { healthRouter } from './routes/health.js';
@@ -73,6 +74,7 @@ export function createApp(): express.Application {
   app.use('/api/health', healthRouter);
   app.use('/api/discord', discordRouter);  // Webhook receiver, has own auth
   app.use('/api/playground', playgroundRouter); // Public: Agent Playground dashboard
+  app.use('/api/agents', agentsRouter);          // Public: Agent Family Tree
 
   // Protected routes (require authenticated user via JWT)
   app.use('/api/projects', requireAuth, projectsRouter);
