@@ -1401,6 +1401,21 @@ quintRouter.post('/tasks', async (req, res) => {
       }
     }
 
+    // Duplicate detection: reject if same title+project created in last 60s
+    const recentDupe = await db.query.tasks.findFirst({
+      where: and(
+        eq(tasks.projectId, projectId),
+        eq(tasks.title, title),
+        sql`${tasks.createdAt} > NOW() - INTERVAL '60 seconds'`
+      ),
+    })
+    if (recentDupe) {
+      return res.status(409).json({
+        error: 'Duplicate task — same title was created less than 60s ago',
+        existingTask: { id: recentDupe.id, displayId: recentDupe.displayId },
+      })
+    }
+
     // Generate display ID
     let taskDisplayId: string | null = null
     try {
@@ -1428,6 +1443,11 @@ quintRouter.post('/tasks', async (req, res) => {
       } as any)
       .returning()
 
+    // Return 201 immediately — side effects below must not fail the response
+    res.status(201).json(newTask)
+
+    // --- Non-blocking side effects (failures logged, not returned to caller) ---
+
     // Log activity
     db.insert(activityLog)
       .values({
@@ -1446,19 +1466,21 @@ quintRouter.post('/tasks', async (req, res) => {
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
     // Send Discord notification + create private thread
-    const discordResult = await discordNotifier.notifyTaskCreated(newTask, project)
-    if (discordResult.messageId) {
-      await db.update(tasks).set({ 
-        discordMessageId: discordResult.messageId,
-        ...(discordResult.threadId ? { discordThreadId: discordResult.threadId } : {})
-      } as any).where(eq(tasks.id, newTask.id))
+    try {
+      const discordResult = await discordNotifier.notifyTaskCreated(newTask, project)
+      if (discordResult.messageId) {
+        await db.update(tasks).set({
+          discordMessageId: discordResult.messageId,
+          ...(discordResult.threadId ? { discordThreadId: discordResult.threadId } : {})
+        } as any).where(eq(tasks.id, newTask.id))
+      }
+    } catch (e) {
+      console.error('Discord notification failed for task', newTask.displayId, e)
     }
 
     // Check if new task is assigned to Quint → trigger auto-coding
     // Pass status to skip trigger if task is created already in_progress
     checkAndTriggerCodingForNewTask(newTask.id, newTask.assigneeId, newTask.isCodeTask ?? true, newTask.status)
-
-    res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
     res.status(500).json({ error: 'Failed to create task' })

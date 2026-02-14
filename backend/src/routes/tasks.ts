@@ -1,7 +1,7 @@
 import { checkAndTriggerCodingForNewTask, checkAndTriggerCoding } from '../services/quintCodingTrigger.js';
 import { Router } from 'express'
 import { db, tasks, projects, epics, bugReports, taskDependencies } from '../db/index.js'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import * as githubSync from '../services/githubSync.js'
 import * as discordNotifier from '../services/discordNotifier.js'
@@ -157,6 +157,21 @@ tasksRouter.post('/', auditMiddleware('tasks', 'create'), async (req, res) => {
       }
     }
 
+    // Duplicate detection: reject if same title+project created in last 60s
+    const recentDupe = await db.query.tasks.findFirst({
+      where: and(
+        eq(tasks.projectId, projectId),
+        eq(tasks.title, title),
+        sql`${tasks.createdAt} > NOW() - INTERVAL '60 seconds'`
+      ),
+    })
+    if (recentDupe) {
+      return res.status(409).json({
+        error: 'Duplicate task — same title was created less than 60s ago',
+        existingTask: { id: recentDupe.id, displayId: recentDupe.displayId },
+      })
+    }
+
     // Generate display ID
     let displayId: string | null = null
     try {
@@ -180,6 +195,11 @@ tasksRouter.post('/', auditMiddleware('tasks', 'create'), async (req, res) => {
       } as any)
       .returning()
 
+    // Return 201 immediately — side effects below must not fail the response
+    res.status(201).json(newTask)
+
+    // --- Non-blocking side effects (failures logged, not returned to caller) ---
+
     // Emit to live dashboard
     eventBus.emit('tasks', { action: 'created', task: newTask })
 
@@ -190,12 +210,16 @@ tasksRouter.post('/', auditMiddleware('tasks', 'create'), async (req, res) => {
     githubSync.syncTaskCreated(newTask.id).catch(() => {})
 
     // Send Discord notification + create private thread
-    const discordResult = await discordNotifier.notifyTaskCreated(newTask, project)
-    if (discordResult.messageId) {
-      await db.update(tasks).set({ 
-        discordMessageId: discordResult.messageId,
-        ...(discordResult.threadId ? { discordThreadId: discordResult.threadId } : {})
-      } as any).where(eq(tasks.id, newTask.id))
+    try {
+      const discordResult = await discordNotifier.notifyTaskCreated(newTask, project)
+      if (discordResult.messageId) {
+        await db.update(tasks).set({
+          discordMessageId: discordResult.messageId,
+          ...(discordResult.threadId ? { discordThreadId: discordResult.threadId } : {})
+        } as any).where(eq(tasks.id, newTask.id))
+      }
+    } catch (e) {
+      console.error('Discord notification failed for task', newTask.displayId, e)
     }
 
     // Log to #quint-log
@@ -203,8 +227,6 @@ tasksRouter.post('/', auditMiddleware('tasks', 'create'), async (req, res) => {
       `Task created: ${newTask.displayId || ''} ${newTask.title}`,
       `Project: ${project?.name || 'unknown'} • Status: ${newTask.status} • Priority: ${newTask.priority}`
     ).catch(() => {})
-
-    res.status(201).json(newTask)
   } catch (error) {
     console.error('Error creating task:', error)
     res.status(500).json({ error: 'Failed to create task' })
