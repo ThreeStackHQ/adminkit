@@ -7,6 +7,7 @@ import { AmbientBackground } from '@/components/layout/AmbientBackground'
 import { MoltBotChat } from '@/components/moltbot/MoltBotChat'
 import { QuintContextProvider } from '@/lib/quint-context'
 import { NotificationBell } from '@/components/layout/NotificationBell'
+import { CommandPalette } from '@/components/search/CommandPalette'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
       <MoltBotChat />
+      <CommandPalette />
     </QuintContextProvider>
   )
 }

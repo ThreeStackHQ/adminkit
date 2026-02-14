@@ -38,6 +38,10 @@ import { emailRouter } from './routes/email.js';
 import { smsRouter } from './routes/sms.js';
 import { healthRouter } from './routes/health.js';
 import { auditLogsRouter } from './routes/audit-logs.js';
+import { monitoringRouter } from './routes/monitoring.js';
+import { deploymentsRouter } from './routes/deployments.js';
+import { searchRouter } from './routes/search.js';
+import { webhookHealthRouter } from './routes/webhookHealth.js';
 import { optionalAuth, requireAuth } from './middleware/auth.js';
 
 export function createApp(): express.Application {
@@ -105,6 +109,10 @@ export function createApp(): express.Application {
   app.use('/api/email', requireAuth, emailRouter);
   app.use('/api/sms', requireAuth, smsRouter);
   app.use('/api/audit-logs', requireAuth, auditLogsRouter);
+  app.use('/api/monitoring', requireAuth, monitoringRouter);
+  app.use('/api/deployments', requireAuth, deploymentsRouter);
+  app.use('/api/search', requireAuth, searchRouter);
+  app.use('/api/webhook-health', requireAuth, webhookHealthRouter);
 
   // 404 handler
   app.use((req, res) => {

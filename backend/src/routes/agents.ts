@@ -1,4 +1,6 @@
 import { Router } from 'express'
+import pool from '../db/pool.js'
+import { getQueue } from '../services/quintCodingTrigger.js'
 
 export const agentsRouter = Router()
 
@@ -62,6 +64,75 @@ async function getGatewayStatuses(): Promise<{ main: boolean; sonnet: boolean }>
   gatewayCache = { main, sonnet, checkedAt: now }
   return { main, sonnet }
 }
+
+// GET /api/agents/activity — Recent agent-related activity
+agentsRouter.get('/activity', async (req, res) => {
+  try {
+    const limit = Math.min(Number(req.query.limit) || 30, 100)
+    const { rows } = await pool.query(
+      `SELECT al.id, al.action, al.details, al.created_at,
+              u.name as user_name,
+              p.name as project_name
+       FROM activity_log al
+       LEFT JOIN users u ON al.user_id = u.id
+       LEFT JOIN projects p ON al.project_id = p.id
+       WHERE al.action LIKE 'quint.%' OR al.action LIKE 'agent.%' OR al.action LIKE 'coding.%'
+       ORDER BY al.created_at DESC
+       LIMIT $1`,
+      [limit]
+    )
+
+    res.json(
+      rows.map((r: any) => ({
+        id: r.id,
+        action: r.action,
+        details: r.details,
+        userName: r.user_name,
+        projectName: r.project_name,
+        createdAt: r.created_at,
+      }))
+    )
+  } catch (err) {
+    console.error('Error fetching agent activity:', err)
+    res.status(500).json({ error: 'Failed to fetch agent activity' })
+  }
+})
+
+// GET /api/agents/queue — Quint coding queue status
+agentsRouter.get('/queue', async (_req, res) => {
+  try {
+    const queueState = getQueue()
+    const current = queueState.items.find((q) => q.status === 'processing')
+    const pending = queueState.items.filter((q) => q.status === 'queued')
+    const recent = queueState.items
+      .filter((q) => q.status === 'done' || q.status === 'failed')
+      .slice(0, 5)
+
+    res.json({
+      current: current
+        ? {
+            taskId: current.taskId,
+            displayId: current.displayId || null,
+            title: current.title || null,
+            projectName: current.projectName || null,
+            startedAt: current.startedAt,
+          }
+        : null,
+      pending: pending.length,
+      recent: recent.map((r) => ({
+        taskId: r.taskId,
+        displayId: r.displayId || null,
+        title: r.title || null,
+        status: r.status,
+        finishedAt: r.finishedAt,
+        error: r.error || null,
+      })),
+    })
+  } catch (err) {
+    console.error('Error fetching queue:', err)
+    res.status(500).json({ error: 'Failed to fetch queue' })
+  }
+})
 
 // GET /api/agents/tree — Returns agent tree with live status
 agentsRouter.get('/tree', async (_req, res) => {

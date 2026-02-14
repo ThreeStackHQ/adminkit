@@ -27,6 +27,9 @@ const platformNav: NavItem[] = [
   { name: 'Branches', href: '/branches', icon: 'fork_right' },
   { name: 'Releases', href: '/releases', icon: 'sell' },
   { name: 'Meetings', href: '/meetings', icon: 'mic' },
+  { name: 'Monitoring', href: '/monitoring', icon: 'monitoring' },
+  { name: 'Deployments', href: '/deployments', icon: 'deployed_code' },
+  { name: 'Webhooks', href: '/webhooks', icon: 'webhook' },
   { name: 'Meldingen', href: '/notifications', icon: 'notifications' },
 ]
 

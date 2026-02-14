@@ -24,6 +24,7 @@ const VALID_CHANNELS = new Set([
   'notifications',
   'sessions',
   'quint-status',
+  'monitoring',
 ])
 
 interface LiveClient {
