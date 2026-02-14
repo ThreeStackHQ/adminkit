@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { cn } from '@/lib/utils'
+import { useQuintContext } from '@/lib/quint-context'
 import type { AgentProfile } from './agent-data'
 import { quint } from './agent-data'
 import type { AgentStatusType } from './AgentTreeNode'
@@ -19,7 +20,7 @@ const statusConfig: Record<AgentStatusType, { color: string; bg: string; label: 
 }
 
 export function AgentDetailPanel({ agent, status, onClose }: AgentDetailPanelProps) {
-  const overlayRef = useRef<HTMLDivElement>(null)
+  const { isOpen: quintOpen } = useQuintContext()
   const { color, bg, label } = statusConfig[status]
   const isQuint = agent.id === 'quint'
   const profile = agent as AgentProfile
@@ -33,16 +34,15 @@ export function AgentDetailPanel({ agent, status, onClose }: AgentDetailPanelPro
   }, [onClose])
 
   return (
-    <div
-      ref={overlayRef}
-      className="fixed inset-0 z-50 flex justify-end"
-      onClick={(e) => e.target === overlayRef.current && onClose()}
-    >
+    <>
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/40 z-40" onClick={onClose} />
 
-      {/* Panel */}
-      <div className="relative w-full max-w-md bg-[#1a1a1a] border-l border-white/[0.08] h-full overflow-y-auto animate-slide-in-right">
+      {/* Panel — offset right when Quint sidebar is open */}
+      <div className={cn(
+        "fixed top-0 h-full w-full sm:w-[480px] sm:max-w-full bg-[#1a1a1a] border-l border-white/[0.08] z-50 flex flex-col shadow-2xl overflow-y-auto animate-slide-in-right transition-[right] duration-300",
+        quintOpen ? 'right-80' : 'right-0'
+      )}>
         {/* Header */}
         <div className="sticky top-0 z-10 bg-[#1a1a1a]/95 backdrop-blur-md border-b border-white/[0.08] px-6 py-5">
           <div className="flex items-start gap-4">
@@ -170,7 +170,7 @@ export function AgentDetailPanel({ agent, status, onClose }: AgentDetailPanelPro
           animation: slide-in-right 0.25s ease-out;
         }
       `}</style>
-    </div>
+    </>
   )
 }
 
