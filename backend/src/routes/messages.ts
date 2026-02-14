@@ -2,8 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { sendTelegramMessage } from '../services/telegramBot.js'
 import pool from '../db/pool.js'
-
-const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
+import { getBotToken } from '../services/discordNotifier.js'
 
 // Zod schemas
 const sendMessageSchema = z.object({
@@ -79,6 +78,7 @@ messagesRouter.post('/send', async (req, res) => {
  * Send a Discord DM to a user.
  */
 async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN) return false
 
   try {

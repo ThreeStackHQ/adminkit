@@ -3,8 +3,8 @@
  * Uses Google Gemini gemini-embedding-001 model for generating embeddings.
  * Falls back gracefully if API key is not configured.
  */
+import * as settings from './platformSettingsService.js'
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''
 const EMBEDDING_MODEL = 'gemini-embedding-001'
 const EMBEDDING_DIM = 3072
 
@@ -13,6 +13,7 @@ const EMBEDDING_DIM = 3072
  * Returns a float array of dimension 768.
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
+  const GEMINI_API_KEY = await settings.get('GEMINI_API_KEY') || ''
   if (!GEMINI_API_KEY) {
     console.warn('[Embeddings] No GEMINI_API_KEY configured, returning zero vector')
     return new Array(EMBEDDING_DIM).fill(0)

@@ -1,7 +1,10 @@
 import { readFileSync } from 'fs'
 import path from 'path'
+import * as settings from './platformSettingsService.js'
 
-const WHISPER_URL = process.env.WHISPER_SERVICE_URL || 'http://10.0.1.1:5555'
+async function getWhisperUrl(): Promise<string> {
+  return await settings.get('WHISPER_SERVICE_URL') || 'http://10.0.1.1:5555'
+}
 
 interface TranscriptSegment {
   start: number
@@ -27,6 +30,7 @@ export async function transcribeAudio(audioPath: string, language: string = 'nl'
   formData.append('audio', new Blob([fileBuffer]), fileName)
   formData.append('language', language)
 
+  const WHISPER_URL = await getWhisperUrl()
   const response = await fetch(WHISPER_URL + '/transcribe', {
     method: 'POST',
     body: formData,

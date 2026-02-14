@@ -2,21 +2,36 @@
  * Telegram messaging utilities for Quint.
  * Only outbound — receiving is handled by the existing Quint Telegram bot.
  */
+import * as settings from './platformSettingsService.js'
 
-const BOT_TOKEN = process.env.QUINT_TELEGRAM_BOT_TOKEN || ''
-const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`
+let _cachedToken: string | null = null
+let _tokenFetchedAt = 0
+
+export async function getTelegramToken(): Promise<string> {
+  if (_cachedToken && Date.now() - _tokenFetchedAt < 5 * 60 * 1000) return _cachedToken
+  try {
+    const token = await settings.get('QUINT_TELEGRAM_BOT_TOKEN')
+    if (token) {
+      _cachedToken = token
+      _tokenFetchedAt = Date.now()
+      return token
+    }
+  } catch { /* DB not ready yet */ }
+  return process.env.QUINT_TELEGRAM_BOT_TOKEN || ''
+}
 
 /**
  * Send a message via Telegram Bot API.
  */
 export async function sendTelegramMessage(chatId: string | number, text: string): Promise<boolean> {
-  if (!BOT_TOKEN) {
+  const token = await getTelegramToken()
+  if (!token) {
     console.error('[Telegram] No QUINT_TELEGRAM_BOT_TOKEN configured')
     return false
   }
 
   try {
-    const res = await fetch(`${TELEGRAM_API}/sendMessage`, {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

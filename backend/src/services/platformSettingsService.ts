@@ -41,11 +41,20 @@ export const PLATFORM_KEYS = {
   QUINT_GATEWAY_URL: { category: 'gateway', label: 'Gateway URL', sensitive: false },
   QUINT_GATEWAY_TOKEN: { category: 'gateway', label: 'Gateway Token', sensitive: true },
 
+  // Telegram
+  QUINT_TELEGRAM_BOT_TOKEN: { category: 'telegram', label: 'Telegram Bot Token', sensitive: true },
+  QUINT_TELEGRAM_CHAT_ID: { category: 'telegram', label: 'Telegram Chat ID', sensitive: false },
+
   // Email
   RESEND_API_KEY: { category: 'email', label: 'Resend API Key', sensitive: true },
 
   // AI / Services
+  GEMINI_API_KEY: { category: 'services', label: 'Gemini API Key', sensitive: true },
   WHISPER_SERVICE_URL: { category: 'services', label: 'Whisper Service URL', sensitive: false },
+
+  // Quint Webhook (report approval → Quint)
+  QUINT_WEBHOOK_URL: { category: 'gateway', label: 'Webhook URL', sensitive: false },
+  QUINT_WEBHOOK_TOKEN: { category: 'gateway', label: 'Webhook Token', sensitive: true },
 
   // Infrastructure
   SERVER_IP: { category: 'infrastructure', label: 'VPS IP Address', sensitive: false },
@@ -54,6 +63,9 @@ export const PLATFORM_KEYS = {
   // MoltBot (legacy)
   MOLTBOT_GATEWAY_URL: { category: 'moltbot', label: 'Gateway URL', sensitive: false },
   MOLTBOT_WEBHOOK_SECRET: { category: 'moltbot', label: 'Webhook Secret', sensitive: true },
+
+  // Claude OAuth (cross-machine sync)
+  CLAUDE_OAUTH_CREDENTIALS: { category: 'gateway', label: 'Claude OAuth Token (shared)', sensitive: true },
 } as const
 
 export type PlatformKey = keyof typeof PLATFORM_KEYS

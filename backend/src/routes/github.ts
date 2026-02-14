@@ -8,6 +8,7 @@ import { notifyQuint } from '../services/quintNotifier.js'
 import { handleReviewAction, findTaskForPR } from '../services/prLifecycle.js'
 import { handlePRForReview } from '../services/prReviewAgent.js'
 import { eventBus } from '../services/eventBus.js'
+import * as settings from '../services/platformSettingsService.js'
 
 export const githubRouter = Router()
 
@@ -32,7 +33,7 @@ githubRouter.post('/webhook', async (req, res) => {
     const event = req.headers['x-github-event'] as string
     const deliveryId = req.headers['x-github-delivery'] as string
 
-    const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET
+    const webhookSecret = await settings.get('GITHUB_WEBHOOK_SECRET')
 
     // Verify signature if secret is configured
     if (webhookSecret) {

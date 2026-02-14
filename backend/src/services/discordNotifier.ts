@@ -12,7 +12,7 @@ const DISCORD_API = 'https://discord.com/api/v10'
 let _cachedBotToken: string | null = null
 let _tokenFetchedAt = 0
 
-async function getBotToken(): Promise<string> {
+export async function getBotToken(): Promise<string> {
   // Cache for 5 minutes
   if (_cachedBotToken && Date.now() - _tokenFetchedAt < 5 * 60 * 1000) return _cachedBotToken
   try {

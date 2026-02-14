@@ -32,9 +32,30 @@ const ACTIONABLE_EVENTS = new Set([
   'repo_deleted',
 ])
 
-const QUINT_TELEGRAM_BOT_TOKEN = process.env.QUINT_TELEGRAM_BOT_TOKEN || ''
-const QUINT_TELEGRAM_CHAT_ID = process.env.QUINT_TELEGRAM_CHAT_ID || ''
-const DISCORD_WEBHOOK_URL = process.env.DISCORD_GITHUB_EVENTS_WEBHOOK || ''
+import { getTelegramToken } from './telegramBot.js'
+import * as settings from './platformSettingsService.js'
+
+let _cachedChatId: string | null = null
+let _chatIdFetchedAt = 0
+async function getTelegramChatId(): Promise<string> {
+  if (_cachedChatId && Date.now() - _chatIdFetchedAt < 5 * 60 * 1000) return _cachedChatId
+  try {
+    const id = await settings.get('QUINT_TELEGRAM_CHAT_ID')
+    if (id) { _cachedChatId = id; _chatIdFetchedAt = Date.now(); return id }
+  } catch {}
+  return process.env.QUINT_TELEGRAM_CHAT_ID || ''
+}
+
+let _cachedWebhookUrl: string | null = null
+let _webhookUrlFetchedAt = 0
+async function getDiscordWebhookUrl(): Promise<string> {
+  if (_cachedWebhookUrl && Date.now() - _webhookUrlFetchedAt < 5 * 60 * 1000) return _cachedWebhookUrl
+  try {
+    const url = await settings.get('DISCORD_GITHUB_EVENTS_WEBHOOK')
+    if (url) { _cachedWebhookUrl = url; _webhookUrlFetchedAt = Date.now(); return url }
+  } catch {}
+  return process.env.DISCORD_GITHUB_EVENTS_WEBHOOK || ''
+}
 
 /**
  * Notify about a GitHub event.
@@ -56,7 +77,8 @@ export async function notifyQuint(event: GitHubEvent): Promise<void> {
 // ============================================
 
 async function postToDiscord(event: GitHubEvent): Promise<void> {
-  if (!DISCORD_WEBHOOK_URL) {
+  const webhookUrl = await getDiscordWebhookUrl()
+  if (!webhookUrl) {
     console.log('[QuintNotifier] Discord webhook not configured')
     return
   }
@@ -65,7 +87,7 @@ async function postToDiscord(event: GitHubEvent): Promise<void> {
     const embed = formatDiscordEmbed(event)
     if (!embed) return
 
-    const response = await fetch(DISCORD_WEBHOOK_URL, {
+    const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -240,17 +262,19 @@ function formatDiscordEmbed(event: GitHubEvent): Record<string, any> | null {
 
 async function postToTelegram(event: GitHubEvent): Promise<void> {
   if (!ACTIONABLE_EVENTS.has(event.type)) return
-  if (!QUINT_TELEGRAM_BOT_TOKEN || !QUINT_TELEGRAM_CHAT_ID) return
+  const telegramToken = await getTelegramToken()
+  const chatId = await getTelegramChatId()
+  if (!telegramToken || !chatId) return
 
   try {
     const message = formatTelegramMessage(event)
     if (!message) return
 
-    const response = await fetch(`https://api.telegram.org/bot${QUINT_TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const response = await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        chat_id: QUINT_TELEGRAM_CHAT_ID,
+        chat_id: chatId,
         text: message,
         parse_mode: 'HTML',
         disable_web_page_preview: true,

@@ -2,10 +2,10 @@ import { Router } from 'express'
 import pool from '../db/pool.js'
 import { sendTelegramMessage } from '../services/telegramBot.js'
 import { setQuintStatus, setQuintStatusWithReset } from '../services/quintStatus.js'
+import { getBotToken } from '../services/discordNotifier.js'
+import * as settings from '../services/platformSettingsService.js'
 
 export const chatRouter = Router()
-
-const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
 
 /**
  * Process Quint's response for cross-platform send commands.
@@ -75,6 +75,7 @@ export async function processResponseActions(response: string): Promise<string> 
 }
 
 async function sendDiscordDM(userId: string, content: string): Promise<boolean> {
+  const DISCORD_BOT_TOKEN = await getBotToken()
   if (!DISCORD_BOT_TOKEN) return false
   try {
     const dmRes = await fetch('https://discord.com/api/v10/users/@me/channels', {
@@ -262,9 +263,13 @@ function toHttpUrl(url: string): string {
   return url.replace(/^ws:\/\//, 'http://').replace(/^wss:\/\//, 'https://')
 }
 
-const GATEWAY_URL = toHttpUrl(process.env.QUINT_GATEWAY_URL || process.env.GATEWAY_URL || 'http://localhost:41937')
-const GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN || process.env.GATEWAY_TOKEN || ''
 const CHAT_TIMEOUT_MS = 120_000 // 2 minutes max wait for response
+
+async function getGatewayConfig() {
+  const url = await settings.get('QUINT_GATEWAY_URL') || 'http://localhost:41937'
+  const token = await settings.get('QUINT_GATEWAY_TOKEN') || ''
+  return { url: toHttpUrl(url), token }
+}
 
 interface ChatRequest {
   message: string
@@ -293,8 +298,9 @@ export { getUserDirectory }
  * Uses POST /v1/chat/completions on the Clawdbot gateway.
  */
 export async function sendToQuint(message: string, sessionKey: string, timeoutMs?: number): Promise<string> {
+  const gw = await getGatewayConfig()
   const effectiveTimeout = timeoutMs || CHAT_TIMEOUT_MS
-  const apiUrl = `${GATEWAY_URL}/v1/chat/completions`
+  const apiUrl = `${gw.url}/v1/chat/completions`
 
   console.log(`[sendToQuint] POST ${apiUrl} (timeout: ${effectiveTimeout}ms, session: ${sessionKey})`)
 
@@ -305,7 +311,7 @@ export async function sendToQuint(message: string, sessionKey: string, timeoutMs
     const res = await fetch(apiUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${GATEWAY_TOKEN}`,
+        'Authorization': `Bearer ${gw.token}`,
         'Content-Type': 'application/json',
         ...(sessionKey ? { 'x-clawdbot-session-key': sessionKey } : {}),
       },
@@ -420,19 +426,19 @@ chatRouter.post('/', async (req, res) => {
 
 // GET /api/chat/health — Check if gateway is reachable
 chatRouter.get('/health', async (_req, res) => {
+  const gw = await getGatewayConfig()
   try {
-    const healthRes = await fetch(`${GATEWAY_URL}/v1/chat/completions`, {
+    const healthRes = await fetch(`${gw.url}/v1/chat/completions`, {
       method: 'OPTIONS',
       signal: AbortSignal.timeout(5000),
     }).catch(() => null)
 
-    // Any response (even 405) means the gateway is reachable
     if (healthRes) {
-      res.json({ gateway: 'reachable', url: GATEWAY_URL })
+      res.json({ gateway: 'reachable', url: gw.url })
     } else {
-      res.json({ gateway: 'unreachable', url: GATEWAY_URL })
+      res.json({ gateway: 'unreachable', url: gw.url })
     }
   } catch (error: any) {
-    res.json({ gateway: 'unreachable', url: GATEWAY_URL, error: error.message })
+    res.json({ gateway: 'unreachable', url: gw.url, error: error.message })
   }
 })

@@ -278,6 +278,60 @@ quintRouter.get('/secrets', quintAuth, async (_req, res) => {
 })
 
 // ============================================
+// OAuth Token Sync (cross-machine agent sync)
+// ============================================
+
+const oauthSyncSchema = z.object({
+  access: z.string().min(1),
+  refresh: z.string().min(1),
+  expires: z.number().int().positive(),
+})
+
+// PUT /api/quint/oauth-sync — Store refreshed OAuth credentials (agents push after refresh)
+quintRouter.put('/oauth-sync', quintAuth, async (req, res) => {
+  try {
+    const validation = oauthSyncSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.errors })
+    }
+
+    const { access, refresh, expires } = validation.data
+
+    // Reject stale tokens
+    if (expires <= Date.now()) {
+      return res.status(400).json({ error: 'Token already expired' })
+    }
+
+    await settings.set('CLAUDE_OAUTH_CREDENTIALS', JSON.stringify({ access, refresh, expires }))
+
+    res.json({ ok: true })
+  } catch (error: any) {
+    console.error('[Quint API] OAuth sync PUT error:', error)
+    res.status(500).json({ error: error.message || 'Failed to store OAuth credentials' })
+  }
+})
+
+// GET /api/quint/oauth-sync — Get latest OAuth credentials (agents pull on load)
+quintRouter.get('/oauth-sync', quintAuth, async (req, res) => {
+  try {
+    const raw = await settings.get('CLAUDE_OAUTH_CREDENTIALS')
+    if (!raw) {
+      return res.status(404).json({ error: 'No OAuth credentials stored' })
+    }
+
+    const data = JSON.parse(raw)
+    if (!data.access || !data.refresh || typeof data.expires !== 'number') {
+      return res.status(500).json({ error: 'Stored credentials are malformed' })
+    }
+
+    res.json({ access: data.access, refresh: data.refresh, expires: data.expires })
+  } catch (error: any) {
+    console.error('[Quint API] OAuth sync GET error:', error)
+    res.status(500).json({ error: error.message || 'Failed to fetch OAuth credentials' })
+  }
+})
+
+// ============================================
 // Projects
 // ============================================
 
@@ -2462,9 +2516,9 @@ quintRouter.post('/ask', quintAuth, async (req, res) => {
 
     const { message } = validation.data
     
-    const QUINT_GATEWAY_URL = process.env.QUINT_GATEWAY_URL || 'http://localhost:41937'
-    const QUINT_GATEWAY_TOKEN = process.env.QUINT_GATEWAY_TOKEN
-    
+    const QUINT_GATEWAY_URL = await settings.get('QUINT_GATEWAY_URL') || 'http://localhost:41937'
+    const QUINT_GATEWAY_TOKEN = await settings.get('QUINT_GATEWAY_TOKEN')
+
     if (!QUINT_GATEWAY_TOKEN) {
       return res.status(500).json({ error: 'Quint gateway not configured' })
     }

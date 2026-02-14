@@ -3,9 +3,7 @@ import { bugReports, projects, tasks } from '../db/schema.js'
 import { eq } from 'drizzle-orm'
 import { dmReporter, formatReportNumber, DM_MESSAGES, updateReportApprovalEmbed } from './discordDm.js'
 import * as discordNotifier from '../services/discordNotifier.js'
-
-const QUINT_WEBHOOK_URL = process.env.QUINT_WEBHOOK_URL || ''
-const QUINT_WEBHOOK_TOKEN = process.env.QUINT_WEBHOOK_TOKEN || ''
+import * as settings from '../services/platformSettingsService.js'
 
 export async function approveReport(reportId: string, approverId: string) {
   // Update report status
@@ -106,10 +104,12 @@ export async function rejectReport(reportId: string, rejecterId: string, reason?
 }
 
 async function notifyQuintReport(report: any, project: any, fields: any, type: string) {
+  const QUINT_WEBHOOK_URL = await settings.get('QUINT_WEBHOOK_URL') || ''
   if (!QUINT_WEBHOOK_URL) {
     console.warn('[Reports] QUINT_WEBHOOK_URL not set — skipping Quint notification')
     return
   }
+  const QUINT_WEBHOOK_TOKEN = await settings.get('QUINT_WEBHOOK_TOKEN') || ''
 
   const reportRef = report.displayId || formatReportNumber(type as 'bug' | 'feature', report.reportNumber)
   const reportType = type === 'feature' ? 'Feature Request' : 'Bug Report'

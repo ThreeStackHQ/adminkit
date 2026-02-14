@@ -1,8 +1,7 @@
 /**
  * Discord DM utility for sending direct messages to users
  */
-
-const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
+import { getBotToken } from '../services/discordNotifier.js'
 
 /**
  * Send a direct message to a Discord user
@@ -10,7 +9,8 @@ const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || ''
  * @param message The message content to send
  */
 export async function dmReporter(discordUserId: string, message: string): Promise<void> {
-  if (!DISCORD_BOT_TOKEN) {
+  const token = await getBotToken()
+  if (!token) {
     console.warn('[discordDm] DISCORD_BOT_TOKEN not set, skipping DM')
     return
   }
@@ -20,7 +20,7 @@ export async function dmReporter(discordUserId: string, message: string): Promis
     const dmChannelResponse = await fetch('https://discord.com/api/v10/users/@me/channels', {
       method: 'POST',
       headers: {
-        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Authorization': `Bot ${token}`,
         'Content-Type': 'application/json',
         'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
       },
@@ -40,7 +40,7 @@ export async function dmReporter(discordUserId: string, message: string): Promis
     const messageResponse = await fetch(`https://discord.com/api/v10/channels/${dmChannel.id}/messages`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+        'Authorization': `Bot ${token}`,
         'Content-Type': 'application/json',
         'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
       },
@@ -131,7 +131,8 @@ export async function updateReportEmbed(report: {
   reporterDiscordId: string
   reporterDiscordName: string | null
 }, taskStatus: string): Promise<void> {
-  if (!DISCORD_BOT_TOKEN || !report.discordMessageId) return
+  const token = await getBotToken()
+  if (!token || !report.discordMessageId) return
 
   const reportType = report.type as 'bug' | 'feature'
   const isBug = reportType === 'bug'
@@ -157,7 +158,7 @@ export async function updateReportEmbed(report: {
       `https://discord.com/api/v10/channels/${channelId}/messages/${report.discordMessageId}`,
       {
         headers: {
-          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Authorization': `Bot ${token}`,
           'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
         },
       }
@@ -189,7 +190,7 @@ export async function updateReportEmbed(report: {
       {
         method: 'PATCH',
         headers: {
-          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Authorization': `Bot ${token}`,
           'Content-Type': 'application/json',
           'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
         },
@@ -224,7 +225,8 @@ export async function updateReportApprovalEmbed(report: {
   reportNumber: number
   displayId?: string | null
 }, action: 'approved' | 'rejected', approverId: string): Promise<void> {
-  if (!DISCORD_BOT_TOKEN || !report.discordMessageId || !report.discordChannelId) {
+  const token = await getBotToken()
+  if (!token || !report.discordMessageId || !report.discordChannelId) {
     console.warn('[discordDm] Cannot update approval embed — missing bot token, message ID, or channel ID')
     return
   }
@@ -258,7 +260,7 @@ export async function updateReportApprovalEmbed(report: {
       `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`,
       {
         headers: {
-          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Authorization': `Bot ${token}`,
           'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
         },
         signal: AbortSignal.timeout(5000),
@@ -291,7 +293,7 @@ export async function updateReportApprovalEmbed(report: {
       {
         method: 'PATCH',
         headers: {
-          'Authorization': `Bot ${DISCORD_BOT_TOKEN}`,
+          'Authorization': `Bot ${token}`,
           'Content-Type': 'application/json',
           'User-Agent': 'DiscordBot (CodeVierOpsHub, 1.0.0)',
         },

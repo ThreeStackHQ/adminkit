@@ -1,11 +1,17 @@
 import { Resend } from 'resend'
 import { PasswordResetEmail } from '../emails/password-reset.js'
+import * as settings from './platformSettingsService.js'
 
 let resend: Resend | null = null
+let _resendKeyUsed: string | null = null
 
-function getResend(): Resend | null {
-  if (!resend && process.env.RESEND_API_KEY) {
-    resend = new Resend(process.env.RESEND_API_KEY)
+async function getResend(): Promise<Resend | null> {
+  const key = await settings.get('RESEND_API_KEY')
+  if (!key) return null
+  // Re-create client if key changed
+  if (!resend || _resendKeyUsed !== key) {
+    resend = new Resend(key)
+    _resendKeyUsed = key
   }
   return resend
 }
@@ -15,7 +21,7 @@ export async function sendPasswordResetEmail(
   name: string,
   token: string
 ) {
-  const client = getResend()
+  const client = await getResend()
   const baseUrl = process.env.FRONTEND_URL || 'http://localhost:8080'
   const resetUrl = `${baseUrl}/reset-password?token=${token}`
 
