@@ -37,7 +37,7 @@ githubRouter.post('/webhook', async (req, res) => {
 
     // Verify signature if secret is configured
     if (webhookSecret) {
-      const payload = JSON.stringify(req.body)
+      const payload = (req as any).rawBody?.toString() || JSON.stringify(req.body)
       if (!verifyWebhookSignature(payload, signature, webhookSecret)) {
         console.error('Invalid webhook signature')
         return res.status(401).json({ error: 'Invalid signature' })
