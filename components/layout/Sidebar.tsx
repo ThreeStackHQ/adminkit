@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { apiFetch } from '@/lib/api'
 import { useCurrentUser } from '@/lib/useCurrentUser'
 import { QuintStatusWidget } from '@/components/quint/QuintStatusWidget'
@@ -12,36 +12,88 @@ interface NavItem {
   name: string
   href: string
   icon: string
+  badge?: number
 }
 
-const platformNav: NavItem[] = [
+interface NavGroup {
+  label: string
+  icon: string
+  items: NavItem[]
+}
+
+const topLevelNav: NavItem[] = [
   { name: 'Dashboard', href: '/', icon: 'dashboard' },
-  { name: 'Projects', href: '/projects', icon: 'folder_open' },
-  { name: 'Epics', href: '/epics', icon: 'rocket_launch' },
-  { name: 'Tasks', href: '/tasks', icon: 'task_alt' },
-  { name: 'Ideas', href: '/ideas', icon: 'lightbulb' },
-  { name: 'Quint', href: '/quint', icon: 'smart_toy' },
-  { name: 'Agents', href: '/agents', icon: 'account_tree' },
-  { name: 'Playground', href: '/playground', icon: 'groups' },
-  { name: 'Reports', href: '/reports', icon: 'bug_report' },
-  { name: 'Reviews', href: '/reviews', icon: 'rate_review' },
-  { name: 'Branches', href: '/branches', icon: 'fork_right' },
-  { name: 'Releases', href: '/releases', icon: 'sell' },
-  { name: 'Meetings', href: '/meetings', icon: 'mic' },
-  { name: 'Monitoring', href: '/monitoring', icon: 'monitoring' },
-  { name: 'Deployments', href: '/deployments', icon: 'deployed_code' },
-  { name: 'Webhooks', href: '/webhooks', icon: 'webhook' },
   { name: 'Meldingen', href: '/notifications', icon: 'notifications' },
 ]
 
-const settingsNav: NavItem[] = [
-  { name: 'Profile', href: '/profile', icon: 'person' },
-  { name: 'Credentials', href: '/settings/credentials', icon: 'shield_lock' },
-  { name: 'API Keys', href: '/settings/api-keys', icon: 'vpn_key' },
-  { name: 'AI Models', href: '/settings/ai-models', icon: 'smart_toy' },
-  { name: 'Audit Logs', href: '/audit-logs', icon: 'history' },
-  { name: 'Settings', href: '/settings', icon: 'settings' },
+const navGroups: NavGroup[] = [
+  {
+    label: 'Project Management',
+    icon: 'folder_open',
+    items: [
+      { name: 'Projects', href: '/projects', icon: 'folder_open' },
+      { name: 'Epics', href: '/epics', icon: 'rocket_launch' },
+      { name: 'Tasks', href: '/tasks', icon: 'task_alt' },
+      { name: 'Ideas', href: '/ideas', icon: 'lightbulb' },
+    ],
+  },
+  {
+    label: 'AI & Agents',
+    icon: 'smart_toy',
+    items: [
+      { name: 'Quint', href: '/quint', icon: 'smart_toy' },
+      { name: 'Agents', href: '/agents', icon: 'account_tree' },
+      { name: 'Playground', href: '/playground', icon: 'groups' },
+    ],
+  },
+  {
+    label: 'Code & Releases',
+    icon: 'code',
+    items: [
+      { name: 'Branches', href: '/branches', icon: 'fork_right' },
+      { name: 'Reviews', href: '/reviews', icon: 'rate_review' },
+      { name: 'Releases', href: '/releases', icon: 'sell' },
+    ],
+  },
+  {
+    label: 'Infrastructure',
+    icon: 'dns',
+    items: [
+      { name: 'Monitoring', href: '/monitoring', icon: 'monitoring' },
+      { name: 'Deployments', href: '/deployments', icon: 'deployed_code' },
+      { name: 'Webhooks', href: '/webhooks', icon: 'webhook' },
+    ],
+  },
+  {
+    label: 'Team',
+    icon: 'group',
+    items: [
+      { name: 'Reports', href: '/reports', icon: 'bug_report' },
+      { name: 'Meetings', href: '/meetings', icon: 'mic' },
+    ],
+  },
+  {
+    label: 'Settings',
+    icon: 'settings',
+    items: [
+      { name: 'Profile', href: '/profile', icon: 'person' },
+      { name: 'Settings', href: '/settings', icon: 'settings' },
+      { name: 'Audit Logs', href: '/audit-logs', icon: 'history' },
+    ],
+  },
 ]
+
+const SIDEBAR_GROUPS_KEY = 'sidebar-groups'
+
+function isItemActive(pathname: string, href: string): boolean {
+  if (href === '/') return pathname === '/'
+  if (href === '/settings') return pathname === '/settings'
+  return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+function isGroupActive(pathname: string, group: NavGroup): boolean {
+  return group.items.some((item) => isItemActive(pathname, item.href))
+}
 
 interface SidebarProps {
   open?: boolean
@@ -54,6 +106,19 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const [pendingReportsCount, setPendingReportsCount] = useState(0)
   const [unreadNotifCount, setUnreadNotifCount] = useState(0)
   const [pendingReviewsCount, setPendingReviewsCount] = useState(0)
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+
+  // Load collapsed state from localStorage
+  useEffect(() => {
+    const stored = localStorage.getItem(SIDEBAR_GROUPS_KEY)
+    if (stored) {
+      try {
+        setCollapsedGroups(JSON.parse(stored))
+      } catch {
+        // ignore malformed data
+      }
+    }
+  }, [])
 
   // Fetch pending reports count + unread notifications + pending reviews
   useEffect(() => {
@@ -84,6 +149,29 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname])
+
+  const toggleGroup = useCallback((label: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [label]: !prev[label] }
+      localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  const isGroupCollapsed = useCallback(
+    (group: NavGroup): boolean => {
+      if (isGroupActive(pathname, group)) return false
+      return !!collapsedGroups[group.label]
+    },
+    [pathname, collapsedGroups]
+  )
+
+  function getBadge(href: string): number | undefined {
+    if (href === '/notifications' && unreadNotifCount > 0) return unreadNotifCount
+    if (href === '/reports' && pendingReportsCount > 0) return pendingReportsCount
+    if (href === '/reviews' && pendingReviewsCount > 0) return pendingReviewsCount
+    return undefined
+  }
 
   return (
     <>
@@ -129,25 +217,18 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-6 px-3 flex flex-col gap-1">
-        <div className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Platform
-        </div>
-        {platformNav.map((item) => {
-          const isActive = pathname === item.href
-          const showBadge = (item.name === 'Reports' && pendingReportsCount > 0) ||
-            (item.name === 'Meldingen' && unreadNotifCount > 0) ||
-            (item.name === 'Reviews' && pendingReviewsCount > 0)
-          const badgeCount = item.name === 'Reports' ? pendingReportsCount
-            : item.name === 'Reviews' ? pendingReviewsCount
-            : unreadNotifCount
+      <nav className="flex-1 overflow-y-auto py-4 px-3 flex flex-col gap-0.5">
+        {/* Top-level items */}
+        {topLevelNav.map((item) => {
+          const active = isItemActive(pathname, item.href)
+          const badge = getBadge(item.href)
           return (
             <Link
-              key={item.name}
+              key={item.href}
               href={item.href}
               className={cn(
                 'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group relative',
-                isActive
+                active
                   ? 'bg-primary/20 border border-primary/20 text-white shadow-glow-blue backdrop-blur-sm'
                   : 'hover:bg-white/5 text-slate-400 hover:text-white border border-transparent'
               )}
@@ -155,51 +236,93 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               <span
                 className={cn(
                   'material-symbols-outlined transition-colors',
-                  isActive ? 'fill text-primary' : 'group-hover:text-primary'
+                  active ? 'fill text-primary' : 'group-hover:text-primary'
                 )}
               >
                 {item.icon}
               </span>
               <span className="text-sm font-medium flex-1">{item.name}</span>
-              {showBadge && (
+              {badge != null && (
                 <span className="bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full font-medium min-w-[18px] text-center">
-                  {badgeCount > 99 ? '99+' : badgeCount}
+                  {badge > 99 ? '99+' : badge}
                 </span>
               )}
             </Link>
           )
         })}
 
-        <div className="px-3 mt-6 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Settings
-        </div>
-        {settingsNav.map((item) => {
-          const isActive = item.href === '/settings'
-            ? pathname === '/settings'
-            : pathname.startsWith(item.href)
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all group',
-                isActive
-                  ? 'bg-primary/20 border border-primary/20 text-white shadow-glow-blue backdrop-blur-sm'
-                  : 'hover:bg-white/5 text-slate-400 hover:text-white border border-transparent'
-              )}
-            >
-              <span
-                className={cn(
-                  'material-symbols-outlined transition-colors',
-                  isActive ? 'fill text-primary' : 'group-hover:text-primary'
+        {/* Grouped sections */}
+        <div className="mt-3 flex flex-col gap-0.5">
+          {navGroups.map((group) => {
+            const collapsed = isGroupCollapsed(group)
+            const groupActive = isGroupActive(pathname, group)
+
+            return (
+              <div key={group.label}>
+                {/* Group header */}
+                <button
+                  onClick={() => toggleGroup(group.label)}
+                  className={cn(
+                    'flex w-full items-center gap-2 px-3 py-2 rounded-lg transition-colors',
+                    groupActive
+                      ? 'text-primary'
+                      : 'text-slate-500 hover:text-slate-300'
+                  )}
+                >
+                  <span className="material-symbols-outlined text-base">{group.icon}</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider flex-1 text-left">
+                    {group.label}
+                  </span>
+                  <span
+                    className={cn(
+                      'material-symbols-outlined text-sm transition-transform duration-200',
+                      collapsed && '-rotate-90'
+                    )}
+                  >
+                    expand_more
+                  </span>
+                </button>
+
+                {/* Group items */}
+                {!collapsed && (
+                  <div className="flex flex-col gap-0.5">
+                    {group.items.map((item) => {
+                      const active = isItemActive(pathname, item.href)
+                      const badge = getBadge(item.href)
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={cn(
+                            'flex items-center gap-3 pl-8 pr-3 py-2 rounded-lg transition-all group',
+                            active
+                              ? 'bg-primary/20 border border-primary/20 text-white shadow-glow-blue backdrop-blur-sm'
+                              : 'hover:bg-white/5 text-slate-400 hover:text-white border border-transparent'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'material-symbols-outlined text-xl transition-colors',
+                              active ? 'fill text-primary' : 'group-hover:text-primary'
+                            )}
+                          >
+                            {item.icon}
+                          </span>
+                          <span className="text-sm font-medium flex-1">{item.name}</span>
+                          {badge != null && (
+                            <span className="bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full font-medium min-w-[18px] text-center">
+                              {badge > 99 ? '99+' : badge}
+                            </span>
+                          )}
+                        </Link>
+                      )
+                    })}
+                  </div>
                 )}
-              >
-                {item.icon}
-              </span>
-              <span className="text-sm font-medium">{item.name}</span>
-            </Link>
-          )
-        })}
+              </div>
+            )
+          })}
+        </div>
       </nav>
 
       {/* Quint Status */}
