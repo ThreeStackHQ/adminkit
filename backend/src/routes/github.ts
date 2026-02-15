@@ -417,11 +417,19 @@ async function handlePullRequestEvent(payload: any) {
     })
   }
 
-  // CV-T51: Warn on PRs without OpsHub task ID (only on opened, not synchronize)
+  // On PR opened: transition linked task to 'review' + warn if no task linked
   if (action === 'opened') {
     const prBranch = pull_request.head?.ref || ''
     findTaskForPR(pull_request.title, prBranch, repository.full_name).then(async (task) => {
-      if (!task) {
+      if (task) {
+        // Transition task to review when PR is opened
+        if (task.status === 'in_progress' || task.status === 'todo') {
+          await db.update(tasks).set({ status: 'review', updatedAt: new Date() } as any).where(eq(tasks.id, task.id))
+          eventBus.emit('tasks', { action: 'updated', task: { ...task, status: 'review' } })
+          console.log(`[GitHub] Task ${task.display_id} → review (PR #${pull_request.number} opened)`)
+        }
+      } else {
+        // CV-T51: Warn on PRs without OpsHub task ID
         console.log(`[GitHub] PR #${pull_request.number} has no linked OpsHub task — posting warning`)
         try {
           await githubService.postPRComment(

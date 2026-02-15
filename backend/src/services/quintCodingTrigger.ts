@@ -344,9 +344,11 @@ function buildCodingPrompt(task: any, project: any, epic: any, taskComments: any
   prompt += `   - Task ID: ${displayId}\n`
   prompt += `   - Branch: \`${branchName}\`\n`
   prompt += `   - Full description and context\n`
-  prompt += `   - Instruction to create PR when done\n`
+  prompt += `   - **CRITICAL: The worker MUST create a Pull Request when done.**\n`
+  prompt += `     Tell the worker to run: \`gh pr create --title "${displayId}: ${task.title}" --body "Implements ${displayId}" --base main --head ${branchName}\`\n`
+  prompt += `     The PR title MUST start with the task ID (e.g., \`${displayId}: ...\`) so OpsHub can auto-link it.\n`
   prompt += `4. Wait for the worker's response\n`
-  prompt += `5. Review their work and update task status accordingly\n`
+  prompt += `5. Verify the worker created a PR. If not, create it yourself using \`gh pr create\`\n`
   prompt += `\n## IMPORTANT: Guardrails First!\n`
   prompt += `Before starting ANY coding work, the worker MUST load the CodeVier guardrails using the MCP tool:\n`
   prompt += `\n`

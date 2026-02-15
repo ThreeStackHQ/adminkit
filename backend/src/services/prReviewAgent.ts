@@ -18,6 +18,7 @@ import { setQuintStatus, setQuintStatusWithReset } from './quintStatus.js'
 import { db, notifications, users, prReviews, projects } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import * as settings from './platformSettingsService.js'
+import { handleReviewAction } from './prLifecycle.js'
 
 /**
  * GitHub API base URL for all API requests
@@ -392,6 +393,26 @@ export async function handlePRForReview(payload: PRPayload): Promise<void> {
     // Record for rate limiting
     recordReview(prKey)
 
+    // If issues found on QuintBot's own PR, trigger fix flow directly
+    // (GitHub won't fire a changes_requested webhook since we had to post as COMMENT)
+    if (structuredReview.rating === 'issues_found' && (pr.user.login === 'QuintBot' || pr.user.login === 'codevier-bot')) {
+      console.log(`[PRReview] Issues found on QuintBot PR #${prNumber} — triggering fix flow directly`)
+      // Fetch branch ref from GitHub (not available in our webhook payload type)
+      const token = await getGitHubToken()
+      const prDetail = await fetch(`${GITHUB_API}/repos/${owner}/${repoName}/pulls/${prNumber}`, {
+        headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10000),
+      }).then(r => r.json()).catch(() => null) as any
+
+      handleReviewAction({
+        review: { state: 'changes_requested', user: { login: 'QuintReview' }, body: structuredReview.summary },
+        pull_request: { number: prNumber, title: pr.title, user: { login: pr.user.login }, html_url: pr.html_url, head: { ref: prDetail?.head?.ref || '' } },
+        repository: { full_name: repo.full_name, name: repoName, owner: { login: owner } },
+      }).catch((err: any) => {
+        console.error(`[PRReview] Fix flow trigger failed:`, err.message)
+      })
+    }
+
     // Reset status after review
     setQuintStatusWithReset({
       status: 'chatting',
@@ -643,21 +664,7 @@ async function postGitHubReview(
 ): Promise<string | undefined> {
   const token = await getGitHubToken()
 
-  // Determine review event based on rating
-  let event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'
-  if (review.rating === 'looks_good') {
-    event = 'APPROVE'
-  } else if (review.rating === 'issues_found') {
-    event = 'REQUEST_CHANGES'
-  } else {
-    // 'suggestions' or unknown → just comment (doesn't block merge)
-    event = 'COMMENT'
-  }
-
-  // Build review body with summary
-  const reviewBody = `## 🤖 Quint Review\n\n${review.summary}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
-
-  // Fetch PR details to get the head commit SHA (required for inline comments)
+  // Fetch PR details to get the head commit SHA and author
   const prRes = await fetch(
     `${GITHUB_API}/repos/${owner}/${repo}/pulls/${prNumber}`,
     {
@@ -673,8 +680,28 @@ async function postGitHubReview(
     throw new Error(`Failed to fetch PR details: ${prRes.status}`)
   }
 
-  const prData = await prRes.json() as { head: { sha: string } }
+  const prData = await prRes.json() as { head: { sha: string }; user: { login: string } }
   const commitSha = prData.head.sha
+  const prAuthor = prData.user?.login
+
+  // Determine review event based on rating
+  let event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'
+  if (review.rating === 'looks_good') {
+    event = 'APPROVE'
+  } else if (review.rating === 'issues_found') {
+    event = 'REQUEST_CHANGES'
+  } else {
+    event = 'COMMENT'
+  }
+
+  // GitHub blocks REQUEST_CHANGES and APPROVE on your own PR — downgrade to COMMENT
+  if ((event === 'REQUEST_CHANGES' || event === 'APPROVE') && (prAuthor === 'QuintBot' || prAuthor === 'codevier-bot')) {
+    console.log(`[PRReview] Downgrading ${event} to COMMENT (can't review own PR by ${prAuthor})`)
+    event = 'COMMENT'
+  }
+
+  // Build review body with summary
+  const reviewBody = `## 🤖 Quint Review\n\n${review.summary}\n\n---\n<sub>Automated review by Quint • CodeVier OpsHub</sub>`
 
   // Build inline comments array for GitHub API
   const comments = review.comments.map(comment => ({
