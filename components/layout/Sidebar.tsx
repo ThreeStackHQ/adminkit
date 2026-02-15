@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '@/lib/api'
+import { useCurrentUser } from '@/lib/useCurrentUser'
 import { QuintStatusWidget } from '@/components/quint/QuintStatusWidget'
 
 interface NavItem {
@@ -48,6 +49,7 @@ interface SidebarProps {
 
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const pathname = usePathname()
+  const { user, loading: userLoading } = useCurrentUser()
   const [pendingReportsCount, setPendingReportsCount] = useState(0)
   const [unreadNotifCount, setUnreadNotifCount] = useState(0)
   const [pendingReviewsCount, setPendingReviewsCount] = useState(0)
@@ -207,15 +209,28 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       {/* User Profile */}
       <div className="p-4 border-t border-white/[0.08] bg-black/20">
         <div className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors">
-          <div
-            className="size-9 rounded-full bg-cover bg-center ring-2 ring-white/10"
-            style={{
-              backgroundImage: `url("https://ui-avatars.com/api/?name=Ruud&background=3c83f6&color=fff")`,
-            }}
-          />
+          {userLoading ? (
+            <div className="size-9 rounded-full bg-white/10 animate-pulse ring-2 ring-white/10" />
+          ) : (
+            <div
+              className="size-9 rounded-full bg-cover bg-center ring-2 ring-white/10"
+              style={{
+                backgroundImage: `url("https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name ?? 'User')}&background=3c83f6&color=fff")`,
+              }}
+            />
+          )}
           <div className="flex flex-col min-w-0">
-            <p className="text-sm font-medium text-white truncate">Ruud</p>
-            <p className="text-xs text-slate-400 truncate">Admin</p>
+            {userLoading ? (
+              <>
+                <div className="h-4 w-20 bg-white/10 rounded animate-pulse" />
+                <div className="h-3 w-12 bg-white/10 rounded animate-pulse mt-1" />
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium text-white truncate">{user?.name ?? 'User'}</p>
+                <p className="text-xs text-slate-400 truncate capitalize">{user?.role ?? 'member'}</p>
+              </>
+            )}
           </div>
         </div>
       </div>

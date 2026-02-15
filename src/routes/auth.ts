@@ -73,7 +73,7 @@ authRouter.get('/me', async (req, res) => {
       return res.status(401).json({ error: 'User not found' })
     }
 
-    res.json({ id: user.id, email: user.email, name: user.name })
+    res.json({ id: user.id, email: user.email, name: user.name, role: user.role ?? 'member' })
   } catch (error) {
     console.error('Error fetching user:', error)
     res.status(500).json({ error: 'Failed to fetch user' })
