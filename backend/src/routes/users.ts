@@ -82,11 +82,11 @@ usersRouter.patch('/me/profile', requireAuth, async (req, res) => {
       })
     }
 
-    const updateData: Record<string, unknown> = { ...fieldsToUpdate, updatedAt: new Date() }
+    const updateData = { ...fieldsToUpdate, updatedAt: new Date() }
 
     const [updated] = await db
       .update(users)
-      .set(updateData)
+      .set(updateData as any)
       .where(eq(users.id, req.user!.id))
       .returning()
 
@@ -110,17 +110,17 @@ usersRouter.patch('/me/profile', requireAuth, async (req, res) => {
 // PATCH /api/users/:id - Update user profile
 usersRouter.patch('/:id', requireAuth, async (req, res) => {
   try {
-    const { id } = req.params
+    const id = req.params.id as string
     const validation = updateProfileSchema.safeParse(req.body)
     if (!validation.success) {
       return res.status(400).json({ error: validation.error.errors })
     }
 
-    const updateData: Record<string, unknown> = { ...validation.data, updatedAt: new Date() }
+    const updateData = { ...validation.data, updatedAt: new Date() }
 
     const [updated] = await db
       .update(users)
-      .set(updateData)
+      .set(updateData as any)
       .where(eq(users.id, id))
       .returning()
 
