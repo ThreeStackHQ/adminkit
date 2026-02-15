@@ -163,6 +163,32 @@ async function handleApproval(repo: any, pr: any, reviewer: string, task: any): 
   console.log(`[PRLifecycle] ✅ Approved: ${repoFullName}#${pr.number} — attempting auto-merge`)
 
   try {
+    // Check CI status before merging
+    const headSha = pr.head?.sha
+    if (headSha) {
+      try {
+        const statusRes = await githubAPI('GET', `/repos/${owner}/${repoName}/commits/${headSha}/check-runs`)
+        const runs = statusRes?.check_runs || []
+        const failed = runs.filter((r: any) => r.conclusion === 'failure')
+        if (failed.length > 0) {
+          const names = failed.map((r: any) => r.name).join(', ')
+          console.log(`[PRLifecycle] CI failing (${names}) — blocking merge of ${repoFullName}#${pr.number}`)
+          discordNotifier.notifyQuintLog(
+            `⛔ Auto-merge blocked: PR #${pr.number} ${pr.title}`,
+            `CI checks failing: ${names}. Quint will fix automatically.`
+          ).catch(() => {})
+          return
+        }
+        const pending = runs.filter((r: any) => r.status !== 'completed')
+        if (pending.length > 0) {
+          console.log(`[PRLifecycle] CI still running — skipping merge for now (will merge when CI passes)`)
+          return
+        }
+      } catch (e: any) {
+        console.log(`[PRLifecycle] Could not check CI status: ${e.message} — proceeding with merge`)
+      }
+    }
+
     // Auto-merge via GitHub API (merge commit)
     const mergeResult = await githubAPI('PUT', `/repos/${owner}/${repoName}/pulls/${pr.number}/merge`, {
       commit_title: `Merge PR #${pr.number}: ${pr.title}`,

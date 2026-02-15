@@ -101,6 +101,9 @@ async function processEvent(event: string, payload: any) {
     case 'push':
       await handlePushEvent(payload)
       break
+    case 'check_run':
+      await handleCheckRunEvent(payload)
+      break
     case 'repository':
       await handleRepositoryEvent(payload)
       break
@@ -498,6 +501,72 @@ async function handlePullRequestEvent(payload: any) {
   handleReviewAction(payload).catch((err: any) => {
     console.error("[PRLifecycle] Error:", err.message)
   })
+  }
+}
+
+/**
+ * CI check_run completed — if failed on a QuintBot PR, trigger fix flow
+ */
+async function handleCheckRunEvent(payload: any) {
+  const { action, check_run, repository } = payload
+  if (action !== 'completed') return
+  if (check_run.conclusion !== 'failure') return
+
+  // Only care about PRs
+  const prRef = check_run.pull_requests?.[0]
+  if (!prRef) return
+
+  const repoFullName = repository.full_name
+  const [owner, repoName] = repoFullName.split('/')
+  console.log(`[GitHub] CI failed on ${repoFullName}#${prRef.number}: ${check_run.name}`)
+
+  // Fetch PR to check if it's QuintBot's
+  try {
+    const token = await settings.get('GITHUB_ORG_TOKEN')
+    const prRes = await fetch(`https://api.github.com/repos/${owner}/${repoName}/pulls/${prRef.number}`, {
+      headers: { Authorization: `token ${token}`, Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!prRes.ok) return
+    const pr = await prRes.json() as any
+
+    if (pr.user?.login !== 'QuintBot' && pr.user?.login !== 'codevier-bot') {
+      console.log(`[GitHub] CI failure on non-bot PR — skipping auto-fix`)
+      return
+    }
+
+    // Get build log output from the check run
+    let buildOutput = check_run.output?.summary || check_run.output?.text || ''
+    if (!buildOutput && check_run.output?.title) {
+      buildOutput = check_run.output.title
+    }
+
+    console.log(`[GitHub] CI failure on QuintBot PR #${prRef.number} — triggering fix via changes_requested`)
+
+    // Trigger the existing fix flow via handleReviewAction with synthetic payload
+    handleReviewAction({
+      review: {
+        state: 'changes_requested',
+        user: { login: 'CI' },
+        body: `CI build failed: ${check_run.name}\n\n${buildOutput}`.substring(0, 5000),
+      },
+      pull_request: {
+        number: prRef.number,
+        title: pr.title,
+        user: { login: pr.user.login },
+        html_url: pr.html_url,
+        head: { ref: pr.head?.ref || '' },
+      },
+      repository: {
+        full_name: repoFullName,
+        name: repoName,
+        owner: { login: owner },
+      },
+    }).catch((err: any) => {
+      console.error(`[GitHub] CI fix flow trigger failed:`, err.message)
+    })
+  } catch (err: any) {
+    console.error(`[GitHub] Error handling CI failure:`, err.message)
   }
 }
 
