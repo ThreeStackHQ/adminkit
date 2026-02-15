@@ -98,6 +98,7 @@ export const users = pgTable('users', {
   discordId: text('discord_id'),
   githubUsername: text('github_username'),
   role: text('role').default('member'),
+  profileColor: varchar('profile_color', { length: 7 }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
