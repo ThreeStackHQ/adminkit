@@ -374,7 +374,7 @@ export default function ProjectDetailPage() {
                     </div>
                     {task.assignee && (
                       <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-[9px] font-medium text-white flex-shrink-0">
-                        {task.assignee.name.charAt(0)}
+                        {(task.assignee.name || '?').slice(0, 2).toUpperCase()}
                       </div>
                     )}
                     <span className="material-symbols-outlined text-[16px] text-slate-600 group-hover:text-primary transition-colors opacity-0 group-hover:opacity-100">
