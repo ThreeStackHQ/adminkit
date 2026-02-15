@@ -34,6 +34,21 @@ const priorityConfig: Record<string, { color: string }> = {
   low: { color: 'text-slate-400' },
 }
 
+const priorityOrder: Record<string, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+}
+
+function sortByPriority(tasks: BoardTask[]): BoardTask[] {
+  return [...tasks].sort((a, b) => {
+    const aOrder = priorityOrder[a.priority] ?? 4
+    const bOrder = priorityOrder[b.priority] ?? 4
+    return aOrder - bOrder
+  })
+}
+
 export function TaskBoard({ tasks }: TaskBoardProps) {
   const router = useRouter()
 
@@ -51,7 +66,7 @@ export function TaskBoard({ tasks }: TaskBoardProps) {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {columns.map((col) => {
-          const colTasks = tasks.filter((t) => t.status === col.key).slice(0, 5)
+          const colTasks = sortByPriority(tasks.filter((t) => t.status === col.key)).slice(0, 5)
           return (
             <div key={col.key} className="flex flex-col gap-2">
               {/* Column header */}

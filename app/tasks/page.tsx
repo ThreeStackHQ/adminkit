@@ -56,6 +56,13 @@ const columns = [
   { id: 'done', label: 'Done', color: 'border-t-green-500' },
 ]
 
+const priorityOrder: Record<string, number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+}
+
 const priorityConfig: Record<string, { label: string; bg: string; border: string; text: string }> = {
   low: { label: 'Low', bg: 'bg-slate-500/10', border: 'border-slate-500/20', text: 'text-slate-400' },
   medium: { label: 'Medium', bg: 'bg-yellow-500/10', border: 'border-yellow-500/20', text: 'text-yellow-400' },
@@ -461,7 +468,9 @@ function TasksContent() {
           <div className="flex-1 overflow-x-auto overflow-y-hidden px-4 pb-4 sm:px-6 sm:pb-6 lg:px-8 lg:pb-8">
             <div className="flex gap-3 sm:gap-4 h-full snap-x snap-mandatory lg:snap-none">
               {columns.map((column) => {
-                const columnTasks = filteredTasks.filter((t) => t.status === column.id)
+                const columnTasks = filteredTasks
+                  .filter((t) => t.status === column.id)
+                  .sort((a, b) => (priorityOrder[a.priority] ?? 4) - (priorityOrder[b.priority] ?? 4))
 
                 return (
                   <div
