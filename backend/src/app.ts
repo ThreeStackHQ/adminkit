@@ -42,6 +42,7 @@ import { monitoringRouter } from './routes/monitoring.js';
 import { deploymentsRouter } from './routes/deployments.js';
 import { searchRouter } from './routes/search.js';
 import { webhookHealthRouter } from './routes/webhookHealth.js';
+import { officeRouter } from './routes/office.js';
 import { optionalAuth, requireAuth } from './middleware/auth.js';
 
 export function createApp(): express.Application {
@@ -113,6 +114,7 @@ export function createApp(): express.Application {
   app.use('/api/deployments', requireAuth, deploymentsRouter);
   app.use('/api/search', requireAuth, searchRouter);
   app.use('/api/webhook-health', requireAuth, webhookHealthRouter);
+  app.use('/api/office', officeRouter);
 
   // 404 handler
   app.use((req, res) => {
