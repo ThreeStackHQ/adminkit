@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useState } from 'react';
 import dynamic from 'next/dynamic';
 import DetailPanel from './DetailPanel';
 import { OfficeStatus } from './types';
 import { useOfficeStore } from './officeStore';
+import { useOfficeWebSocket } from './useOfficeWebSocket';
 
 // Dynamic import to avoid SSR issues with Pixi.js
 const OfficeCanvas = dynamic(() => import('./OfficeCanvas'), { ssr: false });
@@ -15,13 +16,14 @@ export default function OfficePage() {
   const characters = useOfficeStore((s) => s.characters);
   const selectedCharacterId = useOfficeStore((s) => s.selectedCharacterId);
   const selectCharacter = useOfficeStore((s) => s.selectCharacter);
+  const [connectionMode, setConnectionMode] = useState<'ws' | 'poll'>('poll');
 
   // Initialize characters on mount
   useEffect(() => {
     initCharacters();
   }, [initCharacters]);
 
-  // Fetch office status from API
+  // Fetch office status from API (used as fallback + initial load)
   const fetchStatus = useCallback(async () => {
     try {
       const response = await fetch('/api/office/status');
@@ -33,12 +35,16 @@ export default function OfficePage() {
     }
   }, [updateFromAPI]);
 
-  // Poll every 15 seconds
-  useEffect(() => {
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 15000);
-    return () => clearInterval(interval);
-  }, [fetchStatus]);
+  // WebSocket with polling fallback
+  const handleWsUpdate = useCallback((data: OfficeStatus) => {
+    setConnectionMode('ws');
+    updateFromAPI(data);
+  }, [updateFromAPI]);
+
+  useOfficeWebSocket({
+    onStatusUpdate: handleWsUpdate,
+    fallbackPoll: fetchStatus,
+  });
 
   // Heartbeat — mark current user as present
   useEffect(() => {
@@ -88,6 +94,10 @@ export default function OfficePage() {
         </div>
 
         <div className="flex items-center gap-4 text-xs pointer-events-auto">
+          <div className="flex items-center gap-1.5 mr-2 opacity-60">
+            <span className={`w-1.5 h-1.5 rounded-full ${connectionMode === 'ws' ? 'bg-green-400' : 'bg-yellow-400'}`}></span>
+            <span className="text-gray-500">{connectionMode === 'ws' ? 'Live' : 'Polling'}</span>
+          </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-green-500"></span>
             <span className="text-gray-400">Working</span>

@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { officeService } from '../services/officeService.js'
 import { presenceService } from '../services/presenceService.js'
+import { broadcastOfficeNow } from '../services/officeBroadcaster.js'
 
 export const officeRouter = Router()
 
@@ -32,6 +33,7 @@ officeRouter.post('/heartbeat', async (req, res) => {
       return res.status(400).json({ error: 'No user context' })
     }
     await presenceService.heartbeat(user.name)
+    broadcastOfficeNow()
     res.json({ ok: true })
   } catch (error) {
     console.error('Error recording heartbeat:', error)
@@ -59,6 +61,7 @@ officeRouter.post('/presence', async (req, res) => {
     }
 
     await presenceService.recordPresence(userId, platform, action)
+    broadcastOfficeNow()
     res.json({ ok: true })
   } catch (error) {
     console.error('Error recording presence:', error)

@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { startDiscordBot } from './services/discordBot.js';
 import { startTelegramBot } from './services/telegramBot.js';
 import { setupWebSocket } from './services/wsServer.js';
+import { startOfficeBroadcaster } from './services/officeBroadcaster.js';
 
 const app = createApp();
 const PORT = process.env.PORT || 3001;
@@ -22,4 +23,7 @@ const server = app.listen(PORT, () => {
 
   // Attach WebSocket server for live dashboard
   setupWebSocket(server)
+
+  // Start office status broadcaster (pushes changes via WS)
+  startOfficeBroadcaster()
 })
