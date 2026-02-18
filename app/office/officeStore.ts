@@ -1,7 +1,11 @@
 import { create } from 'zustand';
-import { CharacterState, CHARACTER_COLORS } from './characterState';
-import { DESK_POSITIONS } from './tilemap';
-import { OfficeStatus, Character, TeamMember } from './types';
+import { CharacterState, CHARACTER_COLORS, startMoveTo } from './characterState';
+import { DESK_POSITIONS, POI, buildOfficeGrid, TileType } from './tilemap';
+import { findPath } from './pathfinding';
+import { OfficeStatus } from './types';
+
+// Build grid once for pathfinding
+const officeGrid: TileType[][] = buildOfficeGrid();
 
 interface OfficeStore {
   characters: Record<string, CharacterState>;
@@ -96,33 +100,74 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
       char.lastActivity = agent.lastActivity ?? null;
       char.visible = true;
 
-      // If status changed, update animation
+      // If status changed, trigger movement
       if (prevStatus !== agent.status) {
         if (agent.status === 'working') {
-          char.animation = 'working';
-          // Move to desk if not there
+          // Walk to desk
           if (char.gridCol !== char.deskCol || char.gridRow !== char.deskRow) {
-            char.gridCol = char.deskCol;
-            char.gridRow = char.deskRow;
+            const path = findPath(officeGrid, { col: char.gridCol, row: char.gridRow }, { col: char.deskCol, row: char.deskRow });
+            if (path.length > 1) {
+              startMoveTo(char, path);
+            } else {
+              char.gridCol = char.deskCol;
+              char.gridRow = char.deskRow;
+              char.animation = 'working';
+            }
+          } else {
+            char.animation = 'working';
           }
         } else if (agent.status === 'idle') {
-          char.animation = 'idle';
+          // Occasionally walk to coffee or wander
+          const rand = Math.random();
+          if (rand < 0.3) {
+            const target = POI.coffee;
+            const path = findPath(officeGrid, { col: char.gridCol, row: char.gridRow }, target);
+            if (path.length > 1) {
+              startMoveTo(char, path);
+            }
+          } else {
+            char.animation = 'idle';
+          }
         } else {
           char.animation = 'idle';
         }
       }
     }
 
-    // Update team members
+    // Update team members — handle enter/exit
     for (const member of data.teamMembers) {
       const char = chars[member.id];
       if (!char) continue;
 
-      char.visible = member.present;
-      char.apiStatus = member.present ? 'working' : 'offline';
+      const wasVisible = char.visible;
       char.lastActivity = member.lastActivity ?? null;
-      if (member.present) {
-        char.animation = 'idle';
+
+      if (member.present && !wasVisible) {
+        // Team member enters office — start at entrance, walk to desk
+        char.visible = true;
+        char.apiStatus = 'working';
+        char.gridCol = POI.entrance.col;
+        char.gridRow = POI.entrance.row;
+        const path = findPath(officeGrid, POI.entrance, { col: char.deskCol, row: char.deskRow });
+        if (path.length > 1) {
+          startMoveTo(char, path);
+        } else {
+          char.gridCol = char.deskCol;
+          char.gridRow = char.deskRow;
+          char.animation = 'idle';
+        }
+      } else if (!member.present && wasVisible) {
+        // Team member leaves — walk to entrance then hide
+        const path = findPath(officeGrid, { col: char.gridCol, row: char.gridRow }, POI.entrance);
+        if (path.length > 1) {
+          startMoveTo(char, path);
+          // They'll become invisible after reaching entrance (handled in characterState)
+        }
+        char.apiStatus = 'offline';
+        // For now just hide immediately (exit animation = v3)
+        char.visible = false;
+      } else if (member.present) {
+        char.apiStatus = 'working';
       }
     }
 

@@ -40,6 +40,16 @@ export default function OfficePage() {
     return () => clearInterval(interval);
   }, [fetchStatus]);
 
+  // Heartbeat — mark current user as present
+  useEffect(() => {
+    const sendHeartbeat = () => {
+      fetch('/api/office/heartbeat', { method: 'POST' }).catch(() => {});
+    };
+    sendHeartbeat();
+    const hbInterval = setInterval(sendHeartbeat, 30000);
+    return () => clearInterval(hbInterval);
+  }, []);
+
   // Count online
   const agentCount = Object.values(characters).filter(c => c.isAgent).length;
   const onlineTeam = Object.values(characters).filter(c => !c.isAgent && c.visible).length;

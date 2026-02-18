@@ -1,6 +1,7 @@
 import fs from 'fs/promises'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { presenceService } from './presenceService.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -287,19 +288,37 @@ class OfficeService {
       })
     )
 
-    // Team members: all offline for v1 (TODO v2: detect presence from Discord/Telegram/OpsHub activity)
-    const teamMemberStatuses = TEAM_MEMBERS.map((member) => ({
-      id: member.id,
-      name: member.name,
-      emoji: member.emoji,
-      role: member.role,
-      present: false,
-      position: member.position,
-      status: 'offline' as const,
-      lastActivity: null,
-      lastPlatform: null,
-      lastAction: null,
-    }))
+    // Team members: check presence from DB
+    let presentMembers: Array<{
+      userId: string
+      present: boolean
+      lastPlatform: string
+      lastActivity: string
+      lastAction: string | null
+    }> = []
+    try {
+      presentMembers = await presenceService.getPresent()
+    } catch {
+      // DB not available — all offline
+    }
+
+    const presenceMap = new Map(presentMembers.map((p) => [p.userId, p]))
+
+    const teamMemberStatuses = TEAM_MEMBERS.map((member) => {
+      const presence = presenceMap.get(member.id)
+      return {
+        id: member.id,
+        name: member.name,
+        emoji: member.emoji,
+        role: member.role,
+        present: !!presence,
+        position: member.position,
+        status: presence ? ('working' as const) : ('offline' as const),
+        lastActivity: presence?.lastActivity ?? null,
+        lastPlatform: presence?.lastPlatform ?? null,
+        lastAction: presence?.lastAction ?? null,
+      }
+    })
 
     const result: OfficeStatus = {
       agents: agentStatuses,
