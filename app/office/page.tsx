@@ -6,6 +6,7 @@ import DetailPanel from './DetailPanel';
 import { OfficeStatus } from './types';
 import { useOfficeStore } from './officeStore';
 import { useOfficeWebSocket } from './useOfficeWebSocket';
+import { apiFetch } from '@/lib/api';
 
 // Dynamic import to avoid SSR issues with Pixi.js
 const OfficeCanvas = dynamic(() => import('./OfficeCanvas'), { ssr: false });
@@ -26,9 +27,7 @@ export default function OfficePage() {
   // Fetch office status from API (used as fallback + initial load)
   const fetchStatus = useCallback(async () => {
     try {
-      const response = await fetch('/api/office/status');
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data: OfficeStatus = await response.json();
+      const data = await apiFetch<OfficeStatus>('/api/office/status');
       updateFromAPI(data);
     } catch (error) {
       console.error('Failed to fetch office status:', error);
@@ -49,7 +48,7 @@ export default function OfficePage() {
   // Heartbeat — mark current user as present
   useEffect(() => {
     const sendHeartbeat = () => {
-      fetch('/api/office/heartbeat', { method: 'POST' }).catch(() => {});
+      apiFetch('/api/office/heartbeat', { method: 'POST' }).catch(() => {});
     };
     sendHeartbeat();
     const hbInterval = setInterval(sendHeartbeat, 30000);

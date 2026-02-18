@@ -28,8 +28,11 @@ export function useOfficeWebSocket({ onStatusUpdate, fallbackPoll }: UseOfficeWe
         .find(c => c.startsWith('token='))
         ?.split('=')[1] ?? '';
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws/live${token ? `?token=${token}` : ''}`;
+      // Connect to backend WebSocket (api.codevier.com), not frontend
+      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_API_URL || 'http://localhost:3001';
+      const backendHost = backendUrl.replace(/^https?:\/\//, '');
+      const protocol = backendUrl.startsWith('https') ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${backendHost}/ws/live${token ? `?token=${token}` : ''}`;
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
