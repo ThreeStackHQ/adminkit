@@ -1,87 +1,135 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import * as PIXI from 'pixi.js';
-import { Character, TeamMember, CharacterStatus } from './types';
+import { buildOfficeGrid, renderTilemap } from './tilemap';
+import { CharacterSpriteRenderer } from './CharacterSprite';
+import { updateCharacter, CharacterState } from './characterState';
+import { useOfficeStore } from './officeStore';
 
-interface OfficeCanvasProps {
-  agents: Character[];
-  teamMembers: TeamMember[];
-  onCharacterClick: (character: Character | TeamMember) => void;
-}
-
-// Convert grid coordinates to pixel coordinates
-const GRID_SCALE = 80;
-const GRID_OFFSET = 50;
-function gridToPixel(gridX: number, gridY: number): { x: number; y: number } {
-  return {
-    x: gridX * GRID_SCALE + GRID_OFFSET,
-    y: gridY * GRID_SCALE + GRID_OFFSET,
-  };
-}
-
-export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: OfficeCanvasProps) {
+export default function OfficeCanvas() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
-  const [isReady, setIsReady] = useState(false);
+  const worldRef = useRef<PIXI.Container | null>(null);
+  const spritesRef = useRef<Map<string, CharacterSpriteRenderer>>(new Map());
+  const draggingRef = useRef(false);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const lastTimeRef = useRef(0);
 
-  // Status color mapping
-  const getStatusColor = (status: CharacterStatus): number => {
-    switch (status) {
-      case 'working': return 0x22c55e;
-      case 'idle': return 0xeab308;
-      case 'offline': return 0x6b7280;
-      default: return 0x6b7280;
+  const characters = useOfficeStore((s) => s.characters);
+  const selectCharacter = useOfficeStore((s) => s.selectCharacter);
+
+  // Create or update character sprites
+  const syncSprites = useCallback((chars: Record<string, CharacterState>, characterContainer: PIXI.Container) => {
+    const sprites = spritesRef.current;
+
+    for (const [id, charState] of Object.entries(chars)) {
+      if (!sprites.has(id)) {
+        const renderer = new CharacterSpriteRenderer(charState);
+        renderer.container.on('pointerdown', (e: PIXI.FederatedPointerEvent) => {
+          e.stopPropagation();
+          selectCharacter(id);
+        });
+        sprites.set(id, renderer);
+        characterContainer.addChild(renderer.container);
+      }
     }
-  };
+  }, [selectCharacter]);
 
-  // Initialize Pixi.js app
+  // Initialize Pixi
   useEffect(() => {
     if (!canvasRef.current || appRef.current) return;
 
     const initPixi = async () => {
       const app = new PIXI.Application();
       await app.init({
-        width: 1920,
-        height: 1080,
-        backgroundColor: 0x1a1a1a,
+        resizeTo: canvasRef.current!,
+        backgroundColor: 0x0d0d15,
         antialias: true,
+        resolution: window.devicePixelRatio || 1,
+        autoDensity: true,
       });
 
       canvasRef.current?.appendChild(app.canvas as HTMLCanvasElement);
       appRef.current = app;
 
-      // CodeVier HQ zone
-      const codevierZone = new PIXI.Graphics();
-      codevierZone.rect(50, 50, 900, 550);
-      codevierZone.fill({ color: 0x2a2a3a, alpha: 0.5 });
-      codevierZone.stroke({ color: 0x4a4a6a, width: 2 });
-      app.stage.addChild(codevierZone);
+      // World container (pannable)
+      const world = new PIXI.Container();
+      world.sortableChildren = true;
+      app.stage.addChild(world);
+      worldRef.current = world;
 
-      const codevierLabel = new PIXI.Text({
-        text: '🏢 CodeVier HQ',
-        style: { fontSize: 24, fill: 0xffffff, fontFamily: 'monospace' },
+      // Tilemap layer
+      const grid = buildOfficeGrid();
+      const tilemapContainer = renderTilemap(grid);
+      tilemapContainer.zIndex = 0;
+      world.addChild(tilemapContainer);
+
+      // Character layer
+      const characterContainer = new PIXI.Container();
+      characterContainer.sortableChildren = true;
+      characterContainer.zIndex = 1;
+      world.addChild(characterContainer);
+
+      // Initial sprite sync
+      const chars = useOfficeStore.getState().characters;
+      syncSprites(chars, characterContainer);
+
+      // Center the world
+      world.x = app.screen.width / 2 - 500;
+      world.y = 50;
+
+      // Drag to pan
+      app.stage.eventMode = 'static';
+      app.stage.hitArea = app.screen;
+
+      app.stage.on('pointerdown', (e: PIXI.FederatedPointerEvent) => {
+        draggingRef.current = true;
+        dragStartRef.current = { x: e.globalX - world.x, y: e.globalY - world.y };
       });
-      codevierLabel.x = 70;
-      codevierLabel.y = 70;
-      app.stage.addChild(codevierLabel);
 
-      // ThreeStack Labs zone
-      const threeStackZone = new PIXI.Graphics();
-      threeStackZone.rect(1000, 500, 850, 500);
-      threeStackZone.fill({ color: 0x3a2a3a, alpha: 0.5 });
-      threeStackZone.stroke({ color: 0x6a4a6a, width: 2 });
-      app.stage.addChild(threeStackZone);
-
-      const threeStackLabel = new PIXI.Text({
-        text: '🏢 ThreeStack Labs',
-        style: { fontSize: 24, fill: 0xffffff, fontFamily: 'monospace' },
+      app.stage.on('pointermove', (e: PIXI.FederatedPointerEvent) => {
+        if (!draggingRef.current) return;
+        world.x = e.globalX - dragStartRef.current.x;
+        world.y = e.globalY - dragStartRef.current.y;
       });
-      threeStackLabel.x = 1020;
-      threeStackLabel.y = 520;
-      app.stage.addChild(threeStackLabel);
 
-      setIsReady(true);
+      app.stage.on('pointerup', () => { draggingRef.current = false; });
+      app.stage.on('pointerupoutside', () => { draggingRef.current = false; });
+
+      // Scroll to zoom
+      canvasRef.current?.addEventListener('wheel', (e: WheelEvent) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 0.95 : 1.05;
+        const newScale = Math.max(0.4, Math.min(2.5, world.scale.x * factor));
+        world.scale.set(newScale);
+      }, { passive: false });
+
+      // Game loop
+      app.ticker.maxFPS = 30;
+      lastTimeRef.current = performance.now();
+
+      app.ticker.add(() => {
+        const now = performance.now();
+        const deltaMs = now - lastTimeRef.current;
+        lastTimeRef.current = now;
+
+        const currentChars = useOfficeStore.getState().characters;
+
+        // Sync sprites if new characters appeared
+        syncSprites(currentChars, characterContainer);
+
+        // Update each character
+        for (const [id, charState] of Object.entries(currentChars)) {
+          updateCharacter(charState, deltaMs);
+          const sprite = spritesRef.current.get(id);
+          if (sprite) {
+            // Update the sprite's internal ref to match latest state
+            (sprite as unknown as { charState: CharacterState }).charState = charState;
+            sprite.update();
+          }
+        }
+      });
     };
 
     initPixi();
@@ -90,81 +138,26 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
       if (appRef.current) {
         appRef.current.destroy(true, { children: true });
         appRef.current = null;
+        worldRef.current = null;
+        spritesRef.current.clear();
       }
     };
-  }, []);
+  }, [syncSprites]);
 
-  // Render characters
+  // Sync sprites when characters change
   useEffect(() => {
-    if (!isReady || !appRef.current) return;
-
-    const app = appRef.current;
-
-    // Clear existing character graphics (keep 4 zone elements)
-    while (app.stage.children.length > 4) {
-      app.stage.removeChildAt(4);
+    if (!worldRef.current) return;
+    const characterContainer = worldRef.current.children[1] as PIXI.Container | undefined;
+    if (characterContainer) {
+      syncSprites(characters, characterContainer);
     }
-
-    const allCharacters = [...agents, ...teamMembers.filter(tm => tm.present)];
-
-    allCharacters.forEach((char) => {
-      // Convert grid coords to pixel if values are small (grid range)
-      const pos = (char.position.x < 50 && char.position.y < 50)
-        ? gridToPixel(char.position.x, char.position.y)
-        : char.position;
-
-      const container = new PIXI.Container();
-      container.x = pos.x;
-      container.y = pos.y;
-      container.eventMode = 'static';
-      container.cursor = 'pointer';
-
-      // Character circle
-      const circle = new PIXI.Graphics();
-      circle.circle(0, 0, 32);
-      circle.fill({ color: 0x4a5568 });
-      circle.stroke({ color: 0x718096, width: 2 });
-      container.addChild(circle);
-
-      // Status badge
-      const statusBadge = new PIXI.Graphics();
-      statusBadge.circle(20, 20, 8);
-      statusBadge.fill({ color: getStatusColor(char.status) });
-      statusBadge.stroke({ color: 0x000000, width: 2 });
-      container.addChild(statusBadge);
-
-      // Emoji label
-      const emojiText = new PIXI.Text({
-        text: char.emoji,
-        style: { fontSize: 32, fontFamily: 'monospace' },
-      });
-      emojiText.anchor.set(0.5);
-      emojiText.x = 0;
-      emojiText.y = -2;
-      container.addChild(emojiText);
-
-      // Name label
-      const nameText = new PIXI.Text({
-        text: char.name,
-        style: { fontSize: 14, fill: 0xffffff, fontFamily: 'monospace' },
-      });
-      nameText.anchor.set(0.5, 0);
-      nameText.x = 0;
-      nameText.y = 45;
-      container.addChild(nameText);
-
-      // Click handler
-      container.on('pointerdown', () => {
-        onCharacterClick(char);
-      });
-
-      app.stage.addChild(container);
-    });
-  }, [agents, teamMembers, isReady, onCharacterClick]);
+  }, [characters, syncSprites]);
 
   return (
-    <div className="w-full h-full overflow-auto bg-gray-900">
-      <div ref={canvasRef} className="inline-block" />
-    </div>
+    <div
+      ref={canvasRef}
+      className="w-full h-full"
+      style={{ touchAction: 'none' }}
+    />
   );
 }

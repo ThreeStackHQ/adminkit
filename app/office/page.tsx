@@ -1,98 +1,107 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import OfficeCanvas from './OfficeCanvas';
+import { useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import DetailPanel from './DetailPanel';
-import { Character, TeamMember, OfficeStatus } from './types';
-import { mockOfficeStatus } from './mockData';
+import { OfficeStatus } from './types';
+import { useOfficeStore } from './officeStore';
+
+// Dynamic import to avoid SSR issues with Pixi.js
+const OfficeCanvas = dynamic(() => import('./OfficeCanvas'), { ssr: false });
 
 export default function OfficePage() {
-  const [officeStatus, setOfficeStatus] = useState<OfficeStatus>(mockOfficeStatus);
-  const [selectedCharacter, setSelectedCharacter] = useState<Character | TeamMember | null>(null);
-  const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
+  const initCharacters = useOfficeStore((s) => s.initCharacters);
+  const updateFromAPI = useOfficeStore((s) => s.updateFromAPI);
+  const characters = useOfficeStore((s) => s.characters);
+  const selectedCharacterId = useOfficeStore((s) => s.selectedCharacterId);
+  const selectCharacter = useOfficeStore((s) => s.selectCharacter);
 
-  // Fetch office status from backend API, fallback to mock data
-  const fetchOfficeStatus = useCallback(async () => {
+  // Initialize characters on mount
+  useEffect(() => {
+    initCharacters();
+  }, [initCharacters]);
+
+  // Fetch office status from API
+  const fetchStatus = useCallback(async () => {
     try {
       const response = await fetch('/api/office/status');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = await response.json();
-      setOfficeStatus(data);
-      setLastUpdate(new Date());
+      const data: OfficeStatus = await response.json();
+      updateFromAPI(data);
     } catch (error) {
-      console.error('Failed to fetch office status, using mock data:', error);
-      setOfficeStatus(mockOfficeStatus);
-      setLastUpdate(new Date());
+      console.error('Failed to fetch office status:', error);
     }
-  }, []);
+  }, [updateFromAPI]);
 
   // Poll every 15 seconds
   useEffect(() => {
-    fetchOfficeStatus();
-    const interval = setInterval(fetchOfficeStatus, 15000);
+    fetchStatus();
+    const interval = setInterval(fetchStatus, 15000);
     return () => clearInterval(interval);
-  }, [fetchOfficeStatus]);
+  }, [fetchStatus]);
 
-  const handleCharacterClick = useCallback((character: Character | TeamMember) => {
-    setSelectedCharacter(character);
-  }, []);
+  // Count online
+  const agentCount = Object.values(characters).filter(c => c.isAgent).length;
+  const onlineTeam = Object.values(characters).filter(c => !c.isAgent && c.visible).length;
 
-  const handleClosePanel = useCallback(() => {
-    setSelectedCharacter(null);
-  }, []);
+  // Find selected character data for detail panel
+  const selectedChar = selectedCharacterId ? characters[selectedCharacterId] : null;
+  const selectedForPanel = selectedChar ? {
+    id: selectedChar.id,
+    name: selectedChar.name,
+    emoji: selectedChar.emoji,
+    role: selectedChar.role,
+    status: selectedChar.apiStatus,
+    position: { x: selectedChar.gridCol, y: selectedChar.gridRow },
+    lastActivity: selectedChar.lastActivity ?? undefined,
+    ...(selectedChar.isAgent ? {
+      isAgent: true as const,
+      zone: 'codevierHQ' as const,
+      currentTask: selectedChar.currentTask ?? undefined,
+    } : {
+      present: selectedChar.visible,
+    }),
+  } : null;
 
   return (
-    <div className="h-screen w-full flex flex-col bg-gray-900">
-      {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 bg-gray-800 border-b border-gray-700">
-        <div className="flex items-center gap-3">
-          <span className="text-3xl">🏢</span>
+    <div className="h-screen w-full flex flex-col bg-[#0d0d15] relative">
+      {/* Overlay Header */}
+      <div className="absolute top-0 left-0 right-0 z-10 flex items-center justify-between px-6 py-3 bg-gradient-to-b from-[#0d0d15] via-[#0d0d15]/80 to-transparent pointer-events-none">
+        <div className="flex items-center gap-3 pointer-events-auto">
+          <span className="text-2xl">🏢</span>
           <div>
-            <h1 className="text-2xl font-bold text-white">Virtual Office</h1>
-            <p className="text-sm text-gray-400">
-              {officeStatus.agents.length} agents · {officeStatus.teamMembers.filter(tm => tm.present).length} team members online
+            <h1 className="text-xl font-bold text-white">Virtual Office</h1>
+            <p className="text-xs text-gray-400">
+              {agentCount} agents · {onlineTeam} team online
             </p>
           </div>
         </div>
-        <div className="text-right">
-          <p className="text-sm text-gray-400">Last updated:</p>
-          <p className="text-white font-mono">
-            {lastUpdate.toLocaleTimeString()}
-          </p>
-        </div>
-      </div>
 
-      {/* Legend */}
-      <div className="px-6 py-3 bg-gray-800/50 border-b border-gray-700">
-        <div className="flex items-center gap-6 text-sm">
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-green-500"></span>
-            <span className="text-gray-300">Working</span>
+        <div className="flex items-center gap-4 text-xs pointer-events-auto">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-green-500"></span>
+            <span className="text-gray-400">Working</span>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-yellow-500"></span>
-            <span className="text-gray-300">Idle</span>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-yellow-500"></span>
+            <span className="text-gray-400">Idle</span>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-gray-500"></span>
-            <span className="text-gray-300">Offline</span>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-gray-500"></span>
+            <span className="text-gray-400">Offline</span>
           </div>
         </div>
       </div>
 
-      {/* Canvas */}
-      <div className="flex-1 relative">
-        <OfficeCanvas
-          agents={officeStatus.agents}
-          teamMembers={officeStatus.teamMembers}
-          onCharacterClick={handleCharacterClick}
-        />
+      {/* Canvas (full viewport) */}
+      <div className="flex-1">
+        <OfficeCanvas />
       </div>
 
       {/* Detail Panel */}
       <DetailPanel
-        character={selectedCharacter}
-        onClose={handleClosePanel}
+        character={selectedForPanel}
+        onClose={() => selectCharacter(null)}
       />
     </div>
   );
