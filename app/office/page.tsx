@@ -11,27 +11,18 @@ export default function OfficePage() {
   const [selectedCharacter, setSelectedCharacter] = useState<Character | TeamMember | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
 
-  // Fetch office status
+  // Fetch office status from backend API, fallback to mock data
   const fetchOfficeStatus = useCallback(async () => {
     try {
-      // TODO: Replace with actual API call when backend is ready
-      // const response = await fetch('/api/office/status');
-      // const data = await response.json();
-      // setOfficeStatus(data);
-      
-      // For now, use mock data with random status changes for demo
-      const updatedStatus = {
-        ...mockOfficeStatus,
-        agents: mockOfficeStatus.agents.map(agent => ({
-          ...agent,
-          status: Math.random() > 0.7 ? 'idle' : agent.status,
-        })),
-        timestamp: new Date().toISOString(),
-      };
-      setOfficeStatus(updatedStatus);
+      const response = await fetch('/api/office/status');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      setOfficeStatus(data);
       setLastUpdate(new Date());
     } catch (error) {
-      console.error('Failed to fetch office status:', error);
+      console.error('Failed to fetch office status, using mock data:', error);
+      setOfficeStatus(mockOfficeStatus);
+      setLastUpdate(new Date());
     }
   }, []);
 

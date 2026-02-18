@@ -114,7 +114,7 @@ export function createApp(): express.Application {
   app.use('/api/deployments', requireAuth, deploymentsRouter);
   app.use('/api/search', requireAuth, searchRouter);
   app.use('/api/webhook-health', requireAuth, webhookHealthRouter);
-  app.use('/api/office', officeRouter);
+  app.use('/api/office', requireAuth, officeRouter);
 
   // 404 handler
   app.use((req, res) => {

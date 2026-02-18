@@ -68,6 +68,7 @@ const navGroups: NavGroup[] = [
     label: 'Team',
     icon: 'group',
     items: [
+      { name: 'Virtual Office', href: '/office', icon: 'apartment' },
       { name: 'Reports', href: '/reports', icon: 'bug_report' },
       { name: 'Meetings', href: '/meetings', icon: 'mic' },
     ],

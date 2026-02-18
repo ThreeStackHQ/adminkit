@@ -83,24 +83,28 @@ const TEAM_MEMBERS = [
   {
     id: 'ruud',
     name: 'Ruud',
+    emoji: '👨‍💻',
     role: 'Co-founder',
     position: { x: 8, y: 5 },
   },
   {
     id: 'roland',
     name: 'Roland',
+    emoji: '👨‍💼',
     role: 'Co-founder',
     position: { x: 11, y: 5 },
   },
   {
     id: 'marijn',
     name: 'Marijn',
+    emoji: '👨‍🔧',
     role: 'Co-founder',
     position: { x: 14, y: 5 },
   },
   {
     id: 'bas',
     name: 'Bas',
+    emoji: '👨‍🎨',
     role: 'Team Member',
     position: { x: 5, y: 5 },
   },
@@ -123,6 +127,7 @@ interface AgentStatus {
 interface TeamMemberStatus {
   id: string
   name: string
+  emoji: string
   role: string
   present: boolean
   position: { x: number; y: number }
@@ -277,14 +282,16 @@ class OfficeService {
           lastActivity,
           wakeSchedule: agent.wakeSchedule,
           recentStandup: null, // TODO: fetch from memory/standup logs
+          isAgent: true as const,
         }
       })
     )
 
-    // Team members: all offline for v1
+    // Team members: all offline for v1 (TODO v2: detect presence from Discord/Telegram/OpsHub activity)
     const teamMemberStatuses = TEAM_MEMBERS.map((member) => ({
       id: member.id,
       name: member.name,
+      emoji: member.emoji,
       role: member.role,
       present: false,
       position: member.position,

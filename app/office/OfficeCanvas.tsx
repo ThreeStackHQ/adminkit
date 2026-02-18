@@ -10,6 +10,16 @@ interface OfficeCanvasProps {
   onCharacterClick: (character: Character | TeamMember) => void;
 }
 
+// Convert grid coordinates to pixel coordinates
+const GRID_SCALE = 80;
+const GRID_OFFSET = 50;
+function gridToPixel(gridX: number, gridY: number): { x: number; y: number } {
+  return {
+    x: gridX * GRID_SCALE + GRID_OFFSET,
+    y: gridY * GRID_SCALE + GRID_OFFSET,
+  };
+}
+
 export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: OfficeCanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
@@ -18,10 +28,10 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
   // Status color mapping
   const getStatusColor = (status: CharacterStatus): number => {
     switch (status) {
-      case 'working': return 0x00ff00; // Green
-      case 'idle': return 0xffff00; // Yellow
-      case 'offline': return 0x666666; // Gray
-      default: return 0x666666;
+      case 'working': return 0x22c55e;
+      case 'idle': return 0xeab308;
+      case 'offline': return 0x6b7280;
+      default: return 0x6b7280;
     }
   };
 
@@ -41,21 +51,16 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
       canvasRef.current?.appendChild(app.canvas as HTMLCanvasElement);
       appRef.current = app;
 
-      // Draw zones
+      // CodeVier HQ zone
       const codevierZone = new PIXI.Graphics();
       codevierZone.rect(50, 50, 900, 550);
       codevierZone.fill({ color: 0x2a2a3a, alpha: 0.5 });
       codevierZone.stroke({ color: 0x4a4a6a, width: 2 });
       app.stage.addChild(codevierZone);
 
-      // Zone label
       const codevierLabel = new PIXI.Text({
         text: '🏢 CodeVier HQ',
-        style: {
-          fontSize: 24,
-          fill: 0xffffff,
-          fontFamily: 'monospace',
-        },
+        style: { fontSize: 24, fill: 0xffffff, fontFamily: 'monospace' },
       });
       codevierLabel.x = 70;
       codevierLabel.y = 70;
@@ -70,11 +75,7 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
 
       const threeStackLabel = new PIXI.Text({
         text: '🏢 ThreeStack Labs',
-        style: {
-          fontSize: 24,
-          fill: 0xffffff,
-          fontFamily: 'monospace',
-        },
+        style: { fontSize: 24, fill: 0xffffff, fontFamily: 'monospace' },
       });
       threeStackLabel.x = 1020;
       threeStackLabel.y = 520;
@@ -99,18 +100,22 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
 
     const app = appRef.current;
 
-    // Clear existing character graphics (keep zones)
+    // Clear existing character graphics (keep 4 zone elements)
     while (app.stage.children.length > 4) {
       app.stage.removeChildAt(4);
     }
 
-    // Render all characters
     const allCharacters = [...agents, ...teamMembers.filter(tm => tm.present)];
 
     allCharacters.forEach((char) => {
+      // Convert grid coords to pixel if values are small (grid range)
+      const pos = (char.position.x < 50 && char.position.y < 50)
+        ? gridToPixel(char.position.x, char.position.y)
+        : char.position;
+
       const container = new PIXI.Container();
-      container.x = char.position.x;
-      container.y = char.position.y;
+      container.x = pos.x;
+      container.y = pos.y;
       container.eventMode = 'static';
       container.cursor = 'pointer';
 
@@ -131,10 +136,7 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
       // Emoji label
       const emojiText = new PIXI.Text({
         text: char.emoji,
-        style: {
-          fontSize: 32,
-          fontFamily: 'monospace',
-        },
+        style: { fontSize: 32, fontFamily: 'monospace' },
       });
       emojiText.anchor.set(0.5);
       emojiText.x = 0;
@@ -144,11 +146,7 @@ export default function OfficeCanvas({ agents, teamMembers, onCharacterClick }: 
       // Name label
       const nameText = new PIXI.Text({
         text: char.name,
-        style: {
-          fontSize: 14,
-          fill: 0xffffff,
-          fontFamily: 'monospace',
-        },
+        style: { fontSize: 14, fill: 0xffffff, fontFamily: 'monospace' },
       });
       nameText.anchor.set(0.5, 0);
       nameText.x = 0;
