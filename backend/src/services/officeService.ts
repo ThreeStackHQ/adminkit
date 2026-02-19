@@ -68,7 +68,7 @@ class OfficeService {
          WHERE last_activity > NOW() - INTERVAL '60 minutes'
          ORDER BY user_id, last_activity DESC`
       )
-      presenceRows = result.rows as typeof presenceRows
+      presenceRows = result.rows as unknown as typeof presenceRows
     } catch {
       // DB unavailable
     }

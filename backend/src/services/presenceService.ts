@@ -2,32 +2,16 @@ import pool from '../db/pool.js'
 
 const PRESENCE_TIMEOUT_MINUTES = 15
 
-// Map OpsHub user IDs / Discord IDs / Telegram IDs to office character IDs
-// This will be extended — for now we match by name (case-insensitive)
 const USER_ALIASES: Record<string, string> = {
-  // Discord user IDs
-  '345735817': 'ruud',      // Telegram ID
-  // Add Discord/GitHub IDs as needed
-}
-
-interface PresenceRecord {
-  userId: string
-  platform: string
-  lastActivity: Date
-  lastAction: string | null
+  '345735817': 'ruud',
 }
 
 class PresenceService {
-  /**
-   * Record a presence event for a user.
-   * Called from Discord bot events, Telegram webhooks, GitHub webhooks, or OpsHub heartbeat.
-   */
   async recordPresence(
     userId: string,
     platform: string,
     action?: string
   ): Promise<void> {
-    // Resolve alias
     const resolvedId = USER_ALIASES[userId] ?? userId.toLowerCase()
 
     await pool.query(
@@ -39,9 +23,6 @@ class PresenceService {
     )
   }
 
-  /**
-   * Get all currently present team members (active within timeout).
-   */
   async getPresent(): Promise<Array<{
     userId: string
     present: boolean
@@ -61,20 +42,21 @@ class PresenceService {
       []
     )
 
-    return (rows as PresenceRecord[]).map((row) => ({
-      userId: row.userId ?? (row as Record<string, unknown>).user_id as string,
+    // postgres.js returns snake_case column names
+    return (rows as unknown as Array<{
+      user_id: string
+      platform: string
+      last_activity: string
+      last_action: string | null
+    }>).map((row) => ({
+      userId: row.user_id,
       present: true,
-      lastPlatform: row.platform ?? (row as Record<string, unknown>).platform as string,
-      lastActivity: (row.lastActivity ?? (row as Record<string, unknown>).last_activity as Date).toISOString
-        ? new Date(row.lastActivity ?? (row as Record<string, unknown>).last_activity as string).toISOString()
-        : new Date().toISOString(),
-      lastAction: row.lastAction ?? (row as Record<string, unknown>).last_action as string | null,
+      lastPlatform: row.platform,
+      lastActivity: new Date(row.last_activity).toISOString(),
+      lastAction: row.last_action,
     }))
   }
 
-  /**
-   * Frontend heartbeat — user is active on OpsHub.
-   */
   async heartbeat(userName: string): Promise<void> {
     await this.recordPresence(userName.toLowerCase(), 'opshub', 'Active on OpsHub')
   }
