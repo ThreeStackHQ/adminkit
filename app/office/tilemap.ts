@@ -3,8 +3,8 @@ import * as PIXI from 'pixi.js';
 // Isometric tile dimensions
 export const TILE_WIDTH = 64;
 export const TILE_HEIGHT = 32;
-export const GRID_COLS = 32;
-export const GRID_ROWS = 24;
+export const GRID_COLS = 26;
+export const GRID_ROWS = 22;
 
 // Convert grid (col, row) to isometric screen (x, y)
 export function gridToIso(col: number, row: number): { x: number; y: number } {
@@ -50,95 +50,83 @@ const TILE_COLORS: Record<TileType, { fill: number; alpha: number; stroke?: numb
   [TileType.EMPTY]: { fill: 0x0a0a0a, alpha: 0 },
 };
 
-// Build the office grid
+// Build the office grid — 26×22, 4 rooms in one building
 export function buildOfficeGrid(): TileType[][] {
   const grid: TileType[][] = Array.from({ length: GRID_ROWS }, () =>
     Array(GRID_COLS).fill(TileType.EMPTY)
   );
 
-  // === CodeVier HQ (rows 1-14, cols 1-18) ===
-  // Floor
-  for (let r = 1; r <= 14; r++) {
-    for (let c = 1; c <= 18; c++) {
+  // All interior = floor
+  for (let r = 2; r <= 20; r++) {
+    for (let c = 1; c <= 24; c++) {
       grid[r][c] = TileType.FLOOR;
     }
   }
-  // Walls (top + left + right + bottom border of HQ)
-  for (let c = 0; c <= 19; c++) { grid[0][c] = TileType.WALL; grid[15][c] = TileType.WALL; }
-  for (let r = 0; r <= 15; r++) { grid[r][0] = TileType.WALL; grid[r][19] = TileType.WALL; }
 
-  // Desks — Quint, Corey, Pixie (row 3)
-  grid[3][4] = TileType.DESK;  grid[3][5] = TileType.DESK;   // Quint
-  grid[3][8] = TileType.DESK;  grid[3][9] = TileType.DESK;   // Corey
-  grid[3][12] = TileType.DESK; grid[3][13] = TileType.DESK;  // Pixie
+  // Outer walls (top 2 rows for wall height)
+  for (let c = 0; c < 26; c++) { grid[0][c] = TileType.WALL; grid[1][c] = TileType.WALL; grid[21][c] = TileType.WALL; }
+  for (let r = 0; r < 22; r++) { grid[r][0] = TileType.WALL; grid[r][25] = TileType.WALL; }
 
-  // Wally desk (row 10)
-  grid[10][4] = TileType.DESK; grid[10][5] = TileType.DESK;
+  // Horizontal divider (row 11) with 2 doorways
+  for (let c = 0; c < 26; c++) grid[11][c] = TileType.WALL;
+  grid[11][6] = TileType.FLOOR; grid[11][7] = TileType.FLOOR;
+  grid[11][18] = TileType.FLOOR; grid[11][19] = TileType.FLOOR;
 
-  // Meeting table (rows 7-9, cols 8-12)
-  for (let r = 7; r <= 9; r++) {
-    for (let c = 8; c <= 12; c++) {
+  // Vertical divider (col 13) with 2 doorways
+  for (let r = 0; r < 22; r++) grid[r][13] = TileType.WALL;
+  grid[5][13] = TileType.FLOOR; grid[6][13] = TileType.FLOOR;
+  grid[15][13] = TileType.FLOOR; grid[16][13] = TileType.FLOOR;
+
+  // Furniture tiles (for collision/pathfinding only — visuals come from PNG)
+  // Room 1: Open Office desks
+  grid[5][2] = TileType.DESK; grid[5][3] = TileType.DESK;   // Quint
+  grid[5][5] = TileType.DESK; grid[5][6] = TileType.DESK;   // Corey
+  grid[5][8] = TileType.DESK; grid[5][9] = TileType.DESK;   // Pixie
+  grid[8][2] = TileType.DESK; grid[8][3] = TileType.DESK;   // Wally
+
+  // Room 2: Meeting table
+  for (let r = 6; r <= 8; r++) {
+    for (let c = 17; c <= 20; c++) {
       grid[r][c] = TileType.MEETING_TABLE;
     }
   }
 
-  // Coffee machine (row 12, col 16)
-  grid[12][16] = TileType.COFFEE_MACHINE;
-  grid[12][17] = TileType.COFFEE_MACHINE;
+  // Room 3: Coffee machine
+  grid[13][4] = TileType.COFFEE_MACHINE;
 
-  // === ThreeStack Labs (rows 16-23, cols 12-30) ===
-  // Glass walls
-  for (let c = 11; c <= 31; c++) { grid[16][c] = TileType.GLASS_WALL; grid[23][c] = TileType.GLASS_WALL; }
-  for (let r = 16; r <= 23; r++) { grid[r][11] = TileType.GLASS_WALL; grid[r][31] = TileType.GLASS_WALL; }
-  // Door opening
-  grid[16][20] = TileType.FLOOR; grid[16][21] = TileType.FLOOR;
-
-  // Floor
-  for (let r = 17; r <= 22; r++) {
-    for (let c = 12; c <= 30; c++) {
-      grid[r][c] = TileType.FLOOR;
-    }
-  }
-
-  // Desks — Sage, Bolt, Wren (row 19)
-  grid[19][14] = TileType.DESK; grid[19][15] = TileType.DESK; // Sage
-  grid[19][19] = TileType.DESK; grid[19][20] = TileType.DESK; // Bolt
-  grid[19][24] = TileType.DESK; grid[19][25] = TileType.DESK; // Wren
-
-  // Whiteboard (row 21, cols 27-29)
-  grid[21][27] = TileType.WHITEBOARD;
-  grid[21][28] = TileType.WHITEBOARD;
-  grid[21][29] = TileType.WHITEBOARD;
-
-  // Team member standing areas (row 6, open floor in HQ)
-  // These are just floor — team members stand here
+  // Room 4: Labs desks
+  grid[16][15] = TileType.DESK; grid[16][16] = TileType.DESK; // Sage
+  grid[16][18] = TileType.DESK; grid[16][19] = TileType.DESK; // Bolt
+  grid[16][21] = TileType.DESK; grid[16][22] = TileType.DESK; // Wren
 
   return grid;
 }
 
-// Character desk positions (where they sit — the floor tile IN FRONT of their desk)
+// Character desk positions (floor tile where they sit)
 export const DESK_POSITIONS: Record<string, { col: number; row: number }> = {
-  quint: { col: 4, row: 4 },
-  corey: { col: 8, row: 4 },
-  pixie: { col: 12, row: 4 },
-  wally: { col: 4, row: 11 },
-  sage: { col: 14, row: 20 },
-  bolt: { col: 19, row: 20 },
-  wren: { col: 24, row: 20 },
-  // Team members — open area in HQ
-  ruud: { col: 6, row: 6 },
-  roland: { col: 9, row: 6 },
-  marijn: { col: 12, row: 6 },
-  bas: { col: 15, row: 6 },
+  // Room 1: Open Office
+  quint: { col: 2, row: 6 },
+  corey: { col: 5, row: 6 },
+  pixie: { col: 8, row: 6 },
+  wally: { col: 2, row: 9 },
+  // Room 2: Conference (team members)
+  ruud: { col: 16, row: 7 },
+  roland: { col: 21, row: 7 },
+  marijn: { col: 18, row: 5 },
+  bas: { col: 18, row: 10 },
+  // Room 4: ThreeStack Labs
+  sage: { col: 15, row: 17 },
+  bolt: { col: 18, row: 17 },
+  wren: { col: 21, row: 17 },
 };
 
 // Points of interest
 export const POI = {
-  coffee: { col: 16, row: 13 },
-  meetingTable: { col: 10, row: 8 },
-  whiteboard: { col: 28, row: 22 },
-  entrance: { col: 10, row: 14 },
-  threeStackDoor: { col: 20, row: 17 },
+  coffee: { col: 4, row: 14 },
+  meetingTable: { col: 18, row: 7 },
+  whiteboard: { col: 19, row: 14 },
+  entrance: { col: 6, row: 11 },
+  threeStackDoor: { col: 15, row: 15 },
 };
 
 // Render the tilemap to a Pixi container
