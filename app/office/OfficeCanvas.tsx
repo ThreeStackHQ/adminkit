@@ -8,7 +8,6 @@ import { CharacterSpriteRenderer } from './CharacterSprite';
 import { updateCharacter, CharacterState } from './characterState';
 import { useOfficeStore } from './officeStore';
 import { AmbientEffects } from './ambientEffects';
-import { DeskScreen, MeetingTable, Whiteboard } from './furniture';
 
 export default function OfficeCanvas() {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -16,9 +15,6 @@ export default function OfficeCanvas() {
   const worldRef = useRef<PIXI.Container | null>(null);
   const spritesRef = useRef<Map<string, CharacterSpriteRenderer>>(new Map());
   const ambientRef = useRef<AmbientEffects | null>(null);
-  const deskScreensRef = useRef<Map<string, DeskScreen>>(new Map());
-  const meetingTableRef = useRef<MeetingTable | null>(null);
-  const whiteboardRef = useRef<Whiteboard | null>(null);
   const typingSparkTimerRef = useRef(0);
   const draggingRef = useRef(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
@@ -27,10 +23,8 @@ export default function OfficeCanvas() {
   const characters = useOfficeStore((s) => s.characters);
   const selectCharacter = useOfficeStore((s) => s.selectCharacter);
 
-  // Create or update character sprites
-  const syncSprites = useCallback((chars: Record<string, CharacterState>, characterContainer: PIXI.Container) => {
+  const syncSprites = useCallback((chars: Record<string, CharacterState>, container: PIXI.Container) => {
     const sprites = spritesRef.current;
-
     for (const [id, charState] of Object.entries(chars)) {
       if (!sprites.has(id)) {
         const renderer = new CharacterSpriteRenderer(charState);
@@ -39,12 +33,11 @@ export default function OfficeCanvas() {
           selectCharacter(id);
         });
         sprites.set(id, renderer);
-        characterContainer.addChild(renderer.container);
+        container.addChild(renderer.container);
       }
     }
   }, [selectCharacter]);
 
-  // Initialize Pixi
   useEffect(() => {
     if (!canvasRef.current || appRef.current) return;
 
@@ -52,28 +45,31 @@ export default function OfficeCanvas() {
       const app = new PIXI.Application();
       await app.init({
         resizeTo: canvasRef.current!,
-        backgroundColor: 0x0d0d15,
-        antialias: true,
+        backgroundColor: 0x08080e,
+        antialias: false, // pixel art = no AA
         resolution: window.devicePixelRatio || 1,
         autoDensity: true,
       });
 
+      // Force nearest-neighbor scaling globally
+      PIXI.TextureSource.defaultOptions.scaleMode = 'nearest';
+
       canvasRef.current?.appendChild(app.canvas as HTMLCanvasElement);
       appRef.current = app;
 
-      // World container (pannable)
+      // World container
       const world = new PIXI.Container();
       world.sortableChildren = true;
       app.stage.addChild(world);
       worldRef.current = world;
 
-      // Tilemap layer (new rich renderer)
+      // Tilemap
       const grid = buildOfficeGrid();
       const tilemapContainer = renderRichTilemap(grid);
       tilemapContainer.zIndex = 0;
       world.addChild(tilemapContainer);
 
-      // Character layer
+      // Characters
       const characterContainer = new PIXI.Container();
       characterContainer.sortableChildren = true;
       characterContainer.zIndex = 1;
@@ -83,52 +79,17 @@ export default function OfficeCanvas() {
       const ambient = new AmbientEffects(world);
       ambientRef.current = ambient;
 
-      // Furniture layer
-      const furnitureContainer = new PIXI.Container();
-      furnitureContainer.sortableChildren = true;
-      furnitureContainer.zIndex = 2;
-      world.addChild(furnitureContainer);
+      // Initial sync
+      syncSprites(useOfficeStore.getState().characters, characterContainer);
 
-      // Desk screens for each agent
-      const agentIds = ['quint', 'corey', 'pixie', 'wally', 'sage', 'bolt', 'wren'];
-      for (const id of agentIds) {
-        const desk = DESK_POSITIONS[id];
-        if (desk) {
-          // Place screen on the desk tile (1 row above the character's floor position)
-          const screen = new DeskScreen(id, desk.col, desk.row - 1);
-          screen.container.zIndex = desk.row * 100;
-          furnitureContainer.addChild(screen.container);
-          deskScreensRef.current.set(id, screen);
-        }
-      }
+      // Center camera on the office
+      const mapW = 32 * TILE_PX;
+      const mapH = 24 * TILE_PX;
+      world.x = (app.screen.width - mapW) / 2;
+      world.y = (app.screen.height - mapH) / 2 + 20;
+      world.scale.set(Math.min(app.screen.width / mapW, app.screen.height / mapH, 1));
 
-      // Meeting table (center of HQ, row 8, col 10)
-      const mt = new MeetingTable(10, 8);
-      mt.container.zIndex = 800;
-      furnitureContainer.addChild(mt.container);
-      meetingTableRef.current = mt;
-
-      // Whiteboard (ThreeStack Labs, row 21, col 28)
-      const wb = new Whiteboard(28, 21);
-      wb.container.zIndex = 2100;
-      furnitureContainer.addChild(wb.container);
-      wb.setPipeline([
-        { name: 'WebhookHub', status: 'active' },
-        { name: 'OnboardKit', status: 'active' },
-        { name: 'RecoverHub', status: 'planning' },
-        { name: 'BackupHub', status: 'planning' },
-      ]);
-      whiteboardRef.current = wb;
-
-      // Initial sprite sync
-      const chars = useOfficeStore.getState().characters;
-      syncSprites(chars, characterContainer);
-
-      // Center the world
-      world.x = app.screen.width / 2 - 500;
-      world.y = 50;
-
-      // Drag to pan
+      // Pan
       app.stage.eventMode = 'static';
       app.stage.hitArea = app.screen;
 
@@ -136,21 +97,19 @@ export default function OfficeCanvas() {
         draggingRef.current = true;
         dragStartRef.current = { x: e.globalX - world.x, y: e.globalY - world.y };
       });
-
       app.stage.on('pointermove', (e: PIXI.FederatedPointerEvent) => {
         if (!draggingRef.current) return;
         world.x = e.globalX - dragStartRef.current.x;
         world.y = e.globalY - dragStartRef.current.y;
       });
-
       app.stage.on('pointerup', () => { draggingRef.current = false; });
       app.stage.on('pointerupoutside', () => { draggingRef.current = false; });
 
-      // Scroll to zoom
+      // Zoom
       canvasRef.current?.addEventListener('wheel', (e: WheelEvent) => {
         e.preventDefault();
-        const factor = e.deltaY > 0 ? 0.95 : 1.05;
-        const newScale = Math.max(0.4, Math.min(2.5, world.scale.x * factor));
+        const factor = e.deltaY > 0 ? 0.93 : 1.07;
+        const newScale = Math.max(0.3, Math.min(3, world.scale.x * factor));
         world.scale.set(newScale);
       }, { passive: false });
 
@@ -164,26 +123,21 @@ export default function OfficeCanvas() {
         lastTimeRef.current = now;
 
         const currentChars = useOfficeStore.getState().characters;
-
-        // Sync sprites if new characters appeared
         syncSprites(currentChars, characterContainer);
 
-        // Update ambient effects
+        // Ambient
         ambientRef.current?.update(deltaMs);
 
-        // Process pending chat bubbles
+        // Chat bubbles
         const bubbles = useOfficeStore.getState().consumeBubbles();
-        for (const bubble of bubbles) {
-          const sprite = spritesRef.current.get(bubble.characterId);
-          if (sprite) {
-            sprite.showChatBubble(bubble.message);
-          }
+        for (const b of bubbles) {
+          spritesRef.current.get(b.characterId)?.showChatBubble(b.message);
         }
 
-        // Typing spark timer
+        // Typing sparks
         typingSparkTimerRef.current += deltaMs;
 
-        // Update each character
+        // Update characters
         for (const [id, charState] of Object.entries(currentChars)) {
           updateCharacter(charState, deltaMs);
           const sprite = spritesRef.current.get(id);
@@ -191,27 +145,12 @@ export default function OfficeCanvas() {
             (sprite as unknown as { charState: CharacterState }).charState = charState;
             sprite.update();
 
-            // Emit typing sparks for working characters
-            if (charState.animation === 'working' && typingSparkTimerRef.current > 200) {
-              ambientRef.current?.emitTypingSpark(
-                sprite.container.x,
-                sprite.container.y
-              );
+            if (charState.animation === 'working' && typingSparkTimerRef.current > 250) {
+              ambientRef.current?.emitTypingSpark(sprite.container.x, sprite.container.y);
             }
           }
         }
-        if (typingSparkTimerRef.current > 200) typingSparkTimerRef.current = 0;
-
-        // Update desk screens
-        for (const [id, screen] of deskScreensRef.current) {
-          const charState = currentChars[id];
-          if (charState) {
-            screen.update(charState.apiStatus, charState.currentTask, deltaMs);
-          }
-        }
-
-        // Update meeting table
-        meetingTableRef.current?.update(deltaMs);
+        if (typingSparkTimerRef.current > 250) typingSparkTimerRef.current = 0;
       });
     };
 
@@ -227,13 +166,10 @@ export default function OfficeCanvas() {
     };
   }, [syncSprites]);
 
-  // Sync sprites when characters change
   useEffect(() => {
     if (!worldRef.current) return;
     const characterContainer = worldRef.current.children[1] as PIXI.Container | undefined;
-    if (characterContainer) {
-      syncSprites(characters, characterContainer);
-    }
+    if (characterContainer) syncSprites(characters, characterContainer);
   }, [characters, syncSprites]);
 
   return (
