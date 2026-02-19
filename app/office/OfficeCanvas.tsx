@@ -7,6 +7,8 @@ import { CharacterSpriteRenderer } from './CharacterSprite';
 import { updateCharacter, CharacterState } from './characterState';
 import { useOfficeStore } from './officeStore';
 import { AmbientEffects } from './ambientEffects';
+import { DeskScreen, MeetingTable, Whiteboard } from './furniture';
+import { DESK_POSITIONS } from './tilemap';
 
 export default function OfficeCanvas() {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -14,6 +16,9 @@ export default function OfficeCanvas() {
   const worldRef = useRef<PIXI.Container | null>(null);
   const spritesRef = useRef<Map<string, CharacterSpriteRenderer>>(new Map());
   const ambientRef = useRef<AmbientEffects | null>(null);
+  const deskScreensRef = useRef<Map<string, DeskScreen>>(new Map());
+  const meetingTableRef = useRef<MeetingTable | null>(null);
+  const whiteboardRef = useRef<Whiteboard | null>(null);
   const typingSparkTimerRef = useRef(0);
   const draggingRef = useRef(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
@@ -77,6 +82,43 @@ export default function OfficeCanvas() {
       // Ambient effects
       const ambient = new AmbientEffects(world);
       ambientRef.current = ambient;
+
+      // Furniture layer
+      const furnitureContainer = new PIXI.Container();
+      furnitureContainer.sortableChildren = true;
+      furnitureContainer.zIndex = 2;
+      world.addChild(furnitureContainer);
+
+      // Desk screens for each agent
+      const agentIds = ['quint', 'corey', 'pixie', 'wally', 'sage', 'bolt', 'wren'];
+      for (const id of agentIds) {
+        const desk = DESK_POSITIONS[id];
+        if (desk) {
+          // Place screen on the desk tile (1 row above the character's floor position)
+          const screen = new DeskScreen(id, desk.col, desk.row - 1);
+          screen.container.zIndex = desk.row * 100;
+          furnitureContainer.addChild(screen.container);
+          deskScreensRef.current.set(id, screen);
+        }
+      }
+
+      // Meeting table (center of HQ, row 8, col 10)
+      const mt = new MeetingTable(10, 8);
+      mt.container.zIndex = 800;
+      furnitureContainer.addChild(mt.container);
+      meetingTableRef.current = mt;
+
+      // Whiteboard (ThreeStack Labs, row 21, col 28)
+      const wb = new Whiteboard(28, 21);
+      wb.container.zIndex = 2100;
+      furnitureContainer.addChild(wb.container);
+      wb.setPipeline([
+        { name: 'WebhookHub', status: 'active' },
+        { name: 'OnboardKit', status: 'active' },
+        { name: 'RecoverHub', status: 'planning' },
+        { name: 'BackupHub', status: 'planning' },
+      ]);
+      whiteboardRef.current = wb;
 
       // Initial sprite sync
       const chars = useOfficeStore.getState().characters;
@@ -159,6 +201,17 @@ export default function OfficeCanvas() {
           }
         }
         if (typingSparkTimerRef.current > 200) typingSparkTimerRef.current = 0;
+
+        // Update desk screens
+        for (const [id, screen] of deskScreensRef.current) {
+          const charState = currentChars[id];
+          if (charState) {
+            screen.update(charState.apiStatus, charState.currentTask, deltaMs);
+          }
+        }
+
+        // Update meeting table
+        meetingTableRef.current?.update(deltaMs);
       });
     };
 
