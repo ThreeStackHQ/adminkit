@@ -68,7 +68,7 @@ export default function OfficeCanvas() {
 
       // Tilemap
       const grid = buildOfficeGrid();
-      const tilemapContainer = renderRichTilemap(grid);
+      const tilemapContainer = renderRichTilemap();
       tilemapContainer.zIndex = 0;
       world.addChild(tilemapContainer);
 
