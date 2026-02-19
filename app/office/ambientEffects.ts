@@ -1,8 +1,5 @@
 import * as PIXI from 'pixi.js';
-import { gridToIso, GRID_ROWS, TILE_WIDTH, TILE_HEIGHT } from './tilemap';
-
-const ISO_OFFSET_X = GRID_ROWS * (TILE_WIDTH / 2);
-const ISO_OFFSET_Y = 40;
+import { TILE_PX } from './tileRenderer';
 
 interface Particle {
   sprite: PIXI.Graphics;
@@ -13,49 +10,41 @@ interface Particle {
 }
 
 /**
- * Ambient effects manager — adds life to the office.
- * - Coffee machine steam
- * - Typing particle effects for working agents
+ * Ambient effects for the top-down office view.
  */
 export class AmbientEffects {
   private container: PIXI.Container;
   private particles: Particle[] = [];
   private steamTimer = 0;
 
-  // Coffee machine position
-  private coffeePos: { x: number; y: number };
+  // Coffee machine at grid (16, 12)
+  private coffeeX: number;
+  private coffeeY: number;
 
   constructor(parentContainer: PIXI.Container) {
     this.container = new PIXI.Container();
     this.container.zIndex = 50;
     parentContainer.addChild(this.container);
 
-    // Coffee machine at grid (16, 13)
-    const iso = gridToIso(16, 13);
-    this.coffeePos = {
-      x: iso.x + ISO_OFFSET_X,
-      y: iso.y + ISO_OFFSET_Y - 20,
-    };
+    this.coffeeX = 16 * TILE_PX + TILE_PX / 2;
+    this.coffeeY = 12 * TILE_PX;
   }
 
   update(deltaMs: number): void {
     this.steamTimer += deltaMs;
 
-    // Emit coffee steam every 800ms
-    if (this.steamTimer > 800) {
+    if (this.steamTimer > 900) {
       this.steamTimer = 0;
       this.emitSteam();
     }
 
-    // Update particles
     const dt = deltaMs / 1000;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.sprite.x += p.vx * dt;
       p.sprite.y += p.vy * dt;
       p.life -= deltaMs;
-      p.sprite.alpha = Math.max(0, p.life / p.maxLife) * 0.6;
-
+      p.sprite.alpha = Math.max(0, p.life / p.maxLife) * 0.5;
       if (p.life <= 0) {
         p.sprite.destroy();
         this.particles.splice(i, 1);
@@ -66,39 +55,34 @@ export class AmbientEffects {
   private emitSteam(): void {
     for (let i = 0; i < 2; i++) {
       const g = new PIXI.Graphics();
-      g.circle(0, 0, 2 + Math.random() * 2);
-      g.fill({ color: 0xcccccc, alpha: 0.4 });
-      g.x = this.coffeePos.x + (Math.random() - 0.5) * 8;
-      g.y = this.coffeePos.y;
-
+      g.circle(0, 0, 1.5 + Math.random() * 1.5);
+      g.fill({ color: 0xcccccc, alpha: 0.3 });
+      g.x = this.coffeeX + (Math.random() - 0.5) * 6;
+      g.y = this.coffeeY;
       this.container.addChild(g);
       this.particles.push({
         sprite: g,
-        vx: (Math.random() - 0.5) * 5,
-        vy: -15 - Math.random() * 10,
-        life: 1500 + Math.random() * 1000,
-        maxLife: 2500,
+        vx: (Math.random() - 0.5) * 3,
+        vy: -8 - Math.random() * 6,
+        life: 1200 + Math.random() * 800,
+        maxLife: 2000,
       });
     }
   }
 
-  /**
-   * Emit typing sparkles at a screen position.
-   */
   emitTypingSpark(screenX: number, screenY: number): void {
     const g = new PIXI.Graphics();
-    g.rect(0, 0, 2, 2);
-    g.fill({ color: 0x4a90d9, alpha: 0.8 });
-    g.x = screenX + (Math.random() - 0.5) * 20;
-    g.y = screenY - 10;
-
+    g.rect(0, 0, 1.5, 1.5);
+    g.fill({ color: 0x4a90d9, alpha: 0.7 });
+    g.x = screenX + (Math.random() - 0.5) * 12;
+    g.y = screenY - 8;
     this.container.addChild(g);
     this.particles.push({
       sprite: g,
-      vx: (Math.random() - 0.5) * 20,
-      vy: -20 - Math.random() * 15,
-      life: 400 + Math.random() * 300,
-      maxLife: 700,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -10 - Math.random() * 8,
+      life: 350 + Math.random() * 250,
+      maxLife: 600,
     });
   }
 

@@ -1,11 +1,8 @@
 import * as PIXI from 'pixi.js';
 import { CharacterState, getInterpolatedPos } from './characterState';
-import { gridToIso, TILE_WIDTH, TILE_HEIGHT, GRID_ROWS } from './tilemap';
+import { TILE_PX } from './tileRenderer';
 import { ChatBubble } from './ChatBubble';
-import { drawPixelCharacter, CHARACTER_STYLES } from './PixelCharacter';
-
-const ISO_OFFSET_X = GRID_ROWS * (TILE_WIDTH / 2);
-const ISO_OFFSET_Y = 40;
+import { drawPixelCharacter, CHARACTER_STYLES, AnimFrame } from './PixelCharacter';
 
 export class CharacterSpriteRenderer {
   container: PIXI.Container;
@@ -13,7 +10,6 @@ export class CharacterSpriteRenderer {
   private statusDot: PIXI.Graphics;
   private nameLabel: PIXI.Text;
   private taskLabel: PIXI.Text;
-  private shadowGraphics: PIXI.Graphics;
   private activeBubble: ChatBubble | null = null;
   private lastFrame: string = '';
 
@@ -23,15 +19,7 @@ export class CharacterSpriteRenderer {
     this.container.cursor = 'pointer';
     this.container.sortableChildren = true;
 
-    // Shadow
-    this.shadowGraphics = new PIXI.Graphics();
-    this.shadowGraphics.ellipse(0, 0, 10, 4);
-    this.shadowGraphics.fill({ color: 0x000000, alpha: 0.3 });
-    this.shadowGraphics.y = 18;
-    this.shadowGraphics.zIndex = 0;
-    this.container.addChild(this.shadowGraphics);
-
-    // Pixel art body
+    // Draw initial character
     this.drawCharacter('idle');
 
     // Status dot
@@ -43,25 +31,25 @@ export class CharacterSpriteRenderer {
     // Name label
     this.nameLabel = new PIXI.Text({
       text: charState.name,
-      style: { fontSize: 10, fill: 0xcccccc, fontFamily: 'monospace', fontWeight: 'bold' },
+      style: { fontSize: 9, fill: 0xcccccc, fontFamily: 'monospace', fontWeight: 'bold' },
     });
     this.nameLabel.anchor.set(0.5, 0);
-    this.nameLabel.y = 22;
+    this.nameLabel.y = 6;
     this.nameLabel.zIndex = 4;
     this.container.addChild(this.nameLabel);
 
-    // Task label
+    // Task label (below name)
     this.taskLabel = new PIXI.Text({
       text: '',
-      style: { fontSize: 8, fill: 0x888888, fontFamily: 'monospace' },
+      style: { fontSize: 7, fill: 0x888888, fontFamily: 'monospace' },
     });
     this.taskLabel.anchor.set(0.5, 0);
-    this.taskLabel.y = 34;
+    this.taskLabel.y = 16;
     this.taskLabel.zIndex = 4;
     this.container.addChild(this.taskLabel);
   }
 
-  private drawCharacter(frame: 'idle' | 'walk1' | 'walk2' | 'work'): void {
+  private drawCharacter(frame: AnimFrame): void {
     const frameKey = `${this.charState.id}-${frame}`;
     if (frameKey === this.lastFrame) return;
     this.lastFrame = frameKey;
@@ -71,13 +59,8 @@ export class CharacterSpriteRenderer {
       this.pixelBody.destroy();
     }
 
-    const style = CHARACTER_STYLES[this.charState.id] ?? { color: 0x808080 };
-    this.pixelBody = drawPixelCharacter(
-      style.color,
-      style.skinTone,
-      style.hairColor,
-      frame
-    );
+    const style = CHARACTER_STYLES[this.charState.id] ?? CHARACTER_STYLES.ruud;
+    this.pixelBody = drawPixelCharacter(style, frame);
     this.pixelBody.zIndex = 1;
     this.container.addChild(this.pixelBody);
   }
@@ -88,9 +71,10 @@ export class CharacterSpriteRenderer {
     if (this.charState.apiStatus === 'working') color = 0x22c55e;
     else if (this.charState.apiStatus === 'idle') color = 0xeab308;
 
-    this.statusDot.circle(12, -16, 4);
+    // Small dot above the character
+    this.statusDot.circle(0, -TILE_PX + 2, 3);
     this.statusDot.fill({ color });
-    this.statusDot.stroke({ color: 0x000000, width: 1 });
+    this.statusDot.stroke({ color: 0x0a0a14, width: 1 });
   }
 
   update(): void {
@@ -100,17 +84,15 @@ export class CharacterSpriteRenderer {
     }
     this.container.visible = true;
 
-    // Get interpolated position
+    // Top-down position: grid → screen
     const pos = getInterpolatedPos(this.charState);
-    const isoPos = gridToIso(pos.col, pos.row);
-
-    this.container.x = isoPos.x + ISO_OFFSET_X;
-    this.container.y = isoPos.y + ISO_OFFSET_Y - 16 + this.charState.bounceOffset;
+    this.container.x = pos.col * TILE_PX + TILE_PX / 2;
+    this.container.y = pos.row * TILE_PX + TILE_PX / 2 + this.charState.bounceOffset;
     this.container.zIndex = Math.floor(pos.row * 100 + pos.col);
 
-    // Update pixel art frame
+    // Choose animation frame
     if (this.charState.animation === 'walking') {
-      const walkFrame = Math.floor(this.charState.animTimer / 250) % 2 === 0 ? 'walk1' : 'walk2';
+      const walkFrame: AnimFrame = Math.floor(this.charState.animTimer / 200) % 2 === 0 ? 'walk1' : 'walk2';
       this.drawCharacter(walkFrame);
     } else if (this.charState.animation === 'working') {
       this.drawCharacter('work');
@@ -118,15 +100,13 @@ export class CharacterSpriteRenderer {
       this.drawCharacter('idle');
     }
 
-    // Update status dot
+    // Update status
     this.drawStatusDot();
 
-    // Update task label
+    // Task label
     if (this.charState.currentTask && this.charState.apiStatus === 'working') {
-      const truncated = this.charState.currentTask.length > 25
-        ? this.charState.currentTask.slice(0, 25) + '…'
-        : this.charState.currentTask;
-      this.taskLabel.text = truncated;
+      const t = this.charState.currentTask;
+      this.taskLabel.text = t.length > 20 ? t.slice(0, 20) + '…' : t;
     } else {
       this.taskLabel.text = '';
     }

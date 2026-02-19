@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useCallback } from 'react';
 import * as PIXI from 'pixi.js';
-import { buildOfficeGrid, renderTilemap } from './tilemap';
+import { buildOfficeGrid, DESK_POSITIONS } from './tilemap';
+import { renderRichTilemap, TILE_PX } from './tileRenderer';
 import { CharacterSpriteRenderer } from './CharacterSprite';
 import { updateCharacter, CharacterState } from './characterState';
 import { useOfficeStore } from './officeStore';
 import { AmbientEffects } from './ambientEffects';
 import { DeskScreen, MeetingTable, Whiteboard } from './furniture';
-import { DESK_POSITIONS } from './tilemap';
 
 export default function OfficeCanvas() {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -67,9 +67,9 @@ export default function OfficeCanvas() {
       app.stage.addChild(world);
       worldRef.current = world;
 
-      // Tilemap layer
+      // Tilemap layer (new rich renderer)
       const grid = buildOfficeGrid();
-      const tilemapContainer = renderTilemap(grid);
+      const tilemapContainer = renderRichTilemap(grid);
       tilemapContainer.zIndex = 0;
       world.addChild(tilemapContainer);
 
