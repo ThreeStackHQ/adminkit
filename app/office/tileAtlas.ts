@@ -1,182 +1,103 @@
 /**
- * LimeZu Modern Office tileset atlas definitions.
- * Maps tile names to source rectangles in the spritesheet PNGs.
+ * LimeZu Modern Office — asset definitions.
  *
- * Tile size: 32×32 pixels (native), displayed at DISPLAY_SCALE.
- * Spritesheets:
- *   /office/room-builder.png (512×448, 16×14 grid)
- *   /office/furniture.png    (512×1696, 16×53 grid)
+ * TILES: 32×32 from room-builder.png spritesheet
+ * SINGLES: 64×96 individual PNGs (2×3 tiles each) from /office/singles/
+ *
+ * Display scale: 1.5× (32px → 48px on screen)
  */
 
 export const NATIVE_TILE = 32;
-export const DISPLAY_SCALE = 1.5; // 32px tiles at 1.5x = 48px on screen
+export const DISPLAY_SCALE = 1.5;
 export const TILE_PX = NATIVE_TILE * DISPLAY_SCALE; // 48
 
-// Spritesheet source identifier
-export type SheetId = 'room' | 'furniture';
+// ─── Room Builder wall/floor tile positions ───
+// The room builder sheet (512×448) is organized as:
+// Rows 0-3: wall autotile outlines
+// Rows 5-6: lavender wall set (col 0-3 = textured walls)
+// Rows 7-8: gray wall set
+// Rows 9-10: tan/brown wall set
+// Rows 11-12: light/white wall set
+// Right columns have floor variants
 
-export interface TileRect {
-  sheet: SheetId;
-  x: number;     // pixel X in source
-  y: number;     // pixel Y in source
-  w: number;     // width (usually 32)
-  h: number;     // height (usually 32, but some items span multiple)
+export interface TileUV {
+  x: number;
+  y: number;
 }
 
-function r(sheet: SheetId, col: number, row: number, cw = 1, ch = 1): TileRect {
-  return {
-    sheet,
-    x: col * NATIVE_TILE,
-    y: row * NATIVE_TILE,
-    w: cw * NATIVE_TILE,
-    h: ch * NATIVE_TILE,
-  };
-}
+// Gray wall textures (rows 7-8)
+export const WALL_TILES = {
+  // Row 7: wall top surface (visible from above)
+  grayTop1:  { x: 0 * 32, y: 7 * 32 },
+  grayTop2:  { x: 1 * 32, y: 7 * 32 },
+  grayTop3:  { x: 2 * 32, y: 7 * 32 },
+  // Row 8: wall front face (darker, visible facing player)
+  grayFront1: { x: 0 * 32, y: 8 * 32 },
+  grayFront2: { x: 1 * 32, y: 8 * 32 },
+  grayFront3: { x: 2 * 32, y: 8 * 32 },
 
-// ─── Room Builder Tiles ───
-// Rows 0-2: wall structure outlines
-// Rows 4-9: wall textures (each row = different color)
-// Rows 10-11: floor tiles
+  // Lavender walls for ThreeStack (rows 5-6)
+  lavTop1:   { x: 0 * 32, y: 5 * 32 },
+  lavTop2:   { x: 1 * 32, y: 5 * 32 },
+  lavFront1: { x: 0 * 32, y: 6 * 32 },
+  lavFront2: { x: 1 * 32, y: 6 * 32 },
 
-export const ROOM_TILES = {
-  // Wall structure (dark outline/wireframe for auto-tiling)
-  wallOutline_TL: r('room', 1, 0),
-  wallOutline_T:  r('room', 2, 0),
-  wallOutline_TR: r('room', 3, 0),
-  wallOutline_L:  r('room', 0, 1),
-  wallOutline_C:  r('room', 1, 1),
-  wallOutline_R:  r('room', 3, 1),
-  wallOutline_BL: r('room', 0, 2),
-  wallOutline_B:  r('room', 1, 2),
-  wallOutline_BR: r('room', 3, 2),
-  wallSolid:      r('room', 6, 0),
+  // Light walls (rows 11-12) — can use for glass effect
+  lightTop1: { x: 0 * 32, y: 11 * 32 },
+  lightTop2: { x: 1 * 32, y: 11 * 32 },
+};
 
-  // Gray wall variant (row 4-5) — best for modern office
-  wallFront_gray:    r('room', 0, 4),   // dark front face
-  wallBrick_gray:    r('room', 1, 4),   // stone/brick texture
-  wallSmooth_gray:   r('room', 2, 4),   // smooth panel
-  wallBrick2_gray:   r('room', 3, 4),   // brick variant
-  wallShadow_gray:   r('room', 8, 4),   // shadow overlay
-
-  // Tan/beige wall variant (row 7)
-  wallFront_tan:     r('room', 0, 7),
-  wallBrick_tan:     r('room', 1, 7),
-  wallSmooth_tan:    r('room', 2, 7),
-
-  // Gray floor tiles (row 10-11, cols 8-9)
-  floorGray_A:  r('room', 8, 10),
-  floorGray_B:  r('room', 9, 10),
-  floorGray_C:  r('room', 8, 11),
-  floorGray_D:  r('room', 9, 11),
-
-  // Lavender floor (row 10-11, cols 0-1)
-  floorLav_A:   r('room', 0, 10),
-  floorLav_B:   r('room', 1, 10),
-  floorLav_C:   r('room', 0, 11),
-  floorLav_D:   r('room', 1, 11),
-
-  // Dark floor (row 10-11, cols 12-13)
-  floorDark_A:  r('room', 12, 10),
-  floorDark_B:  r('room', 13, 10),
-  floorDark_C:  r('room', 12, 11),
-  floorDark_D:  r('room', 13, 11),
-
-  // Light panel (for wall tops visible from ¾ view)
-  wallPanel_A:  r('room', 9, 0),
-  wallPanel_B:  r('room', 10, 0),
-  wallPanel_C:  r('room', 9, 1),
-  wallPanel_D:  r('room', 10, 1),
-} as const;
-
-// ─── Furniture Tiles ───
-export const FURNITURE_TILES = {
-  // Desks (with monitors)
-  deskMonitor_A:    r('furniture', 8, 11),   // left part of desk+monitor
-  deskMonitor_B:    r('furniture', 9, 11),   // right part
-  deskMonitor_C:    r('furniture', 10, 11),  // monitor standalone
-  deskWide_TL:      r('furniture', 8, 12),   // wide desk top-left
-  deskWide_TR:      r('furniture', 9, 12),
-  deskWide_BL:      r('furniture', 8, 13),
-  deskWide_BR:      r('furniture', 9, 13),
-
-  // Small desk
-  deskSmall_T:      r('furniture', 10, 12),
-  deskSmall_B:      r('furniture', 10, 13),
-
-  // Monitors
-  monitorDual:      r('furniture', 12, 12),
-  monitorSingle:    r('furniture', 13, 12),
-
-  // Computer tower
-  computerTower:    r('furniture', 13, 11),
+// ─── Singles catalog ───
+// Each single is 64×96 (2×3 tiles). Placed at grid positions.
+export const SINGLES = {
+  // Desks with computer monitor
+  deskPC_1: '/office/singles/4.png',
+  deskPC_2: '/office/singles/14.png',
+  deskPC_3: '/office/singles/27.png',
+  deskPC_4: '/office/singles/44.png',
 
   // Office chairs
-  chairDark_down:   r('furniture', 0, 14),
-  chairDark_left:   r('furniture', 1, 14),
-  chairDark_right:  r('furniture', 2, 14),
-  chairDark_up:     r('furniture', 3, 14),
-  chairBrown_down:  r('furniture', 0, 15),
-  chairBrown_left:  r('furniture', 1, 15),
-  chairBrown_right: r('furniture', 2, 15),
-  chairBrown_up:    r('furniture', 3, 15),
+  chairGray_front: '/office/singles/111.png',
+  chairGray_side1: '/office/singles/112.png',
+  chairGray_back:  '/office/singles/113.png',
+  chairBrown_front: '/office/singles/117.png',
+  chairBrown_side:  '/office/singles/118.png',
 
-  // Potted plants
-  plantSmall:       r('furniture', 4, 14),
-  plantLarge_T:     r('furniture', 4, 15),
-  plantLarge_B:     r('furniture', 4, 16),
-
-  // Meeting/conference table pieces
-  tableLong_TL:     r('furniture', 0, 8),
-  tableLong_TR:     r('furniture', 1, 8),
-  tableLong_ML:     r('furniture', 0, 9),
-  tableLong_MR:     r('furniture', 1, 9),
-  tableLong_BL:     r('furniture', 0, 10),
-  tableLong_BR:     r('furniture', 1, 10),
-
-  // Small table
-  tableSmall_TL:    r('furniture', 4, 10),
-  tableSmall_TR:    r('furniture', 5, 10),
-  tableSmall_BL:    r('furniture', 4, 11),
-  tableSmall_BR:    r('furniture', 5, 11),
-
-  // Coffee machine / appliances
-  coffeeMachine_T:  r('furniture', 5, 13),
-  coffeeMachine_B:  r('furniture', 5, 14),
-
-  // Water cooler
-  waterCooler_T:    r('furniture', 13, 15),
-  waterCooler_B:    r('furniture', 13, 16),
+  // Plants
+  plant1: '/office/singles/108.png',
+  plant2: '/office/singles/109.png',
+  plant3: '/office/singles/110.png',
 
   // Whiteboard
-  whiteboard_TL:    r('furniture', 6, 18),
-  whiteboard_TR:    r('furniture', 7, 18),
-  whiteboard_BL:    r('furniture', 6, 19),
-  whiteboard_BR:    r('furniture', 7, 19),
+  whiteboard1: '/office/singles/181.png',
+  whiteboard2: '/office/singles/182.png',
+
+  // Coffee machine
+  coffeeMachine: '/office/singles/235.png',
+
+  // Vending machine
+  vendingMachine1: '/office/singles/245.png',
+  vendingMachine2: '/office/singles/246.png',
 
   // Bookshelf
-  bookshelf_TL:     r('furniture', 4, 18),
-  bookshelf_TR:     r('furniture', 5, 18),
-  bookshelf_BL:     r('furniture', 4, 19),
-  bookshelf_BR:     r('furniture', 5, 19),
-
-  // Couch / sofa
-  sofaDark_L:       r('furniture', 0, 22),
-  sofaDark_M:       r('furniture', 1, 22),
-  sofaDark_R:       r('furniture', 2, 22),
+  bookshelf: '/office/singles/189.png', // filing cabinet works too
 
   // Server rack
-  serverRack_T:     r('furniture', 0, 31),
-  serverRack_B:     r('furniture', 0, 32),
+  serverRack1: '/office/singles/175.png',
+  serverRack2: '/office/singles/176.png',
 
-  // Keyboard standalone
-  keyboard:         r('furniture', 6, 14),
+  // Sofa
+  sofa_L: '/office/singles/201.png',
+  sofa_R: '/office/singles/202.png',
+  sofa_front: '/office/singles/205.png',
+
+  // Water cooler
+  waterCooler: '/office/singles/207.png',
+
+  // Meeting table
+  meetingTable1: '/office/singles/258.png',
+  meetingTable2: '/office/singles/263.png',
 
   // Printer
-  printer_T:        r('furniture', 6, 28),
-  printer_B:        r('furniture', 6, 29),
-
-  // Partition wall
-  partition_L:      r('furniture', 0, 35),
-  partition_M:      r('furniture', 1, 35),
-  partition_R:      r('furniture', 2, 35),
+  printer: '/office/singles/157.png',
 } as const;

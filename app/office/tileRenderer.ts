@@ -4,168 +4,176 @@ import {
   NATIVE_TILE,
   DISPLAY_SCALE,
   TILE_PX,
-  ROOM_TILES,
-  FURNITURE_TILES,
-  TileRect,
+  WALL_TILES,
+  SINGLES,
+  TileUV,
 } from './tileAtlas';
 
 export { TILE_PX } from './tileAtlas';
 
-/**
- * Load the LimeZu spritesheet textures and render the office tilemap.
- * Assets must be loaded before rendering (async).
- */
+// ─── Floor colors (drawn as Graphics, not from tileset) ───
+const FLOOR_COLORS = {
+  hq: { a: 0x2a2a3e, b: 0x262638 },       // dark blue-gray
+  labs: { a: 0x2e2a3e, b: 0x2a2638 },      // dark purple-gray
+};
 
-let roomTexture: PIXI.Texture | null = null;
-let furnitureTexture: PIXI.Texture | null = null;
+let roomBaseTexture: PIXI.Texture | null = null;
 
 export async function loadTileAssets(): Promise<void> {
-  if (roomTexture && furnitureTexture) return;
+  // Load room builder spritesheet
+  roomBaseTexture = await PIXI.Assets.load('/office/room-builder.png');
+  roomBaseTexture.source.scaleMode = 'nearest';
 
-  // Use PIXI.Assets for proper async loading
-  roomTexture = await PIXI.Assets.load('/office/room-builder.png');
-  furnitureTexture = await PIXI.Assets.load('/office/furniture.png');
-
-  roomTexture.source.scaleMode = 'nearest';
-  furnitureTexture.source.scaleMode = 'nearest';
+  // Pre-load all singles
+  const singlePaths = Object.values(SINGLES);
+  await Promise.all(singlePaths.map(p => PIXI.Assets.load(p)));
 }
 
-function getTextures(): { room: PIXI.Texture; furniture: PIXI.Texture } {
-  if (!roomTexture || !furnitureTexture) {
-    throw new Error('Tile assets not loaded — call loadTileAssets() first');
-  }
-  return { room: roomTexture, furniture: furnitureTexture };
+function wallSprite(uv: TileUV): PIXI.Sprite {
+  if (!roomBaseTexture) throw new Error('Assets not loaded');
+  const frame = new PIXI.Rectangle(uv.x, uv.y, NATIVE_TILE, NATIVE_TILE);
+  const tex = new PIXI.Texture({ source: roomBaseTexture.source, frame });
+  const s = new PIXI.Sprite(tex);
+  s.scale.set(DISPLAY_SCALE);
+  return s;
 }
 
-function spriteFrom(rect: TileRect, textures: { room: PIXI.Texture; furniture: PIXI.Texture }): PIXI.Sprite {
-  const base = rect.sheet === 'room' ? textures.room : textures.furniture;
-  const frame = new PIXI.Rectangle(rect.x, rect.y, rect.w, rect.h);
-  const tex = new PIXI.Texture({ source: base.source, frame });
+function placeSingle(
+  container: PIXI.Container,
+  path: string,
+  gridCol: number,
+  gridRow: number,
+  zIndex = 0,
+): void {
+  const tex = PIXI.Assets.get(path) as PIXI.Texture;
+  if (!tex) return;
+  tex.source.scaleMode = 'nearest';
   const sprite = new PIXI.Sprite(tex);
   sprite.scale.set(DISPLAY_SCALE);
-  return sprite;
-}
-
-function placeSprite(
-  container: PIXI.Container,
-  rect: TileRect,
-  textures: { room: PIXI.Texture; furniture: PIXI.Texture },
-  col: number,
-  row: number,
-): PIXI.Sprite {
-  const sprite = spriteFrom(rect, textures);
-  sprite.x = col * TILE_PX;
-  sprite.y = row * TILE_PX;
+  sprite.x = gridCol * TILE_PX;
+  // Singles are 64×96 (2×3 tiles). Anchor so bottom-center aligns with grid.
+  // The sprite occupies 2 cols × 3 rows. Place so the bottom 2 tiles sit at gridRow.
+  sprite.y = (gridRow - 1) * TILE_PX; // offset up by 1 tile row (top part overlaps above)
+  sprite.zIndex = zIndex || (gridRow * 10);
   container.addChild(sprite);
-  return sprite;
 }
 
-/**
- * Render the full office map using LimeZu tiles.
- * Must call loadTileAssets() before this.
- */
 export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
   const container = new PIXI.Container();
-  const textures = getTextures();
+  container.sortableChildren = true;
 
-  // ─── Layer 1: Floor ───
+  // ─── Layer 0: Floor (solid colored tiles) ───
+  const floorLayer = new PIXI.Container();
+  floorLayer.zIndex = 0;
   for (let row = 0; row < GRID_ROWS; row++) {
     for (let col = 0; col < GRID_COLS; col++) {
       const tile = grid[row][col];
       if (tile === TileType.EMPTY) continue;
 
       const inLabs = row >= 16 && col >= 11;
-      let floorRect: TileRect;
-      const variant = (row + col) % 2;
+      const colors = inLabs ? FLOOR_COLORS.labs : FLOOR_COLORS.hq;
+      const color = (row + col) % 2 === 0 ? colors.a : colors.b;
 
-      if (inLabs) {
-        floorRect = variant === 0 ? ROOM_TILES.floorLav_A : ROOM_TILES.floorLav_B;
-      } else {
-        floorRect = variant === 0 ? ROOM_TILES.floorGray_A : ROOM_TILES.floorGray_B;
-      }
-
-      placeSprite(container, floorRect, textures, col, row);
+      const g = new PIXI.Graphics();
+      g.rect(col * TILE_PX, row * TILE_PX, TILE_PX, TILE_PX);
+      g.fill({ color });
+      // Subtle grid line
+      g.rect(col * TILE_PX, row * TILE_PX, TILE_PX, 1);
+      g.fill({ color: 0x1a1a2a, alpha: 0.2 });
+      g.rect(col * TILE_PX, row * TILE_PX, 1, TILE_PX);
+      g.fill({ color: 0x1a1a2a, alpha: 0.2 });
+      floorLayer.addChild(g);
     }
   }
+  container.addChild(floorLayer);
 
-  // ─── Layer 2: Walls ───
+  // ─── Layer 1: Walls (from room builder spritesheet) ───
+  const wallLayer = new PIXI.Container();
+  wallLayer.zIndex = 1;
   for (let row = 0; row < GRID_ROWS; row++) {
     for (let col = 0; col < GRID_COLS; col++) {
       const tile = grid[row][col];
 
       if (tile === TileType.WALL) {
         const below = row + 1 < GRID_ROWS ? grid[row + 1][col] : TileType.EMPTY;
+        const inLabs = row >= 16 && col >= 11;
+
+        let uv: TileUV;
         if (below !== TileType.WALL && below !== TileType.EMPTY) {
-          placeSprite(container, ROOM_TILES.wallFront_gray, textures, col, row);
+          // Front face of wall
+          uv = inLabs ? WALL_TILES.lavFront1 : WALL_TILES.grayFront1;
         } else {
-          placeSprite(container, ROOM_TILES.wallBrick_gray, textures, col, row);
+          // Top of wall
+          uv = inLabs ? WALL_TILES.lavTop1 : WALL_TILES.grayTop1;
         }
+
+        const s = wallSprite(uv);
+        s.x = col * TILE_PX;
+        s.y = row * TILE_PX;
+        wallLayer.addChild(s);
       }
 
       if (tile === TileType.GLASS_WALL) {
-        const s = placeSprite(container, ROOM_TILES.wallPanel_A, textures, col, row);
-        s.alpha = 0.5;
-        s.tint = 0x6688aa;
+        const uv = WALL_TILES.lightTop1;
+        const s = wallSprite(uv);
+        s.x = col * TILE_PX;
+        s.y = row * TILE_PX;
+        s.alpha = 0.4;
+        s.tint = 0x8899bb;
+        wallLayer.addChild(s);
       }
     }
   }
+  container.addChild(wallLayer);
 
-  // ─── Layer 3: Furniture ───
-  for (let row = 0; row < GRID_ROWS; row++) {
-    for (let col = 0; col < GRID_COLS; col++) {
-      const tile = grid[row][col];
+  // ─── Layer 2: Furniture (singles placed at specific positions) ───
+  const furnitureLayer = new PIXI.Container();
+  furnitureLayer.sortableChildren = true;
+  furnitureLayer.zIndex = 2;
 
-      switch (tile) {
-        case TileType.DESK:
-          placeSprite(container, FURNITURE_TILES.deskSmall_T, textures, col, row);
-          break;
-        case TileType.MEETING_TABLE:
-          placeSprite(container, FURNITURE_TILES.tableSmall_TL, textures, col, row);
-          break;
-        case TileType.COFFEE_MACHINE:
-          placeSprite(container, FURNITURE_TILES.coffeeMachine_T, textures, col, row);
-          break;
-        case TileType.WHITEBOARD:
-          placeSprite(container, FURNITURE_TILES.whiteboard_TL, textures, col, row);
-          break;
-      }
-    }
-  }
+  // Desks for each agent
+  // HQ desks (row 3 in grid = desk tiles)
+  placeSingle(furnitureLayer, SINGLES.deskPC_1, 4, 3, 30);   // Quint
+  placeSingle(furnitureLayer, SINGLES.deskPC_2, 8, 3, 30);   // Corey
+  placeSingle(furnitureLayer, SINGLES.deskPC_3, 12, 3, 30);  // Pixie
+  placeSingle(furnitureLayer, SINGLES.deskPC_1, 4, 10, 100); // Wally
 
-  // ─── Layer 4: Decorations ───
-  const chairs = [
-    { col: 4, row: 4, rect: FURNITURE_TILES.chairDark_up },
-    { col: 8, row: 4, rect: FURNITURE_TILES.chairDark_up },
-    { col: 12, row: 4, rect: FURNITURE_TILES.chairBrown_up },
-    { col: 4, row: 11, rect: FURNITURE_TILES.chairDark_up },
-    { col: 14, row: 20, rect: FURNITURE_TILES.chairDark_up },
-    { col: 19, row: 20, rect: FURNITURE_TILES.chairDark_up },
-    { col: 24, row: 20, rect: FURNITURE_TILES.chairBrown_up },
-  ];
-  for (const cp of chairs) {
-    placeSprite(container, cp.rect, textures, cp.col, cp.row);
-  }
+  // ThreeStack Labs desks
+  placeSingle(furnitureLayer, SINGLES.deskPC_4, 14, 19, 190); // Sage
+  placeSingle(furnitureLayer, SINGLES.deskPC_2, 19, 19, 190); // Bolt
+  placeSingle(furnitureLayer, SINGLES.deskPC_3, 24, 19, 190); // Wren
+
+  // Meeting table in HQ
+  placeSingle(furnitureLayer, SINGLES.meetingTable1, 9, 8, 80);
+
+  // Coffee machine
+  placeSingle(furnitureLayer, SINGLES.coffeeMachine, 16, 12, 120);
+
+  // Whiteboard in ThreeStack Labs
+  placeSingle(furnitureLayer, SINGLES.whiteboard1, 27, 21, 210);
 
   // Plants
-  for (const [c, r] of [[1, 1], [18, 1], [1, 14], [12, 17], [30, 17]]) {
-    placeSprite(container, FURNITURE_TILES.plantSmall, textures, c, r);
-  }
+  placeSingle(furnitureLayer, SINGLES.plant1, 1, 1, 10);
+  placeSingle(furnitureLayer, SINGLES.plant2, 18, 1, 10);
+  placeSingle(furnitureLayer, SINGLES.plant3, 12, 17, 170);
+  placeSingle(furnitureLayer, SINGLES.plant1, 30, 17, 170);
 
-  // Bookshelf
-  placeSprite(container, FURNITURE_TILES.bookshelf_TL, textures, 14, 1);
-  placeSprite(container, FURNITURE_TILES.bookshelf_TR, textures, 15, 1);
-
-  // Printer, water cooler
-  placeSprite(container, FURNITURE_TILES.printer_T, textures, 7, 10);
-  placeSprite(container, FURNITURE_TILES.waterCooler_T, textures, 17, 12);
+  // Sofa in lobby
+  placeSingle(furnitureLayer, SINGLES.sofa_front, 14, 13, 130);
 
   // Server rack
-  placeSprite(container, FURNITURE_TILES.serverRack_T, textures, 12, 18);
+  placeSingle(furnitureLayer, SINGLES.serverRack1, 12, 20, 200);
 
-  // Sofa
-  placeSprite(container, FURNITURE_TILES.sofaDark_L, textures, 14, 12);
-  placeSprite(container, FURNITURE_TILES.sofaDark_M, textures, 15, 12);
-  placeSprite(container, FURNITURE_TILES.sofaDark_R, textures, 16, 12);
+  // Printer
+  placeSingle(furnitureLayer, SINGLES.printer, 7, 12, 120);
+
+  // Water cooler
+  placeSingle(furnitureLayer, SINGLES.waterCooler, 17, 13, 130);
+
+  // Vending machine
+  placeSingle(furnitureLayer, SINGLES.vendingMachine1, 1, 13, 130);
+
+  container.addChild(furnitureLayer);
 
   // ─── Zone labels ───
   const labelStyle = {
@@ -179,6 +187,7 @@ export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
   const hqLabel = new PIXI.Text({ text: '🏢 CodeVier HQ', style: labelStyle });
   hqLabel.x = 3 * TILE_PX;
   hqLabel.y = 0.2 * TILE_PX;
+  hqLabel.zIndex = 1000;
   container.addChild(hqLabel);
 
   const tsLabel = new PIXI.Text({
@@ -187,6 +196,7 @@ export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
   });
   tsLabel.x = 14 * TILE_PX;
   tsLabel.y = 16.2 * TILE_PX;
+  tsLabel.zIndex = 1000;
   container.addChild(tsLabel);
 
   return container;
