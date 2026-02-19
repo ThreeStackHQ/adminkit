@@ -3,7 +3,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import * as PIXI from 'pixi.js';
 import { buildOfficeGrid, DESK_POSITIONS } from './tilemap';
-import { renderRichTilemap, TILE_PX } from './tileRenderer';
+import { loadTileAssets, renderRichTilemap, TILE_PX } from './tileRenderer';
 import { CharacterSpriteRenderer } from './CharacterSprite';
 import { updateCharacter, CharacterState } from './characterState';
 import { useOfficeStore } from './officeStore';
@@ -62,6 +62,9 @@ export default function OfficeCanvas() {
       world.sortableChildren = true;
       app.stage.addChild(world);
       worldRef.current = world;
+
+      // Load tile assets first
+      await loadTileAssets();
 
       // Tilemap
       const grid = buildOfficeGrid();

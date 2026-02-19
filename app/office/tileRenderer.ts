@@ -13,21 +13,26 @@ export { TILE_PX } from './tileAtlas';
 
 /**
  * Load the LimeZu spritesheet textures and render the office tilemap.
- * Uses real pixel art sprites instead of programmatic Graphics.
+ * Assets must be loaded before rendering (async).
  */
 
-// Texture cache
 let roomTexture: PIXI.Texture | null = null;
 let furnitureTexture: PIXI.Texture | null = null;
 
-function ensureTextures(): { room: PIXI.Texture; furniture: PIXI.Texture } {
-  if (!roomTexture) {
-    roomTexture = PIXI.Texture.from('/office/room-builder.png');
-    roomTexture.source.scaleMode = 'nearest';
-  }
-  if (!furnitureTexture) {
-    furnitureTexture = PIXI.Texture.from('/office/furniture.png');
-    furnitureTexture.source.scaleMode = 'nearest';
+export async function loadTileAssets(): Promise<void> {
+  if (roomTexture && furnitureTexture) return;
+
+  // Use PIXI.Assets for proper async loading
+  roomTexture = await PIXI.Assets.load('/office/room-builder.png');
+  furnitureTexture = await PIXI.Assets.load('/office/furniture.png');
+
+  roomTexture.source.scaleMode = 'nearest';
+  furnitureTexture.source.scaleMode = 'nearest';
+}
+
+function getTextures(): { room: PIXI.Texture; furniture: PIXI.Texture } {
+  if (!roomTexture || !furnitureTexture) {
+    throw new Error('Tile assets not loaded — call loadTileAssets() first');
   }
   return { room: roomTexture, furniture: furnitureTexture };
 }
@@ -57,10 +62,11 @@ function placeSprite(
 
 /**
  * Render the full office map using LimeZu tiles.
+ * Must call loadTileAssets() before this.
  */
 export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
   const container = new PIXI.Container();
-  const textures = ensureTextures();
+  const textures = getTextures();
 
   // ─── Layer 1: Floor ───
   for (let row = 0; row < GRID_ROWS; row++) {
@@ -68,8 +74,6 @@ export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
       const tile = grid[row][col];
       if (tile === TileType.EMPTY) continue;
 
-      // All non-empty tiles get a floor underneath
-      // Use gray floor for HQ, lavender for ThreeStack Labs
       const inLabs = row >= 16 && col >= 11;
       let floorRect: TileRect;
       const variant = (row + col) % 2;
@@ -90,19 +94,15 @@ export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
       const tile = grid[row][col];
 
       if (tile === TileType.WALL) {
-        // Determine which wall tile to use based on neighbors
         const below = row + 1 < GRID_ROWS ? grid[row + 1][col] : TileType.EMPTY;
         if (below !== TileType.WALL && below !== TileType.EMPTY) {
-          // This wall has floor below it — show front face
           placeSprite(container, ROOM_TILES.wallFront_gray, textures, col, row);
         } else {
-          // Top/side of wall — show brick texture
           placeSprite(container, ROOM_TILES.wallBrick_gray, textures, col, row);
         }
       }
 
       if (tile === TileType.GLASS_WALL) {
-        // Glass wall overlay (use the wall panel tiles for a translucent look)
         const s = placeSprite(container, ROOM_TILES.wallPanel_A, textures, col, row);
         s.alpha = 0.5;
         s.tint = 0x6688aa;
@@ -119,16 +119,12 @@ export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
         case TileType.DESK:
           placeSprite(container, FURNITURE_TILES.deskSmall_T, textures, col, row);
           break;
-
         case TileType.MEETING_TABLE:
-          // Use table pieces based on position within the table block
           placeSprite(container, FURNITURE_TILES.tableSmall_TL, textures, col, row);
           break;
-
         case TileType.COFFEE_MACHINE:
           placeSprite(container, FURNITURE_TILES.coffeeMachine_T, textures, col, row);
           break;
-
         case TileType.WHITEBOARD:
           placeSprite(container, FURNITURE_TILES.whiteboard_TL, textures, col, row);
           break;
@@ -136,43 +132,37 @@ export function renderRichTilemap(grid: TileType[][]): PIXI.Container {
     }
   }
 
-  // ─── Layer 4: Decorations (placed at specific coords) ───
-  // Chairs at desks
-  const chairPositions = [
-    { col: 4, row: 4, rect: FURNITURE_TILES.chairDark_up },   // Quint
-    { col: 8, row: 4, rect: FURNITURE_TILES.chairDark_up },   // Corey
-    { col: 12, row: 4, rect: FURNITURE_TILES.chairBrown_up },  // Pixie
-    { col: 4, row: 11, rect: FURNITURE_TILES.chairDark_up },  // Wally
-    { col: 14, row: 20, rect: FURNITURE_TILES.chairDark_up }, // Sage
-    { col: 19, row: 20, rect: FURNITURE_TILES.chairDark_up }, // Bolt
-    { col: 24, row: 20, rect: FURNITURE_TILES.chairBrown_up }, // Wren
+  // ─── Layer 4: Decorations ───
+  const chairs = [
+    { col: 4, row: 4, rect: FURNITURE_TILES.chairDark_up },
+    { col: 8, row: 4, rect: FURNITURE_TILES.chairDark_up },
+    { col: 12, row: 4, rect: FURNITURE_TILES.chairBrown_up },
+    { col: 4, row: 11, rect: FURNITURE_TILES.chairDark_up },
+    { col: 14, row: 20, rect: FURNITURE_TILES.chairDark_up },
+    { col: 19, row: 20, rect: FURNITURE_TILES.chairDark_up },
+    { col: 24, row: 20, rect: FURNITURE_TILES.chairBrown_up },
   ];
-  for (const cp of chairPositions) {
+  for (const cp of chairs) {
     placeSprite(container, cp.rect, textures, cp.col, cp.row);
   }
 
-  // Plants in corners
-  placeSprite(container, FURNITURE_TILES.plantSmall, textures, 1, 1);
-  placeSprite(container, FURNITURE_TILES.plantSmall, textures, 18, 1);
-  placeSprite(container, FURNITURE_TILES.plantSmall, textures, 1, 14);
-  placeSprite(container, FURNITURE_TILES.plantSmall, textures, 12, 17);
-  placeSprite(container, FURNITURE_TILES.plantSmall, textures, 30, 17);
+  // Plants
+  for (const [c, r] of [[1, 1], [18, 1], [1, 14], [12, 17], [30, 17]]) {
+    placeSprite(container, FURNITURE_TILES.plantSmall, textures, c, r);
+  }
 
-  // Bookshelf along top wall in HQ
+  // Bookshelf
   placeSprite(container, FURNITURE_TILES.bookshelf_TL, textures, 14, 1);
   placeSprite(container, FURNITURE_TILES.bookshelf_TR, textures, 15, 1);
 
-  // Printer near Wally
+  // Printer, water cooler
   placeSprite(container, FURNITURE_TILES.printer_T, textures, 7, 10);
-
-  // Water cooler
   placeSprite(container, FURNITURE_TILES.waterCooler_T, textures, 17, 12);
 
-  // Server rack in ThreeStack Labs
+  // Server rack
   placeSprite(container, FURNITURE_TILES.serverRack_T, textures, 12, 18);
-  placeSprite(container, FURNITURE_TILES.serverRack_T, textures, 12, 19);
 
-  // Sofa in HQ lobby area
+  // Sofa
   placeSprite(container, FURNITURE_TILES.sofaDark_L, textures, 14, 12);
   placeSprite(container, FURNITURE_TILES.sofaDark_M, textures, 15, 12);
   placeSprite(container, FURNITURE_TILES.sofaDark_R, textures, 16, 12);
