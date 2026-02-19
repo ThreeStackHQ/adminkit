@@ -6,12 +6,15 @@ import { buildOfficeGrid, renderTilemap } from './tilemap';
 import { CharacterSpriteRenderer } from './CharacterSprite';
 import { updateCharacter, CharacterState } from './characterState';
 import { useOfficeStore } from './officeStore';
+import { AmbientEffects } from './ambientEffects';
 
 export default function OfficeCanvas() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<PIXI.Application | null>(null);
   const worldRef = useRef<PIXI.Container | null>(null);
   const spritesRef = useRef<Map<string, CharacterSpriteRenderer>>(new Map());
+  const ambientRef = useRef<AmbientEffects | null>(null);
+  const typingSparkTimerRef = useRef(0);
   const draggingRef = useRef(false);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const lastTimeRef = useRef(0);
@@ -71,6 +74,10 @@ export default function OfficeCanvas() {
       characterContainer.zIndex = 1;
       world.addChild(characterContainer);
 
+      // Ambient effects
+      const ambient = new AmbientEffects(world);
+      ambientRef.current = ambient;
+
       // Initial sprite sync
       const chars = useOfficeStore.getState().characters;
       syncSprites(chars, characterContainer);
@@ -119,16 +126,39 @@ export default function OfficeCanvas() {
         // Sync sprites if new characters appeared
         syncSprites(currentChars, characterContainer);
 
+        // Update ambient effects
+        ambientRef.current?.update(deltaMs);
+
+        // Process pending chat bubbles
+        const bubbles = useOfficeStore.getState().consumeBubbles();
+        for (const bubble of bubbles) {
+          const sprite = spritesRef.current.get(bubble.characterId);
+          if (sprite) {
+            sprite.showChatBubble(bubble.message);
+          }
+        }
+
+        // Typing spark timer
+        typingSparkTimerRef.current += deltaMs;
+
         // Update each character
         for (const [id, charState] of Object.entries(currentChars)) {
           updateCharacter(charState, deltaMs);
           const sprite = spritesRef.current.get(id);
           if (sprite) {
-            // Update the sprite's internal ref to match latest state
             (sprite as unknown as { charState: CharacterState }).charState = charState;
             sprite.update();
+
+            // Emit typing sparks for working characters
+            if (charState.animation === 'working' && typingSparkTimerRef.current > 200) {
+              ambientRef.current?.emitTypingSpark(
+                sprite.container.x,
+                sprite.container.y
+              );
+            }
           }
         }
+        if (typingSparkTimerRef.current > 200) typingSparkTimerRef.current = 0;
       });
     };
 

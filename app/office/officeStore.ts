@@ -4,8 +4,16 @@ import { DESK_POSITIONS, POI, buildOfficeGrid, TileType } from './tilemap';
 import { findPath } from './pathfinding';
 import { OfficeStatus } from './types';
 
+// Track task changes for chat bubbles
+const previousTasks = new Map<string, string | null>();
+
 // Build grid once for pathfinding
 const officeGrid: TileType[][] = buildOfficeGrid();
+
+interface PendingBubble {
+  characterId: string;
+  message: string;
+}
 
 interface OfficeStore {
   characters: Record<string, CharacterState>;
@@ -14,12 +22,14 @@ interface OfficeStore {
   cameraY: number;
   zoom: number;
   initialized: boolean;
+  pendingBubbles: PendingBubble[];
 
   initCharacters: () => void;
   updateFromAPI: (data: OfficeStatus) => void;
   selectCharacter: (id: string | null) => void;
   panCamera: (dx: number, dy: number) => void;
   setZoom: (zoom: number) => void;
+  consumeBubbles: () => PendingBubble[];
 }
 
 function makeCharacterState(
@@ -65,6 +75,7 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
   cameraY: 0,
   zoom: 1,
   initialized: false,
+  pendingBubbles: [],
 
   initCharacters: () => {
     if (get().initialized) return;
@@ -88,6 +99,7 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
 
   updateFromAPI: (data: OfficeStatus) => {
     const chars = { ...get().characters };
+    const bubbles: PendingBubble[] = [];
 
     // Update agents
     for (const agent of data.agents) {
@@ -96,9 +108,17 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
 
       const prevStatus = char.apiStatus;
       char.apiStatus = agent.status;
-      char.currentTask = agent.currentTask ?? null;
       char.lastActivity = agent.lastActivity ?? null;
       char.visible = true;
+
+      // Detect task change → emit chat bubble
+      const prevTask = previousTasks.get(agent.id);
+      const newTask = agent.currentTask ?? null;
+      if (newTask && newTask !== prevTask) {
+        bubbles.push({ characterId: agent.id, message: newTask });
+      }
+      previousTasks.set(agent.id, newTask);
+      char.currentTask = newTask;
 
       // If status changed, trigger movement
       if (prevStatus !== agent.status) {
@@ -171,10 +191,15 @@ export const useOfficeStore = create<OfficeStore>((set, get) => ({
       }
     }
 
-    set({ characters: chars });
+    set({ characters: chars, pendingBubbles: [...get().pendingBubbles, ...bubbles] });
   },
 
   selectCharacter: (id) => set({ selectedCharacterId: id }),
   panCamera: (dx, dy) => set((s) => ({ cameraX: s.cameraX + dx, cameraY: s.cameraY + dy })),
   setZoom: (zoom) => set({ zoom: Math.max(0.5, Math.min(2, zoom)) }),
+  consumeBubbles: () => {
+    const bubbles = get().pendingBubbles;
+    set({ pendingBubbles: [] });
+    return bubbles;
+  },
 }));

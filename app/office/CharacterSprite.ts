@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 import { CharacterState, getInterpolatedPos } from './characterState';
 import { gridToIso, TILE_WIDTH, TILE_HEIGHT, GRID_ROWS } from './tilemap';
+import { ChatBubble } from './ChatBubble';
 
 const BODY_WIDTH = 18;
 const BODY_HEIGHT = 24;
@@ -22,6 +23,7 @@ export class CharacterSpriteRenderer {
   private nameLabel: PIXI.Text;
   private taskLabel: PIXI.Text;
   private shadowGraphics: PIXI.Graphics;
+  private activeBubble: ChatBubble | null = null;
 
   constructor(private charState: CharacterState) {
     this.container = new PIXI.Container();
@@ -149,9 +151,33 @@ export class CharacterSpriteRenderer {
     } else {
       this.body.rotation = 0;
     }
+
+    // Update chat bubble
+    this.updateBubble();
+  }
+
+  showChatBubble(message: string): void {
+    // Remove existing bubble
+    if (this.activeBubble) {
+      this.activeBubble.destroy();
+      this.activeBubble = null;
+    }
+    this.activeBubble = new ChatBubble(message);
+    this.activeBubble.container.zIndex = 100;
+    this.container.addChild(this.activeBubble.container);
+  }
+
+  updateBubble(): void {
+    if (!this.activeBubble) return;
+    this.activeBubble.update();
+    if (this.activeBubble.expired) {
+      this.activeBubble.destroy();
+      this.activeBubble = null;
+    }
   }
 
   destroy(): void {
+    if (this.activeBubble) this.activeBubble.destroy();
     this.container.destroy({ children: true });
   }
 }
