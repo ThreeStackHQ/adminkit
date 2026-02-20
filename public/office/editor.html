@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<title>Office Map Editor</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #1a1a2e; font-family: monospace; color: #eee; display: flex; }
+#sidebar { width: 280px; height: 100vh; overflow-y: auto; background: #16213e; padding: 8px; flex-shrink: 0; }
+#sidebar h3 { margin: 8px 0 4px; color: #a0a0ff; font-size: 12px; }
+.tile-btn { display: inline-block; cursor: pointer; border: 1px solid #333; margin: 1px; }
+.tile-btn:hover { border-color: #ff0; }
+.tile-btn.selected { border: 2px solid #0f0; }
+#canvas-wrap { flex: 1; overflow: auto; padding: 8px; }
+canvas { image-rendering: pixelated; cursor: crosshair; }
+#toolbar { position: fixed; top: 8px; right: 8px; background: #16213e; padding: 8px; border-radius: 4px; z-index: 10; }
+#toolbar button { margin: 2px; padding: 4px 8px; cursor: pointer; background: #0a3d62; color: #eee; border: 1px solid #555; }
+#toolbar button:hover { background: #3c6382; }
+#toolbar select, #toolbar input { margin: 2px; padding: 2px; background: #1a1a2e; color: #eee; border: 1px solid #555; }
+#info { position: fixed; bottom: 8px; left: 290px; background: #16213e80; padding: 4px 8px; border-radius: 4px; font-size: 11px; }
+.cat-header { cursor: pointer; padding: 4px; background: #0a3d62; margin: 2px 0; border-radius: 2px; }
+</style>
+</head><body>
+
+<div id="sidebar">
+  <h2 style="color:#fff;margin-bottom:8px">🏢 Office Editor</h2>
+  <div>
+    <b>Layer:</b>
+    <select id="layer-select">
+      <option value="floor">Floor</option>
+      <option value="walls">Walls</option>
+      <option value="furniture" selected>Furniture</option>
+    </select>
+  </div>
+  <div>
+    <b>Tool:</b>
+    <button id="btn-paint" onclick="setTool('paint')" style="background:#3c6382">🖌 Paint</button>
+    <button id="btn-erase" onclick="setTool('erase')">🗑 Erase</button>
+    <button id="btn-pick" onclick="setTool('pick')">💉 Pick</button>
+  </div>
+  <div id="tile-palette"></div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="map"></canvas>
+</div>
+
+<div id="toolbar">
+  <button onclick="exportMap()">💾 Export JSON</button>
+  <button onclick="importMap()">📂 Import JSON</button>
+  <button onclick="renderPreview()">🖼 Preview PNG</button>
+  <label>Zoom: <input type="range" id="zoom" min="1" max="6" value="3" onchange="draw()"></label>
+  <label><input type="checkbox" id="grid-toggle" checked onchange="draw()"> Grid</label>
+</div>
+
+<div id="info">Ready</div>
+
+<script>
+const TILE = 32;
+const COLS = 26, ROWS = 22;
+const SCALE = () => parseInt(document.getElementById('zoom').value);
+
+// Map data: 3 layers
+const mapData = {
+  floor: Array(ROWS).fill(null).map(() => Array(COLS).fill(null)),
+  walls: Array(ROWS).fill(null).map(() => Array(COLS).fill(null)),
+  furniture: Array(ROWS).fill(null).map(() => Array(COLS).fill(null)),
+};
+
+// Tile sources
+const tilesets = {};
+let selectedTile = null; // {src, sx, sy, w, h, name}
+let currentTool = 'paint';
+let currentLayer = 'furniture';
+
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+
+// Load tilesets
+async function init() {
+  const roomBuilder = await loadImage('room-builder.png');
+  const furniture = await loadImage('furniture.png');
+  
+  tilesets.roomBuilder = roomBuilder;
+  tilesets.furniture = furniture;
+  
+  // Also load singles
+  tilesets.singles = {};
+  const singleIndices = [4,14,27,44,108,109,110,111,112,113,117,118,
+    157,175,176,181,182,189,200,201,203,205,206,207,209,
+    220,221,223,225,230,232,235,236,237,241,245,246,250,
+    258,263,275,287,288,294,295,297,298,299,305,310,314,315];
+  
+  for (const idx of singleIndices) {
+    try {
+      const img = await loadImage(`singles/${idx}.png`);
+      tilesets.singles[idx] = img;
+    } catch(e) {
+      // Try from /tmp path via data URL embedded later
+    }
+  }
+  
+  buildPalette();
+  initDefaultMap();
+  draw();
+  info('Loaded. Click tiles in sidebar, then click on map to place.');
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function buildPalette() {
+  const pal = document.getElementById('tile-palette');
+  pal.innerHTML = '';
+  
+  // Floor tiles section
+  addSection(pal, '🏠 Floors (Room Builder cols 10-15)', () => {
+    const container = document.createElement('div');
+    for (let row = 5; row <= 12; row++) {
+      for (let col = 10; col <= 15; col++) {
+        addTileButton(container, tilesets.roomBuilder, col, row, `rb-${col}-${row}`, 'room');
+      }
+    }
+    return container;
+  });
+  
+  // Wall tiles section
+  addSection(pal, '🧱 Walls (Room Builder)', () => {
+    const container = document.createElement('div');
+    // Outlines
+    const lbl1 = document.createElement('div');
+    lbl1.innerHTML = '<small>Outlines (rows 0-3):</small>';
+    container.appendChild(lbl1);
+    for (let row = 0; row <= 3; row++) {
+      for (let col = 0; col <= 15; col++) {
+        addTileButton(container, tilesets.roomBuilder, col, row, `rb-${col}-${row}`, 'room');
+      }
+    }
+    // Fills
+    const lbl2 = document.createElement('div');
+    lbl2.innerHTML = '<small>Fills (rows 5-12, cols 0-9):</small>';
+    container.appendChild(lbl2);
+    for (let row = 5; row <= 12; row++) {
+      for (let col = 0; col <= 9; col++) {
+        addTileButton(container, tilesets.roomBuilder, col, row, `rb-${col}-${row}`, 'room');
+      }
+    }
+    return container;
+  });
+  
+  // Furniture singles
+  addSection(pal, '🪑 Furniture Singles', () => {
+    const container = document.createElement('div');
+    for (const [idx, img] of Object.entries(tilesets.singles)) {
+      const btn = document.createElement('canvas');
+      const s = 2;
+      btn.width = img.width * s;
+      btn.height = img.height * s;
+      btn.style.imageRendering = 'pixelated';
+      btn.className = 'tile-btn';
+      btn.title = `Single #${idx} (${img.width}x${img.height})`;
+      const bctx = btn.getContext('2d');
+      bctx.imageSmoothingEnabled = false;
+      bctx.drawImage(img, 0, 0, btn.width, btn.height);
+      btn.onclick = () => {
+        document.querySelectorAll('.tile-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedTile = { type: 'single', idx: parseInt(idx), img, w: img.width, h: img.height };
+        info(`Selected: Single #${idx}`);
+      };
+      container.appendChild(btn);
+    }
+    return container;
+  });
+  
+  // Furniture sheet tiles
+  addSection(pal, '📦 Furniture Sheet (all rows)', () => {
+    const container = document.createElement('div');
+    const furn = tilesets.furniture;
+    const cols = furn.width / TILE;
+    const rows = furn.height / TILE;
+    for (let row = 0; row < Math.min(rows, 20); row++) {
+      for (let col = 0; col < cols; col++) {
+        addTileButton(container, furn, col, row, `fn-${col}-${row}`, 'furn');
+      }
+    }
+    return container;
+  });
+
+  // Solid color fills
+  addSection(pal, '🎨 Solid Colors', () => {
+    const container = document.createElement('div');
+    const colors = [
+      ['Wall White', 248, 248, 248],
+      ['Wall Dark', 57, 56, 82],
+      ['Wall Front', 65, 68, 90],
+      ['Floor Light', 180, 182, 180],
+      ['Floor Warm', 213, 190, 156],
+      ['Floor Dark', 123, 121, 123],
+      ['Floor Green', 160, 165, 160],
+    ];
+    for (const [name, r, g, b] of colors) {
+      const btn = document.createElement('canvas');
+      btn.width = TILE; btn.height = TILE;
+      btn.className = 'tile-btn';
+      btn.title = name;
+      const bctx = btn.getContext('2d');
+      bctx.fillStyle = `rgb(${r},${g},${b})`;
+      bctx.fillRect(0, 0, TILE, TILE);
+      btn.onclick = () => {
+        document.querySelectorAll('.tile-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedTile = { type: 'solid', color: [r, g, b], name };
+        info(`Selected: ${name}`);
+      };
+      container.appendChild(btn);
+    }
+    return container;
+  });
+}
+
+function addSection(parent, title, buildContent) {
+  const header = document.createElement('div');
+  header.className = 'cat-header';
+  header.textContent = title;
+  const content = document.createElement('div');
+  content.style.display = 'none';
+  header.onclick = () => {
+    content.style.display = content.style.display === 'none' ? 'block' : 'none';
+    if (!content.hasChildNodes()) content.appendChild(buildContent());
+  };
+  parent.appendChild(header);
+  parent.appendChild(content);
+}
+
+function addTileButton(container, sheet, col, row, id, sheetType) {
+  const btn = document.createElement('canvas');
+  btn.width = TILE; btn.height = TILE;
+  btn.className = 'tile-btn';
+  btn.title = `${sheetType} (${col},${row})`;
+  const bctx = btn.getContext('2d');
+  bctx.imageSmoothingEnabled = false;
+  bctx.drawImage(sheet, col*TILE, row*TILE, TILE, TILE, 0, 0, TILE, TILE);
+  btn.onclick = () => {
+    document.querySelectorAll('.tile-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedTile = { type: 'tile', sheet: sheetType, col, row, src: sheet };
+    info(`Selected: ${sheetType} tile (${col},${row})`);
+  };
+  container.appendChild(btn);
+}
+
+function initDefaultMap() {
+  // Init with solid floors
+  for (let r = 2; r < 21; r++) {
+    for (let c = 1; c < 25; c++) {
+      mapData.floor[r][c] = { type: 'solid', color: [180, 182, 180] };
+    }
+  }
+  // Walls
+  for (let c = 0; c < COLS; c++) {
+    mapData.walls[0][c] = { type: 'solid', color: [248, 248, 248] };
+    mapData.walls[1][c] = { type: 'solid', color: [57, 56, 82] };
+    mapData.walls[21][c] = { type: 'solid', color: [57, 56, 82] };
+  }
+  for (let r = 0; r < ROWS; r++) {
+    mapData.walls[r][0] = { type: 'solid', color: [248, 248, 248] };
+    mapData.walls[r][25] = { type: 'solid', color: [248, 248, 248] };
+  }
+}
+
+function draw() {
+  const s = SCALE();
+  canvas.width = COLS * TILE * s;
+  canvas.height = ROWS * TILE * s;
+  ctx.imageSmoothingEnabled = false;
+  
+  // Background
+  ctx.fillStyle = '#14141e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  // Draw layers in order
+  for (const layer of ['floor', 'walls', 'furniture']) {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const tile = mapData[layer][r][c];
+        if (!tile) continue;
+        const x = c * TILE * s, y = r * TILE * s;
+        
+        if (tile.type === 'solid') {
+          ctx.fillStyle = `rgb(${tile.color[0]},${tile.color[1]},${tile.color[2]})`;
+          ctx.fillRect(x, y, TILE * s, TILE * s);
+        } else if (tile.type === 'tile') {
+          const sheet = tile.sheet === 'room' ? tilesets.roomBuilder : tilesets.furniture;
+          ctx.drawImage(sheet, tile.col*TILE, tile.row*TILE, TILE, TILE, x, y, TILE*s, TILE*s);
+        } else if (tile.type === 'single') {
+          const img = tilesets.singles[tile.idx];
+          if (img) {
+            // Singles are 64x96 (2x3 tiles), anchor at bottom-left
+            const sw = img.width * s, sh = img.height * s;
+            ctx.drawImage(img, x, y - TILE * s, sw, sh);
+          }
+        }
+      }
+    }
+  }
+  
+  // Grid
+  if (document.getElementById('grid-toggle').checked) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1;
+    for (let r = 0; r <= ROWS; r++) {
+      ctx.beginPath();
+      ctx.moveTo(0, r * TILE * s);
+      ctx.lineTo(COLS * TILE * s, r * TILE * s);
+      ctx.stroke();
+    }
+    for (let c = 0; c <= COLS; c++) {
+      ctx.beginPath();
+      ctx.moveTo(c * TILE * s, 0);
+      ctx.lineTo(c * TILE * s, ROWS * TILE * s);
+      ctx.stroke();
+    }
+  }
+}
+
+// Mouse handling
+let painting = false;
+
+canvas.addEventListener('mousedown', (e) => {
+  painting = true;
+  handleClick(e);
+});
+canvas.addEventListener('mousemove', (e) => {
+  if (painting) handleClick(e);
+  // Show coords
+  const s = SCALE();
+  const rect = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left) / (TILE * s));
+  const r = Math.floor((e.clientY - rect.top) / (TILE * s));
+  if (c >= 0 && c < COLS && r >= 0 && r < ROWS) {
+    const existing = mapData[currentLayer][r][c];
+    const desc = existing ? JSON.stringify(existing).substring(0, 50) : 'empty';
+    info(`(${c},${r}) ${currentLayer}: ${desc}`);
+  }
+});
+canvas.addEventListener('mouseup', () => painting = false);
+canvas.addEventListener('mouseleave', () => painting = false);
+
+function handleClick(e) {
+  const s = SCALE();
+  const rect = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left) / (TILE * s));
+  const r = Math.floor((e.clientY - rect.top) / (TILE * s));
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return;
+  
+  if (currentTool === 'erase') {
+    mapData[currentLayer][r][c] = null;
+    draw();
+  } else if (currentTool === 'pick') {
+    const tile = mapData[currentLayer][r][c];
+    if (tile) {
+      selectedTile = { ...tile };
+      info(`Picked: ${JSON.stringify(tile).substring(0, 60)}`);
+    }
+  } else if (currentTool === 'paint' && selectedTile) {
+    mapData[currentLayer][r][c] = { ...selectedTile };
+    draw();
+  }
+}
+
+function setTool(tool) {
+  currentTool = tool;
+  document.getElementById('btn-paint').style.background = tool === 'paint' ? '#3c6382' : '#0a3d62';
+  document.getElementById('btn-erase').style.background = tool === 'erase' ? '#3c6382' : '#0a3d62';
+  document.getElementById('btn-pick').style.background = tool === 'pick' ? '#3c6382' : '#0a3d62';
+}
+
+document.getElementById('layer-select').onchange = (e) => {
+  currentLayer = e.target.value;
+  info(`Layer: ${currentLayer}`);
+};
+
+function exportMap() {
+  const json = JSON.stringify(mapData, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'office-map.json';
+  a.click();
+  info('Exported office-map.json');
+}
+
+function importMap() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = (e) => {
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const data = JSON.parse(ev.target.result);
+      Object.assign(mapData, data);
+      draw();
+      info('Imported map data');
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+function renderPreview() {
+  // Render at 1x for export
+  const c = document.createElement('canvas');
+  c.width = COLS * TILE; c.height = ROWS * TILE;
+  const cctx = c.getContext('2d');
+  cctx.imageSmoothingEnabled = false;
+  cctx.fillStyle = '#14141e';
+  cctx.fillRect(0, 0, c.width, c.height);
+  
+  for (const layer of ['floor', 'walls', 'furniture']) {
+    for (let r = 0; r < ROWS; r++) {
+      for (let col = 0; col < COLS; col++) {
+        const tile = mapData[layer][r][col];
+        if (!tile) continue;
+        const x = col * TILE, y = r * TILE;
+        if (tile.type === 'solid') {
+          cctx.fillStyle = `rgb(${tile.color[0]},${tile.color[1]},${tile.color[2]})`;
+          cctx.fillRect(x, y, TILE, TILE);
+        } else if (tile.type === 'tile') {
+          const sheet = tile.sheet === 'room' ? tilesets.roomBuilder : tilesets.furniture;
+          cctx.drawImage(sheet, tile.col*TILE, tile.row*TILE, TILE, TILE, x, y, TILE, TILE);
+        } else if (tile.type === 'single') {
+          const img = tilesets.singles[tile.idx];
+          if (img) cctx.drawImage(img, x, y - TILE, img.width, img.height);
+        }
+      }
+    }
+  }
+  
+  c.toBlob(blob => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'office-map.png';
+    a.click();
+    info('Preview PNG exported');
+  });
+}
+
+function info(msg) {
+  document.getElementById('info').textContent = msg;
+}
+
+init();
+</script>
+</body></html>
