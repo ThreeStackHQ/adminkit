@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  transpilePackages: ["@adminkit/db", "@adminkit/ui"],
+  experimental: {
+    // Allow Stripe webhooks to read raw body
+  },
 };
 
 export default nextConfig;

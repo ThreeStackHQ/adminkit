@@ -12,6 +12,8 @@ export const users = pgTable("users", {
   email: text("email").unique().notNull(),
   name: text("name"),
   image: text("image"),
+  passwordHash: text("password_hash"), // null for OAuth users
+  emailVerified: timestamp("email_verified", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
