@@ -1,12 +1,54 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import { apiFetch } from '@/lib/api'
+import { getAuthToken } from '@/lib/auth'
 import { useQuintContext } from '@/lib/quint-context'
 import { getTaskPriorityIcon, getTaskTypeIcon } from '@/lib/icons'
 import { TimeTracking } from './TimeTracking'
 import { TaskBlockerSelector } from './TaskBlockerSelector'
+
+const API_BASE = process.env.NEXT_PUBLIC_BACKEND_API_URL || 'http://localhost:3001'
+
+function renderCommentContent(content: string): React.ReactNode {
+  const parts: React.ReactNode[] = []
+  const imageRegex = /!\[([^\]]*)\]\(([^)]+)\)/g
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+
+  while ((match = imageRegex.exec(content)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(
+        <span key={`text-${lastIndex}`} className="whitespace-pre-wrap">
+          {content.slice(lastIndex, match.index)}
+        </span>
+      )
+    }
+    const url = match[2]
+    const fullUrl = url.startsWith('/') ? `${API_BASE}${url}` : url
+    parts.push(
+      <img
+        key={`img-${match.index}`}
+        src={fullUrl}
+        alt={match[1] || 'image'}
+        className="max-w-full rounded-lg border border-white/[0.08] cursor-pointer my-1"
+        onClick={() => window.open(fullUrl, '_blank')}
+      />
+    )
+    lastIndex = match.index + match[0].length
+  }
+
+  if (lastIndex < content.length) {
+    parts.push(
+      <span key={`text-${lastIndex}`} className="whitespace-pre-wrap">
+        {content.slice(lastIndex)}
+      </span>
+    )
+  }
+
+  return parts.length > 0 ? parts : <span className="whitespace-pre-wrap">{content}</span>
+}
 
 interface TaskComment {
   id: string
@@ -86,6 +128,7 @@ export function TaskDetailPanel({
   const [loading, setLoading] = useState(true)
   const [commentText, setCommentText] = useState('')
   const [posting, setPosting] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [copied, setCopied] = useState(false)
   const [activeTab, setActiveTab] = useState<'details' | 'time'>('details')
   const [blockers, setBlockers] = useState<TaskBlocker[]>([])
@@ -137,6 +180,56 @@ export function TaskDetailPanel({
     } finally {
       setPosting(false)
     }
+  }
+
+  const uploadImage = useCallback(async (file: File) => {
+    setUploading(true)
+    try {
+      const formData = new FormData()
+      formData.append('image', file)
+      const token = getAuthToken()
+      const res = await fetch(`${API_BASE}/api/comments/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: res.statusText }))
+        throw new Error(body.error || `Upload failed: ${res.status}`)
+      }
+      const data: { url: string } = await res.json()
+      setCommentText((prev) => prev + (prev ? '\n' : '') + `![image](${data.url})`)
+    } catch (err) {
+      console.error('Failed to upload image:', err)
+    } finally {
+      setUploading(false)
+    }
+  }, [])
+
+  function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const files = e.clipboardData.files
+    for (let i = 0; i < files.length; i++) {
+      if (files[i].type.startsWith('image/')) {
+        e.preventDefault()
+        uploadImage(files[i])
+        return
+      }
+    }
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault()
+    const files = e.dataTransfer.files
+    for (let i = 0; i < files.length; i++) {
+      if (files[i].type.startsWith('image/')) {
+        uploadImage(files[i])
+        return
+      }
+    }
+  }
+
+  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault()
   }
 
   function copyLink() {
@@ -383,20 +476,25 @@ export function TaskDetailPanel({
                           <span className="text-xs font-medium text-slate-300">{c.user?.name || 'Anonymous'}</span>
                           <span className="text-[10px] text-slate-600">{timeAgo(c.createdAt)}</span>
                         </div>
-                        <p className="text-sm text-slate-400 whitespace-pre-wrap">{c.content}</p>
+                        <div className="text-sm text-slate-400">{renderCommentContent(c.content)}</div>
                       </div>
                     ))}
                   </div>
                 )}
 
                 {/* Add comment */}
-                <div className="flex gap-2">
+                <div
+                  className="flex gap-2"
+                  onDrop={handleDrop}
+                  onDragOver={handleDragOver}
+                >
                   <textarea
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Write a comment..."
+                    placeholder={uploading ? 'Uploading image...' : 'Write a comment... (paste images with Ctrl+V)'}
                     rows={2}
                     className="flex-1 bg-white/[0.04] border border-white/[0.08] rounded-lg px-3 py-2 text-sm text-white placeholder-slate-600 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all resize-none"
+                    onPaste={handlePaste}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault()
@@ -405,6 +503,9 @@ export function TaskDetailPanel({
                     }}
                   />
                 </div>
+                {uploading && (
+                  <p className="text-xs text-slate-500 mt-1">Uploading image...</p>
+                )}
                 <div className="flex justify-end mt-2">
                   <button
                     onClick={postComment}

@@ -2,6 +2,27 @@ import { Router } from 'express'
 import { db, comments } from '../db/index.js'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
+import multer from 'multer'
+import crypto from 'crypto'
+import path from 'path'
+import fs from 'fs'
+
+const UPLOADS_DIR = process.env.UPLOADS_DIR || '/data/uploads'
+
+const ALLOWED_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_FILE_SIZE },
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+      cb(null, true)
+    } else {
+      cb(new Error('Only image files (png, jpg, gif, webp) are allowed'))
+    }
+  },
+})
 
 export const commentsRouter = Router()
 
@@ -10,6 +31,33 @@ const createCommentSchema = z.object({
   epicId: z.string().uuid().optional(),
   projectId: z.string().uuid().optional(),
   content: z.string().min(1),
+})
+
+// POST /api/comments/upload — upload an image for a comment
+commentsRouter.post('/upload', upload.single('image'), (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' })
+    }
+
+    // Ensure uploads directory exists
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true })
+    }
+
+    const ext = path.extname(req.file.originalname).toLowerCase() || '.png'
+    const hash = crypto.randomBytes(12).toString('hex')
+    const storedFilename = `${hash}${ext}`
+    const filePath = path.join(UPLOADS_DIR, storedFilename)
+
+    fs.writeFileSync(filePath, req.file.buffer)
+    console.log(`[CommentUpload] Saved ${req.file.originalname} → ${storedFilename} (${req.file.size} bytes)`)
+
+    res.status(201).json({ url: `/api/uploads/${storedFilename}` })
+  } catch (error) {
+    console.error('Error uploading comment image:', error)
+    res.status(500).json({ error: 'Failed to upload image' })
+  }
 })
 
 // GET /api/comments?taskId=x (or epicId, projectId)
